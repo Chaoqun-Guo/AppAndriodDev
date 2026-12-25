@@ -53,6 +53,13 @@ data class ContourSegment(
     val lon2: Double,
 )
 
+data class ContourLabelPoint(
+    val levelMeters: Int,
+    val latitude: Double,
+    val longitude: Double,
+    val isMajor: Boolean,
+)
+
 /**
  * Pure Kotlin DEM elevation grid stored locally per offline map region.
  * Enables 100% offline elevation lookup, peak/valley detection, contour generation
@@ -399,6 +406,57 @@ data class OfflineDemGrid(
         return segments
     }
 
+    /**
+     * Picks well-spaced label anchor coordinates for every contour elevation level so
+     * numeric labels (e.g. `100m`, `200m`) can be rendered crisply without missing-glyph failures
+     * on offline raster or vector basemaps.
+     */
+    fun generateContourLabelPoints(
+        segments: List<ContourSegment> = generateContourSegments(),
+        intervalMeters: Int = autoContourIntervalMeters(),
+        minSpacingFraction: Double = 0.095,
+    ): List<ContourLabelPoint> {
+        if (segments.isEmpty()) return emptyList()
+        val latSpan = (north - south).coerceAtLeast(1e-4)
+        val lonSpan = (east - west).coerceAtLeast(1e-4)
+        val minSpacing = minSpacingFraction * maxOf(latSpan, lonSpan)
+        val majorStep = (intervalMeters * 2).coerceAtLeast(1)
+
+        val placed = ArrayList<ContourLabelPoint>()
+        fun isFarEnough(lat: Double, lon: Double, threshold: Double): Boolean =
+            placed.none { hypot(it.latitude - lat, it.longitude - lon) < threshold }
+
+        // Group by level; place major index contours first so they win tight spaces
+        val grouped = segments.groupBy { it.levelMeters }.entries
+            .sortedWith(compareByDescending<Map.Entry<Int, List<ContourSegment>>> { it.key % majorStep == 0 }.thenByDescending { it.key })
+
+        for ((level, segs) in grouped) {
+            val isMajor = level % majorStep == 0
+            // Sort candidate midpoints by segment length (prefer clear open slopes)
+            val candidates = segs.sortedByDescending { hypot(it.lat2 - it.lat1, it.lon2 - it.lon1) }
+                .map { seg -> ((seg.lat1 + seg.lat2) / 2.0) to ((seg.lon1 + seg.lon2) / 2.0) }
+                // Keep slightly inside region border for readability
+                .filter { (lat, lon) ->
+                    lat in (south + latSpan * 0.06)..(north - latSpan * 0.06) &&
+                        lon in (west + lonSpan * 0.06)..(east - lonSpan * 0.06)
+                }
+                .ifEmpty {
+                    segs.map { seg -> ((seg.lat1 + seg.lat2) / 2.0) to ((seg.lon1 + seg.lon2) / 2.0) }
+                }
+
+            val best = candidates.firstOrNull { (lat, lon) -> isFarEnough(lat, lon, minSpacing) }
+                ?: candidates.firstOrNull { (lat, lon) -> isFarEnough(lat, lon, minSpacing * 0.55) }
+                ?: candidates.maxByOrNull { (lat, lon) ->
+                    placed.minOfOrNull { hypot(it.latitude - lat, it.longitude - lon) } ?: Double.MAX_VALUE
+                }
+
+            if (best != null) {
+                placed.add(ContourLabelPoint(level, best.first, best.second, isMajor))
+            }
+        }
+        return placed
+    }
+
     fun toJson(): String {
         val obj = JSONObject().apply {
             put("regionId", regionId)
@@ -548,10 +606,18 @@ object OfflineElevationCache {
         runCatching { fileFor(context, regionId).delete() }
     }
 
+    fun loadAllGrids(context: Context): List<OfflineDemGrid> {
+        val list = ArrayList<OfflineDemGrid>()
+        dir(context).listFiles { f -> f.name.startsWith("region_") && f.name.endsWith(".json") }?.forEach { f ->
+            val grid = runCatching { OfflineDemGrid.fromJson(f.readText(Charsets.UTF_8)) }.getOrNull()
+            if (grid != null && grid.hasData) list.add(grid)
+        }
+        return list
+    }
+
     fun loadAllSummaries(context: Context): Map<Long, ElevationSummary> {
         val map = mutableMapOf<Long, ElevationSummary>()
-        dir(context).listFiles { f -> f.name.startsWith("region_") && f.name.endsWith(".json") }?.forEach { f ->
-            val grid = runCatching { OfflineDemGrid.fromJson(f.readText(Charsets.UTF_8)) }.getOrNull() ?: return@forEach
+        loadAllGrids(context).forEach { grid ->
             val lo = grid.minElevation?.roundToInt() ?: return@forEach
             val hi = grid.maxElevation?.roundToInt() ?: return@forEach
             map[grid.regionId] = ElevationSummary(

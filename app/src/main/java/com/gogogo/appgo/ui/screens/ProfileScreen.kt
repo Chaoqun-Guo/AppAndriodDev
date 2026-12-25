@@ -117,6 +117,7 @@ fun ProfileScreen(
     onRefreshOfflineRegions: () -> Unit,
     onDownloadOfflineRegion: (OfflineDownloadRequest) -> Unit,
     onPauseOfflineDownload: () -> Unit = {},
+    onPauseOfflineRegion: (Long) -> Unit = {},
     onResumeOfflineRegion: (Long) -> Unit = {},
     onRenameOfflineRegion: (Long, String) -> Unit,
     onDeleteOfflineRegion: (Long) -> Unit,
@@ -673,41 +674,40 @@ fun ProfileScreen(
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (uiState.offlineMapDownloading) {
-                        OutlinedButton(
-                            onClick = onPauseOfflineDownload,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Text("暂停下载（支持续传）", color = sem.warn)
+                    Button(
+                        onClick = {
+                            val targetLat = offlineCustomBounds?.centerLat ?: parsedLat
+                            val targetLon = offlineCustomBounds?.centerLon ?: parsedLon
+                            if (targetLat != null && targetLon != null) {
+                                onDownloadOfflineRegion(
+                                    OfflineDownloadRequest(
+                                        name = offlineNameInput,
+                                        centerLat = targetLat,
+                                        centerLon = targetLon,
+                                        radiusKm = offlineCustomBounds?.approxRadiusKm() ?: parsedRadius,
+                                        minZoom = offlineMinZoom,
+                                        maxZoom = offlineMaxZoom,
+                                        basemap = offlineBasemap,
+                                        customBounds = offlineCustomBounds,
+                                    )
+                                )
+                                offlineNameInput = ""
+                            }
+                        },
+                        enabled = (offlineCustomBounds != null || (parsedLat != null && parsedLon != null)) &&
+                            uiState.offlineActiveDownloads.size < com.gogogo.appgo.data.OfflineMapManager.MAX_CONCURRENT_DOWNLOADS,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        val activeN = uiState.offlineActiveDownloads.size
+                        Text(if (activeN > 0) "继续新增下载（$activeN/${com.gogogo.appgo.data.OfflineMapManager.MAX_CONCURRENT_DOWNLOADS}）" else "开始下载离线区域")
+                    }
+                    if (uiState.offlineActiveDownloads.isNotEmpty()) {
+                        OutlinedButton(onClick = onPauseOfflineDownload) {
+                            Text("暂停全部", color = sem.warn)
                         }
                     } else {
-                        Button(
-                            onClick = {
-                                val targetLat = offlineCustomBounds?.centerLat ?: parsedLat
-                                val targetLon = offlineCustomBounds?.centerLon ?: parsedLon
-                                if (targetLat != null && targetLon != null) {
-                                    onDownloadOfflineRegion(
-                                        OfflineDownloadRequest(
-                                            name = offlineNameInput,
-                                            centerLat = targetLat,
-                                            centerLon = targetLon,
-                                            radiusKm = offlineCustomBounds?.approxRadiusKm() ?: parsedRadius,
-                                            minZoom = offlineMinZoom,
-                                            maxZoom = offlineMaxZoom,
-                                            basemap = offlineBasemap,
-                                            customBounds = offlineCustomBounds,
-                                        )
-                                    )
-                                    offlineNameInput = ""
-                                }
-                            },
-                            enabled = offlineCustomBounds != null || (parsedLat != null && parsedLon != null),
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Text("开始下载离线区域")
-                        }
+                        OutlinedButton(onClick = onRefreshOfflineRegions) { Text("刷新") }
                     }
-                    OutlinedButton(onClick = onRefreshOfflineRegions) { Text("刷新") }
                 }
 
                 if (uiState.offlineMapDownloading) {
@@ -776,17 +776,39 @@ fun ProfileScreen(
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
-                                    Text(
-                                        if (region.isComplete) "✓ 已完成 · 已自动关联天气" else "下载未完成（${region.completedResources}/${region.requiredResources}）",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (region.isComplete) sem.safe else sem.warn,
-                                    )
+                                    val activeTask = uiState.offlineActiveDownloads[region.id]
+                                    if (activeTask != null) {
+                                        LinearProgressIndicator(
+                                            progress = { (activeTask.percent / 100f).coerceIn(0f, 1f) },
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                        Text(
+                                            "下载中 ${activeTask.percent}%（${activeTask.completed}/${activeTask.required}）· 可并行操作其他区域",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                    } else {
+                                        Text(
+                                            if (region.isComplete) "✓ 已完成 · 已自动关联天气" else "下载未完成（${region.completedResources}/${region.requiredResources}）",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (region.isComplete) sem.safe else sem.warn,
+                                        )
+                                    }
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    if (!region.isComplete) {
+                                    val isRegionActive = uiState.offlineActiveDownloads.containsKey(region.id)
+                                    if (isRegionActive) {
+                                        OutlinedButton(
+                                            modifier = Modifier.weight(1f),
+                                            onClick = { onPauseOfflineRegion(region.id) },
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                        ) {
+                                            Text("暂停", color = sem.warn, style = MaterialTheme.typography.labelMedium)
+                                        }
+                                    } else if (!region.isComplete) {
                                         Button(
                                             modifier = Modifier.weight(1f),
-                                            enabled = !uiState.offlineMapDownloading,
+                                            enabled = uiState.offlineActiveDownloads.size < com.gogogo.appgo.data.OfflineMapManager.MAX_CONCURRENT_DOWNLOADS,
                                             onClick = { onResumeOfflineRegion(region.id) },
                                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                                         ) {

@@ -108,6 +108,14 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
+data class OfflineDownloadTaskState(
+    val regionId: Long,
+    val name: String,
+    val percent: Int = 0,
+    val completed: Long = 0L,
+    val required: Long = 0L,
+)
+
 data class AppUiState(
     val selectedType: ExerciseType = ExerciseType.HIKING,
     val elapsedSeconds: Long = 0,
@@ -191,6 +199,7 @@ data class AppUiState(
     val permissionStatuses: List<AppPermissionStatus> = emptyList(),
     val offlineRegions: List<OfflineMapRegionItem> = emptyList(),
     val offlineRegionElevations: Map<Long, ElevationSummary> = emptyMap(),
+    val offlineActiveDownloads: Map<Long, OfflineDownloadTaskState> = emptyMap(),
     val offlineMapDownloading: Boolean = false,
     val offlineMapProgressPercent: Int = 0,
     val offlineMapStatus: String = "",
@@ -1218,48 +1227,77 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
             return
         }
-        if (_uiState.value.offlineMapDownloading) return
 
         val safeRadius = request.radiusKm.coerceIn(1, 50)
         val safeRequest = request.copy(
             name = request.name.trim().ifBlank { "${request.basemap.label}_${safeRadius}km" },
             radiusKm = safeRadius,
         )
+        var createdRegionId: Long? = null
+        val activeAfter = _uiState.value.offlineActiveDownloads.size + 1
         _uiState.update {
             it.copy(
                 offlineMapDownloading = true,
-                offlineMapProgressPercent = 0,
-                offlineMapStatus = "正在准备下载「${safeRequest.name}」（${safeRequest.basemap.label}, 半径${safeRadius}km, Z${safeRequest.minZoom}~Z${safeRequest.maxZoom}）...",
+                offlineMapStatus = "正在准备下载「${safeRequest.name}」（并发 $activeAfter/${com.gogogo.appgo.data.OfflineMapManager.MAX_CONCURRENT_DOWNLOADS}）...",
                 offlineMapStatusIsError = false,
             )
         }
         offlineMapManager.downloadRegion(
             request = safeRequest,
+            onCreated = { id ->
+                createdRegionId = id
+                _uiState.update { state ->
+                    val nextMap = state.offlineActiveDownloads + (
+                        id to OfflineDownloadTaskState(regionId = id, name = safeRequest.name)
+                    )
+                    state.copy(
+                        offlineActiveDownloads = nextMap,
+                        offlineMapDownloading = nextMap.isNotEmpty(),
+                        offlineMapProgressPercent = nextMap.values.map { it.percent }.average().toInt(),
+                    )
+                }
+                refreshOfflineRegions()
+            },
             onProgress = { percent, completed, required ->
-                _uiState.update {
-                    it.copy(
-                        offlineMapProgressPercent = percent,
-                        offlineMapStatus = "正在下载：$percent%（$completed/$required 瓦片）",
+                val id = createdRegionId
+                _uiState.update { state ->
+                    val nextMap = if (id != null) {
+                        state.offlineActiveDownloads + (
+                            id to OfflineDownloadTaskState(id, safeRequest.name, percent, completed, required)
+                        )
+                    } else state.offlineActiveDownloads
+                    val avgPct = if (nextMap.isNotEmpty()) nextMap.values.map { it.percent }.average().toInt() else percent
+                    state.copy(
+                        offlineActiveDownloads = nextMap,
+                        offlineMapDownloading = nextMap.isNotEmpty(),
+                        offlineMapProgressPercent = avgPct,
+                        offlineMapStatus = "正在并发下载 ${nextMap.size.coerceAtLeast(1)} 个区域 · 「${safeRequest.name}」$percent%（$completed/$required）",
                         offlineMapStatusIsError = false,
                     )
                 }
             },
             onComplete = {
-                _uiState.update {
-                    it.copy(
-                        offlineMapDownloading = false,
-                        offlineMapProgressPercent = 100,
-                        offlineMapStatus = "「${safeRequest.name}」下载完成，点击“预览”即可查看离线效果",
+                val id = createdRegionId
+                _uiState.update { state ->
+                    val nextMap = if (id != null) state.offlineActiveDownloads - id else state.offlineActiveDownloads
+                    state.copy(
+                        offlineActiveDownloads = nextMap,
+                        offlineMapDownloading = nextMap.isNotEmpty(),
+                        offlineMapProgressPercent = if (nextMap.isEmpty()) 100 else nextMap.values.map { it.percent }.average().toInt(),
+                        offlineMapStatus = "「${safeRequest.name}」下载完成，点击“预览”查看离线等高线与高度趋势",
                         offlineMapStatusIsError = false,
                     )
                 }
                 refreshOfflineRegions()
             },
             onError = { err ->
-                _uiState.update {
-                    it.copy(
-                        offlineMapDownloading = false,
-                        offlineMapStatus = "离线下载失败: $err",
+                val id = createdRegionId
+                _uiState.update { state ->
+                    val nextMap = if (id != null) state.offlineActiveDownloads - id else state.offlineActiveDownloads
+                    state.copy(
+                        offlineActiveDownloads = nextMap,
+                        offlineMapDownloading = nextMap.isNotEmpty(),
+                        offlineMapStatus = "「${safeRequest.name}」下载提示: $err",
                         offlineMapStatusIsError = true,
                     )
                 }
@@ -1267,12 +1305,30 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
+    fun pauseOfflineRegion(regionId: Long) {
+        val taskName = _uiState.value.offlineActiveDownloads[regionId]?.name ?: "该区域"
+        offlineMapManager.pauseRegion(regionId)
+        _uiState.update { state ->
+            val nextMap = state.offlineActiveDownloads - regionId
+            state.copy(
+                offlineActiveDownloads = nextMap,
+                offlineMapDownloading = nextMap.isNotEmpty(),
+                offlineMapProgressPercent = if (nextMap.isEmpty()) 0 else nextMap.values.map { it.percent }.average().toInt(),
+                offlineMapStatus = "已暂停「$taskName」（已缓存瓦片保留，可随时续传）",
+                offlineMapStatusIsError = false,
+            )
+        }
+        refreshOfflineRegions()
+    }
+
     fun pauseOfflineMapDownload() {
         offlineMapManager.pauseActiveDownload()
         _uiState.update {
             it.copy(
+                offlineActiveDownloads = emptyMap(),
                 offlineMapDownloading = false,
-                offlineMapStatus = "已暂停下载（已缓存瓦片保留在本地，可随时点击「续传」）",
+                offlineMapProgressPercent = 0,
+                offlineMapStatus = "已暂停全部下载（已缓存瓦片保留在本地，可分别点击「续传」）",
                 offlineMapStatusIsError = false,
             )
         }
@@ -1280,42 +1336,55 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun resumeOfflineRegion(regionId: Long) {
-        if (_uiState.value.offlineMapDownloading) return
-        _uiState.update {
-            it.copy(
+        if (_uiState.value.offlineActiveDownloads.containsKey(regionId)) return
+        val regionName = _uiState.value.offlineRegions.firstOrNull { it.id == regionId }?.name ?: "离线区域"
+        _uiState.update { state ->
+            val nextMap = state.offlineActiveDownloads + (
+                regionId to OfflineDownloadTaskState(regionId = regionId, name = regionName)
+            )
+            state.copy(
+                offlineActiveDownloads = nextMap,
                 offlineMapDownloading = true,
-                offlineMapStatus = "正在从本地断点续传离线地图...",
+                offlineMapStatus = "正在断点续传「$regionName」（不影响其他下载任务）...",
                 offlineMapStatusIsError = false,
             )
         }
         offlineMapManager.resumeRegion(
             regionId = regionId,
             onProgress = { percent, completed, required ->
-                _uiState.update {
-                    it.copy(
+                _uiState.update { state ->
+                    val nextMap = state.offlineActiveDownloads + (
+                        regionId to OfflineDownloadTaskState(regionId, regionName, percent, completed, required)
+                    )
+                    state.copy(
+                        offlineActiveDownloads = nextMap,
                         offlineMapDownloading = true,
-                        offlineMapProgressPercent = percent,
-                        offlineMapStatus = "续传中 $percent%（$completed/$required）",
+                        offlineMapProgressPercent = nextMap.values.map { it.percent }.average().toInt(),
+                        offlineMapStatus = "正在并发下载 ${nextMap.size} 个区域 · 「$regionName」$percent%（$completed/$required）",
                         offlineMapStatusIsError = false,
                     )
                 }
             },
             onComplete = {
-                _uiState.update {
-                    it.copy(
-                        offlineMapDownloading = false,
-                        offlineMapProgressPercent = 100,
-                        offlineMapStatus = "离线地图续传完成",
+                _uiState.update { state ->
+                    val nextMap = state.offlineActiveDownloads - regionId
+                    state.copy(
+                        offlineActiveDownloads = nextMap,
+                        offlineMapDownloading = nextMap.isNotEmpty(),
+                        offlineMapProgressPercent = if (nextMap.isEmpty()) 100 else nextMap.values.map { it.percent }.average().toInt(),
+                        offlineMapStatus = "「$regionName」续传完成",
                         offlineMapStatusIsError = false,
                     )
                 }
                 refreshOfflineRegions()
             },
             onError = { err ->
-                _uiState.update {
-                    it.copy(
-                        offlineMapDownloading = false,
-                        offlineMapStatus = "续传中断: $err（可再次点击续传）",
+                _uiState.update { state ->
+                    val nextMap = state.offlineActiveDownloads - regionId
+                    state.copy(
+                        offlineActiveDownloads = nextMap,
+                        offlineMapDownloading = nextMap.isNotEmpty(),
+                        offlineMapStatus = "「$regionName」续传中断: $err（可再次点击续传）",
                         offlineMapStatusIsError = true,
                     )
                 }

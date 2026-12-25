@@ -180,6 +180,9 @@ fun OfflineRegionPreviewDialog(
     val contourInterval = remember(demGrid) {
         demGrid?.autoContourIntervalMeters() ?: 50
     }
+    val contourLabels = remember(demGrid, contourSegments, contourInterval) {
+        demGrid?.generateContourLabelPoints(contourSegments, contourInterval) ?: emptyList()
+    }
     val peakPoint = remember(demGrid) { demGrid?.highestPoint() }
     val valleyPoint = remember(demGrid) { demGrid?.lowestPoint() }
 
@@ -488,9 +491,42 @@ fun OfflineRegionPreviewDialog(
                         modifier = Modifier.fillMaxSize(),
                     )
 
-                    // Projected peak / valley tags on top of ANY basemap (zero font/glyph risk)
+                    // Projected numeric elevation labels along every contour level (zero glyph dependency)
                     val map = mapInstance
                     if (map != null && cameraTick >= 0) {
+                        if (showContours && contourLabels.isNotEmpty() && mapView.width > 0 && mapView.height > 0) {
+                            val placedScreen = ArrayList<Pair<Float, Float>>()
+                            val minLabelDistPx = with(density) { 38.dp.toPx() }
+                            contourLabels.forEach { lbl ->
+                                val pt = runCatching { map.projection.toScreenLocation(LatLng(lbl.latitude, lbl.longitude)) }.getOrNull()
+                                if (pt != null && pt.x > 18 && pt.y > 14 && pt.x < mapView.width - 18 && pt.y < mapView.height - 14) {
+                                    val collides = placedScreen.any { (px, py) ->
+                                        kotlin.math.hypot(px - pt.x, py - pt.y) < minLabelDistPx
+                                    }
+                                    if (!collides) {
+                                        placedScreen.add(pt.x to pt.y)
+                                        Surface(
+                                            modifier = Modifier.offset {
+                                                IntOffset(
+                                                    (pt.x - with(density) { 16.dp.toPx() }).roundToInt(),
+                                                    (pt.y - with(density) { 8.dp.toPx() }).roundToInt(),
+                                                )
+                                            },
+                                            shape = RoundedCornerShape(4.dp),
+                                            color = if (lbl.isMajor) Color(0xE67A4419) else Color(0xCCFFFFFF),
+                                        ) {
+                                            Text(
+                                                text = "${lbl.levelMeters}m",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = if (lbl.isMajor) FontWeight.Bold else FontWeight.Medium,
+                                                color = if (lbl.isMajor) Color.White else Color(0xFF6B3C14),
+                                                modifier = Modifier.padding(horizontal = 3.dp, vertical = 0.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         peakPoint?.let { p ->
                             val pt = runCatching { map.projection.toScreenLocation(LatLng(p.latitude, p.longitude)) }.getOrNull()
                             if (pt != null && pt.x > 10 && pt.y > 10 && pt.x < mapView.width - 10 && pt.y < mapView.height - 10) {

@@ -8,8 +8,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.runtime.mutableIntStateOf
+import com.gogogo.appgo.data.ContourLabelPoint
+import com.gogogo.appgo.data.ContourSegment
+import org.maplibre.android.style.layers.PropertyFactory.visibility
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -111,6 +118,10 @@ private const val MEASURE_LINE_SOURCE_ID = "appgo-gpx-measure-line-source"
 private const val MEASURE_LINE_LAYER_ID = "appgo-gpx-measure-line-layer"
 private const val MEASURE_PTS_SOURCE_ID = "appgo-gpx-measure-pts-source"
 private const val MEASURE_PTS_LAYER_ID = "appgo-gpx-measure-pts-layer"
+private const val OFFLINE_CONTOUR_MINOR_SOURCE_ID = "appgo-offline-contour-minor-source"
+private const val OFFLINE_CONTOUR_MINOR_LAYER_ID = "appgo-offline-contour-minor-layer"
+private const val OFFLINE_CONTOUR_MAJOR_SOURCE_ID = "appgo-offline-contour-major-source"
+private const val OFFLINE_CONTOUR_MAJOR_LAYER_ID = "appgo-offline-contour-major-layer"
 
 private const val OPENFREEMAP_LIBERTY_STYLE_URL = "https://tiles.openfreemap.org/styles/liberty"
 
@@ -167,9 +178,31 @@ fun MapLibreTrackView(
     autoFollowCamera: Boolean = true,
     recenterTrigger: Int = 0,
     showControls: Boolean = false,
+    showOfflineContours: Boolean = false,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val density = LocalDensity.current
+    var contoursVisible by remember(showOfflineContours) { mutableStateOf(showOfflineContours) }
+    var cameraTick by remember { mutableIntStateOf(0) }
+    val cachedDemGrids = remember(showOfflineContours, recenterTrigger) {
+        if (showOfflineContours) OfflineElevationCache.loadAllGrids(context) else emptyList()
+    }
+    val cachedContourPayload = remember(cachedDemGrids) {
+        val minor = ArrayList<ContourSegment>()
+        val major = ArrayList<ContourSegment>()
+        val labels = ArrayList<ContourLabelPoint>()
+        cachedDemGrids.forEach { grid ->
+            val interval = grid.autoContourIntervalMeters()
+            val majorStep = (interval * 2).coerceAtLeast(1)
+            val segs = grid.generateContourSegments(interval)
+            segs.forEach { s ->
+                if (s.levelMeters % majorStep == 0) major.add(s) else minor.add(s)
+            }
+            labels.addAll(grid.generateContourLabelPoints(segs, interval))
+        }
+        Triple(minor, major, labels)
+    }
     var drawMode by remember { mutableStateOf(false) }
     var drawnPoints by remember { mutableStateOf<List<Pair<Double, Double>>>(emptyList()) }
     var lastTapElevation by remember { mutableStateOf<Double?>(null) }
@@ -241,6 +274,8 @@ fun MapLibreTrackView(
             map.uiSettings.isCompassEnabled = true
             map.uiSettings.isAttributionEnabled = true
             map.uiSettings.isLogoEnabled = false
+            map.addOnCameraMoveListener { cameraTick++ }
+            map.addOnCameraIdleListener { cameraTick++ }
             mapInstance = map
         }
     }
@@ -289,6 +324,40 @@ fun MapLibreTrackView(
         }
         map.addOnMapClickListener(clickListener)
         onDispose { map.removeOnMapClickListener(clickListener) }
+    }
+
+    // Keep permanent offline-region contours synced to loaded style
+    LaunchedEffect(loadedStyle, cachedContourPayload, contoursVisible) {
+        val style = loadedStyle ?: return@LaunchedEffect
+        val (minorSegs, majorSegs, _) = cachedContourPayload
+        val vis = if (contoursVisible && (minorSegs.isNotEmpty() || majorSegs.isNotEmpty())) {
+            Property.VISIBLE
+        } else Property.NONE
+
+        style.getSourceAs<GeoJsonSource>(OFFLINE_CONTOUR_MINOR_SOURCE_ID)?.setGeoJson(
+            FeatureCollection.fromFeatures(
+                if (contoursVisible) minorSegs.map { seg ->
+                    Feature.fromGeometry(
+                        LineString.fromLngLats(
+                            listOf(Point.fromLngLat(seg.lon1, seg.lat1), Point.fromLngLat(seg.lon2, seg.lat2))
+                        )
+                    )
+                } else emptyList()
+            )
+        )
+        style.getSourceAs<GeoJsonSource>(OFFLINE_CONTOUR_MAJOR_SOURCE_ID)?.setGeoJson(
+            FeatureCollection.fromFeatures(
+                if (contoursVisible) majorSegs.map { seg ->
+                    Feature.fromGeometry(
+                        LineString.fromLngLats(
+                            listOf(Point.fromLngLat(seg.lon1, seg.lat1), Point.fromLngLat(seg.lon2, seg.lat2))
+                        )
+                    )
+                } else emptyList()
+            )
+        )
+        style.getLayer(OFFLINE_CONTOUR_MINOR_LAYER_ID)?.setProperties(visibility(vis))
+        style.getLayer(OFFLINE_CONTOUR_MAJOR_LAYER_ID)?.setProperties(visibility(vis))
     }
 
     // Update drawn/measured line overlay smoothly & compute elevation trend profile along it
@@ -365,6 +434,43 @@ fun MapLibreTrackView(
             factory = { mapView },
             modifier = Modifier.fillMaxSize(),
         )
+        // Projected numeric elevation labels along offline-region contour lines (zero glyph dependency)
+        val mapForLabels = mapInstance
+        if (contoursVisible && mapForLabels != null && cameraTick >= 0 && cachedContourPayload.third.isNotEmpty() && mapView.width > 0 && mapView.height > 0) {
+            val placedScreen = ArrayList<Pair<Float, Float>>()
+            val minLabelDistPx = with(density) { 42.dp.toPx() }
+            cachedContourPayload.third.forEach { lbl ->
+                val pt = runCatching {
+                    mapForLabels.projection.toScreenLocation(LatLng(lbl.latitude, lbl.longitude))
+                }.getOrNull() ?: return@forEach
+                if (pt.x > 16 && pt.y > 14 && pt.x < mapView.width - 16 && pt.y < mapView.height - 14) {
+                    val collides = placedScreen.any { (px, py) ->
+                        kotlin.math.hypot(px - pt.x, py - pt.y) < minLabelDistPx
+                    }
+                    if (!collides) {
+                        placedScreen.add(pt.x to pt.y)
+                        Surface(
+                            modifier = Modifier.offset {
+                                IntOffset(
+                                    (pt.x - with(density) { 15.dp.toPx() }).roundToInt(),
+                                    (pt.y - with(density) { 7.dp.toPx() }).roundToInt(),
+                                )
+                            },
+                            shape = RoundedCornerShape(4.dp),
+                            color = if (lbl.isMajor) Color(0xE07A4419) else Color(0xC8FFFFFF),
+                        ) {
+                            Text(
+                                text = "${lbl.levelMeters}m",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (lbl.isMajor) FontWeight.Bold else FontWeight.Medium,
+                                color = if (lbl.isMajor) Color.White else Color(0xFF6B3C14),
+                                modifier = Modifier.padding(horizontal = 3.dp, vertical = 0.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
         if (showControls) {
             Column(
                 modifier = Modifier
@@ -391,6 +497,14 @@ fun MapLibreTrackView(
                     active = drawMode,
                 ) {
                     drawMode = !drawMode
+                }
+                if (showOfflineContours && cachedDemGrids.isNotEmpty()) {
+                    MapControlCircleButton(
+                        label = "等",
+                        active = contoursVisible,
+                    ) {
+                        contoursVisible = !contoursVisible
+                    }
                 }
             }
             if (drawMode || drawnPoints.isNotEmpty() || lastTapElevation != null || elevationLoading) {
@@ -543,6 +657,34 @@ private fun MapControlCircleButton(
 }
 
 private fun ensureOverlayLayers(style: Style) {
+    if (style.getSource(OFFLINE_CONTOUR_MINOR_SOURCE_ID) == null) {
+        style.addSource(GeoJsonSource(OFFLINE_CONTOUR_MINOR_SOURCE_ID, FeatureCollection.fromFeatures(emptyArray())))
+    }
+    if (style.getLayer(OFFLINE_CONTOUR_MINOR_LAYER_ID) == null) {
+        style.addLayer(
+            LineLayer(OFFLINE_CONTOUR_MINOR_LAYER_ID, OFFLINE_CONTOUR_MINOR_SOURCE_ID).withProperties(
+                lineColor("#8D5524"),
+                lineWidth(1.0f),
+                lineOpacity(0.55f),
+                lineCap(Property.LINE_CAP_ROUND),
+                lineJoin(Property.LINE_JOIN_ROUND),
+            )
+        )
+    }
+    if (style.getSource(OFFLINE_CONTOUR_MAJOR_SOURCE_ID) == null) {
+        style.addSource(GeoJsonSource(OFFLINE_CONTOUR_MAJOR_SOURCE_ID, FeatureCollection.fromFeatures(emptyArray())))
+    }
+    if (style.getLayer(OFFLINE_CONTOUR_MAJOR_LAYER_ID) == null) {
+        style.addLayer(
+            LineLayer(OFFLINE_CONTOUR_MAJOR_LAYER_ID, OFFLINE_CONTOUR_MAJOR_SOURCE_ID).withProperties(
+                lineColor("#7A4419"),
+                lineWidth(1.9f),
+                lineOpacity(0.80f),
+                lineCap(Property.LINE_CAP_ROUND),
+                lineJoin(Property.LINE_JOIN_ROUND),
+            )
+        )
+    }
     if (style.getSource(REF_SOURCE_ID) == null) {
         style.addSource(GeoJsonSource(REF_SOURCE_ID, FeatureCollection.fromFeatures(emptyArray())))
     }

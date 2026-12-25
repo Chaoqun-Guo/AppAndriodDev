@@ -12,6 +12,7 @@ import org.maplibre.android.offline.OfflineRegionError
 import org.maplibre.android.offline.OfflineRegionStatus
 import org.maplibre.android.offline.OfflineTilePyramidRegionDefinition
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -347,10 +348,15 @@ class OfflineMapManager(private val context: Context) {
 
     fun downloadRegion(
         request: OfflineDownloadRequest,
+        onCreated: (regionId: Long) -> Unit = {},
         onProgress: (percent: Int, completed: Long, required: Long) -> Unit,
         onComplete: () -> Unit,
         onError: (String) -> Unit,
     ) {
+        if (activeRegions.size >= MAX_CONCURRENT_DOWNLOADS) {
+            onError("同时最多支持 $MAX_CONCURRENT_DOWNLOADS 个离线下载任务，请先暂停一个任务")
+            return
+        }
         val rawBounds = request.customBounds
             ?: OfflineMapEstimator.boundsFromCenterRadius(request.centerLat, request.centerLon, request.radiusKm)
         val estimate = OfflineMapEstimator.estimateBounds(
@@ -389,6 +395,7 @@ class OfflineMapManager(private val context: Context) {
                     safeMin = safeMin,
                     safeMax = safeMax,
                     styleUrl = styleUrl,
+                    onCreated = onCreated,
                     onProgress = onProgress,
                     onComplete = onComplete,
                     onError = onError,
@@ -403,6 +410,7 @@ class OfflineMapManager(private val context: Context) {
                     safeMin = safeMin,
                     safeMax = safeMax,
                     styleUrl = styleUrl,
+                    onCreated = onCreated,
                     onProgress = onProgress,
                     onComplete = onComplete,
                     onError = onError,
@@ -418,6 +426,7 @@ class OfflineMapManager(private val context: Context) {
         safeMin: Int,
         safeMax: Int,
         styleUrl: String,
+        onCreated: (regionId: Long) -> Unit,
         onProgress: (percent: Int, completed: Long, required: Long) -> Unit,
         onComplete: () -> Unit,
         onError: (String) -> Unit,
@@ -462,7 +471,8 @@ class OfflineMapManager(private val context: Context) {
                 metadata,
                 object : OfflineManager.CreateOfflineRegionCallback {
                     override fun onCreate(offlineRegion: OfflineRegion) {
-                        activeRegion = offlineRegion
+                        activeRegions[offlineRegion.id] = offlineRegion
+                        onCreated(offlineRegion.id)
                         attachObserverAndStart(offlineRegion, onProgress, onComplete, onError)
                     }
 
@@ -476,23 +486,34 @@ class OfflineMapManager(private val context: Context) {
         }
     }
 
-    @Volatile
-    private var activeRegion: OfflineRegion? = null
+    private val activeRegions = ConcurrentHashMap<Long, OfflineRegion>()
+
+    fun activeDownloadIds(): Set<Long> = activeRegions.keys.toSet()
 
     /**
-     * Pauses the currently active offline map download while preserving all fetched tiles
-     * in MapLibre's local SQLite cache so it can be resumed later.
+     * Pauses one specific offline map download while preserving its cached tiles
+     * and keeping all other concurrent downloads running uninterrupted.
      */
-    fun pauseActiveDownload() {
+    fun pauseRegion(regionId: Long) {
+        val region = activeRegions.remove(regionId) ?: return
         runCatching {
-            activeRegion?.setObserver(null)
-            activeRegion?.setDownloadState(OfflineRegion.STATE_INACTIVE)
-            activeRegion = null
+            region.setObserver(null)
+            region.setDownloadState(OfflineRegion.STATE_INACTIVE)
         }
     }
 
     /**
-     * Resumes an incomplete offline region from the exact tiles already persisted locally.
+     * Pauses all currently active offline map downloads while preserving all fetched tiles
+     * in MapLibre's local SQLite cache so each can be resumed independently later.
+     */
+    fun pauseActiveDownload() {
+        val snapshot = activeRegions.keys.toList()
+        snapshot.forEach { pauseRegion(it) }
+    }
+
+    /**
+     * Resumes an incomplete offline region from the exact tiles already persisted locally,
+     * without blocking or cancelling other active downloads.
      */
     fun resumeRegion(
         regionId: Long,
@@ -500,6 +521,11 @@ class OfflineMapManager(private val context: Context) {
         onComplete: () -> Unit,
         onError: (String) -> Unit,
     ) {
+        if (activeRegions.containsKey(regionId)) return
+        if (activeRegions.size >= MAX_CONCURRENT_DOWNLOADS) {
+            onError("同时最多支持 $MAX_CONCURRENT_DOWNLOADS 个离线下载任务，请先暂停一个任务")
+            return
+        }
         runCatching {
             manager().listOfflineRegions(object : OfflineManager.ListOfflineRegionsCallback {
                 override fun onList(offlineRegions: Array<OfflineRegion>?) {
@@ -508,7 +534,7 @@ class OfflineMapManager(private val context: Context) {
                         onError("未找到该离线区域")
                         return
                     }
-                    activeRegion = target
+                    activeRegions[target.id] = target
                     attachObserverAndStart(target, onProgress, onComplete, onError)
                 }
 
@@ -539,7 +565,7 @@ class OfflineMapManager(private val context: Context) {
                 if (status.isComplete && completedOnce.compareAndSet(false, true)) {
                     offlineRegion.setObserver(null)
                     offlineRegion.setDownloadState(OfflineRegion.STATE_INACTIVE)
-                    if (activeRegion?.id == offlineRegion.id) activeRegion = null
+                    activeRegions.remove(offlineRegion.id)
                     onComplete()
                 }
             }
@@ -552,6 +578,7 @@ class OfflineMapManager(private val context: Context) {
 
             override fun mapboxTileCountLimitExceeded(limit: Long) {
                 if (!completedOnce.get()) {
+                    activeRegions.remove(offlineRegion.id)
                     onError("超出离线瓦片数量上限（$limit），请缩小区域或降低最大缩放级别")
                 }
             }
@@ -641,6 +668,7 @@ class OfflineMapManager(private val context: Context) {
 
     companion object {
         const val OFFLINE_VECTOR_STYLE_URL = "https://tiles.openfreemap.org/styles/liberty"
+        const val MAX_CONCURRENT_DOWNLOADS = 3
         private const val KEY_NAME = "region_name"
         private const val KEY_STYLE_ID = "style_id"
         private const val KEY_STYLE = "style_label"

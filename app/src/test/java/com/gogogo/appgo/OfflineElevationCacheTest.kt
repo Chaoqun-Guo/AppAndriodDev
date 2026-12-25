@@ -70,6 +70,18 @@ class OfflineElevationCacheTest {
     }
 
     @Test
+    fun generateContourLabelPoints_placesLabelForEveryLevel() {
+        val g = syntheticHillGrid()
+        val segs = g.generateContourSegments(intervalMeters = 100)
+        val labels = g.generateContourLabelPoints(segs, intervalMeters = 100)
+        val expectedLevels = segs.map { it.levelMeters }.toSet()
+        val labeledLevels = labels.map { it.levelMeters }.toSet()
+        assertEquals(expectedLevels, labeledLevels)
+        assertTrue(labels.all { it.latitude in g.south..g.north && it.longitude in g.west..g.east })
+        assertTrue(labels.any { it.isMajor })
+    }
+
+    @Test
     fun jsonRoundTrip_preservesGridAndNulls() {
         val orig = syntheticHillGrid().copy(
             values = listOf(100.0, null, 100.0, 200.0, 500.0, 300.0, 100.0, 150.0, 120.0),

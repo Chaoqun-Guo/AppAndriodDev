@@ -272,6 +272,7 @@ fun AppGoApp(viewModel: AppViewModel = viewModel()) {
                     onRefreshOfflineRegions = viewModel::refreshOfflineRegions,
                     onDownloadOfflineRegion = viewModel::downloadOfflineRegion,
                     onPauseOfflineDownload = viewModel::pauseOfflineMapDownload,
+                    onPauseOfflineRegion = viewModel::pauseOfflineRegion,
                     onResumeOfflineRegion = viewModel::resumeOfflineRegion,
                     onRenameOfflineRegion = viewModel::renameOfflineRegion,
                     onDeleteOfflineRegion = viewModel::deleteOfflineRegion,

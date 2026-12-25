@@ -722,6 +722,7 @@ fun HomeScreen(
                         autoFollowCamera = false,
                         recenterTrigger = setupRecenterTrigger,
                         showControls = true,
+                        showOfflineContours = true,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(270.dp)
@@ -1299,6 +1300,7 @@ private fun RecordRunningLayout(
                 autoFollowCamera = false,
                 recenterTrigger = recenterTrigger,
                 showControls = true,
+                showOfflineContours = true,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(280.dp)
