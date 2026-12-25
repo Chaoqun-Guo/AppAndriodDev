@@ -87,7 +87,16 @@ fun AppGoTheme(
     val colorScheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            if (darkTheme) {
+                val dyn = dynamicDarkColorScheme(context)
+                // Preserve crisp card tonal separation on OLED dark (dynamicDarkColorScheme sets lowest == background == #000)
+                dyn.copy(
+                    surfaceContainerLowest = dyn.surfaceContainerLow,
+                    surfaceContainer = dyn.surfaceContainerHigh,
+                )
+            } else {
+                dynamicLightColorScheme(context)
+            }
         }
         darkTheme -> OutdoorDarkColorScheme
         else -> OutdoorLightColorScheme
