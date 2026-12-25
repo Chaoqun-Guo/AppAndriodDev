@@ -82,9 +82,9 @@ internal fun SettingsGroupSection(
         )
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
+            shape = com.gogogo.appgo.ui.theme.AppShapes.large,
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = com.gogogo.appgo.ui.theme.AppDimensions.TonalCard),
         ) {
             Column(modifier = Modifier.fillMaxWidth(), content = content)
         }
@@ -452,9 +452,9 @@ internal fun CompactActionButton(
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.height(38.dp),
-        shape = RoundedCornerShape(10.dp),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+        modifier = modifier.height(com.gogogo.appgo.ui.theme.AppDimensions.CompactButtonHeight),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(com.gogogo.appgo.ui.theme.AppRadii.Control),
+        contentPadding = PaddingValues(horizontal = com.gogogo.appgo.ui.theme.AppSpacing.MD, vertical = com.gogogo.appgo.ui.theme.AppSpacing.None),
         content = content,
     )
 }
@@ -469,9 +469,9 @@ internal fun CompactOutlinedButton(
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.height(38.dp),
-        shape = RoundedCornerShape(10.dp),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+        modifier = modifier.height(com.gogogo.appgo.ui.theme.AppDimensions.CompactButtonHeight),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(com.gogogo.appgo.ui.theme.AppRadii.Control),
+        contentPadding = PaddingValues(horizontal = com.gogogo.appgo.ui.theme.AppSpacing.MD, vertical = com.gogogo.appgo.ui.theme.AppSpacing.None),
         content = content,
     )
 }

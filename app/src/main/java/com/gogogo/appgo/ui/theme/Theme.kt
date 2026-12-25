@@ -75,7 +75,7 @@ private val OutdoorLightColorScheme = lightColorScheme(
 @Composable
 fun AppGoTheme(
     themeMode: AppThemeMode = AppThemeMode.SYSTEM,
-    dynamicColor: Boolean = false,
+    dynamicColor: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val darkTheme = when (themeMode) {
@@ -109,6 +109,7 @@ fun AppGoTheme(
         MaterialTheme(
             colorScheme = colorScheme,
             typography = Typography,
+            shapes = AppShapes,
             content = content,
         )
     }

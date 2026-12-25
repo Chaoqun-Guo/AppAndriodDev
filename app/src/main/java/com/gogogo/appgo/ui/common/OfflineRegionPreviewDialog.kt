@@ -620,7 +620,7 @@ fun OfflineRegionPreviewDialog(
                                         style = MaterialTheme.typography.labelSmall,
                                     )
                                 },
-                                border = if (showContours && demGrid != null) BorderStroke(1.5.dp, Color(0xFF8D5524)) else null,
+                                border = if (showContours && demGrid != null) BorderStroke(1.5.dp, sem.contourMinor) else null,
                             )
                             if (drawnPoints.size >= 2) {
                                 Surface(

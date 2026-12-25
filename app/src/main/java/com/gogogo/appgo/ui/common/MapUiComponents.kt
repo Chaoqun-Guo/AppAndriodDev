@@ -107,6 +107,8 @@ fun rememberManagedMapView(key: Any = Unit): MapView {
 
 /**
  * Shared accessible circular map overlay button (`+`, `−`, `⌖`, `✎`, `等`).
+ * Outer Box satisfies Material/WCAG 48dp minimum touch target while visual circle remains compact.
+ * Uses tonal elevation instead of heavy drop shadow for OLED Dark clarity.
  */
 @Composable
 fun MapControlCircleButton(
@@ -115,25 +117,30 @@ fun MapControlCircleButton(
     active: Boolean = false,
     onClick: () -> Unit,
 ) {
-    Surface(
+    Box(
         modifier = Modifier
-            .size(34.dp)
+            .size(com.gogogo.appgo.ui.theme.AppDimensions.MinTouchTarget)
             .clip(CircleShape)
             .semantics { this.contentDescription = contentDescription }
             .clickable(role = Role.Button, onClick = onClick),
-        shape = CircleShape,
-        color = if (active) MaterialTheme.colorScheme.primary
-        else MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.92f),
-        shadowElevation = 2.dp,
+        contentAlignment = Alignment.Center,
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = if (active) MaterialTheme.colorScheme.onPrimary
-                else MaterialTheme.colorScheme.onSurface,
-            )
+        Surface(
+            modifier = Modifier.size(com.gogogo.appgo.ui.theme.AppDimensions.MapControlVisualSize),
+            shape = CircleShape,
+            color = if (active) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+            tonalElevation = com.gogogo.appgo.ui.theme.AppDimensions.TonalFloating,
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = if (active) MaterialTheme.colorScheme.onPrimary
+                    else MaterialTheme.colorScheme.onSurface,
+                )
+            }
         }
     }
 }

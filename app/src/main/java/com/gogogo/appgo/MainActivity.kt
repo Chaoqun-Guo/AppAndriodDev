@@ -12,6 +12,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -34,8 +36,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import com.gogogo.appgo.ui.theme.AppMotion
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -159,9 +164,16 @@ fun AppGoApp(viewModel: AppViewModel = viewModel()) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    AppGoTheme(themeMode = uiState.settings.themeMode) {
+    val snackbarHostState = remember { SnackbarHostState() }
+    AppGoTheme(
+        themeMode = uiState.settings.themeMode,
+        dynamicColor = true,
+    ) {
         Scaffold(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .imePadding(),
+            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             bottomBar = {
                 CompactBottomNavBar(
                     destinations = bottomDestinations,
@@ -170,8 +182,17 @@ fun AppGoApp(viewModel: AppViewModel = viewModel()) {
                 )
             },
         ) { innerPadding ->
-            saveableStateHolder.SaveableStateProvider(currentDestination) {
-            when (currentDestination) {
+            AnimatedContent(
+                targetState = currentDestination,
+                transitionSpec = {
+                    val fromIdx = bottomDestinations.indexOf(initialState)
+                    val toIdx = bottomDestinations.indexOf(targetState)
+                    AppMotion.tabTransition(forward = toIdx >= fromIdx)
+                },
+                label = "main-tab-motion",
+            ) { destination ->
+            saveableStateHolder.SaveableStateProvider(destination) {
+            when (destination) {
                 AppDestination.HOME -> HomeScreen(
                     modifier = Modifier.padding(innerPadding),
                     uiState = uiState,
@@ -300,6 +321,7 @@ fun AppGoApp(viewModel: AppViewModel = viewModel()) {
                     onExportBackupToUri = viewModel::exportBackupToUri,
                     onRestoreBackupFromUri = viewModel::restoreBackupFromUri,
                 )
+            }
             }
             }
         }

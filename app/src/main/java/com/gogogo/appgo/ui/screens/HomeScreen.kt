@@ -1138,7 +1138,7 @@ private fun RecordRunningLayout(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFFC62828)),
+                colors = CardDefaults.cardColors(containerColor = appSemanticColors().sosSurface),
             ) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(

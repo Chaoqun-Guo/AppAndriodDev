@@ -1081,13 +1081,14 @@ private fun GpxTrackDetailView(
                                 style = MaterialTheme.typography.labelSmall,
                                 modifier = Modifier.weight(1.25f),
                             )
+                            val scrimColor = appSemanticColors().overlayScrim
                             Canvas(
                                 modifier = Modifier
                                     .weight(1.6f)
                                     .height(7.dp)
                                     .clip(RoundedCornerShape(3.5.dp)),
                             ) {
-                                drawRect(color = Color(0x18000000), size = size)
+                                drawRect(color = scrimColor, size = size)
                                 if (bucket.ratio > 0f) {
                                     drawRect(
                                         color = Color(bucket.colorHex),
@@ -1477,6 +1478,7 @@ private fun GpxTrackCanvas(
         return
     }
 
+    val sem = appSemanticColors()
     Canvas(modifier = modifier) {
         drawRect(color = bgColor, size = size)
         val gridLines = 4
@@ -1519,12 +1521,12 @@ private fun GpxTrackCanvas(
         }
         drawPath(
             path = path,
-            color = Color(0xFF1565C0),
+            color = sem.trackPrimary,
             style = Stroke(width = 6f, cap = StrokeCap.Round, join = StrokeJoin.Round),
         )
 
-        drawCircle(color = Color(0xFF2E7D32), radius = 10f, center = first)
-        drawCircle(color = Color(0xFFC62828), radius = 10f, center = toOffset(points.last()))
+        drawCircle(color = sem.safe, radius = 10f, center = first)
+        drawCircle(color = sem.danger, radius = 10f, center = toOffset(points.last()))
     }
 }
 
@@ -1536,7 +1538,8 @@ private fun GpxElevationChart(
 ) {
     val bgColor = MaterialTheme.colorScheme.surfaceContainer
     val primaryColor = MaterialTheme.colorScheme.primary
-    val hrColor = appSemanticColors().danger
+    val sem = appSemanticColors()
+    val hrColor = sem.danger
     val eleSeries = points.mapIndexedNotNull { idx, pt ->
         pt.altitudeMeters?.takeIf { e -> e.isFinite() }?.let { idx to it }
     }
@@ -1638,7 +1641,7 @@ private fun GpxElevationChart(
                 val cx = pad + frac * chartW
                 val targetIdx = (frac * lastIndex).roundToInt().coerceIn(0, points.lastIndex)
                 drawLine(
-                    color = Color(0xFFFFB300),
+                    color = sem.highlightAccent,
                     start = Offset(cx, pad),
                     end = Offset(cx, size.height - pad),
                     strokeWidth = 3f,
@@ -1646,8 +1649,8 @@ private fun GpxElevationChart(
                 points[targetIdx].altitudeMeters?.takeIf { it.isFinite() }?.let { ele ->
                     if (eleSeries.size >= 2) {
                         val cy = pad + (1f - ((ele - minEle) / eleRange).toFloat()) * chartH
-                        drawCircle(color = Color(0xFF161D17), radius = 8f, center = Offset(cx, cy))
-                        drawCircle(color = Color(0xFFFFD600), radius = 5.5f, center = Offset(cx, cy))
+                        drawCircle(color = sem.highlightBorder, radius = 8f, center = Offset(cx, cy))
+                        drawCircle(color = sem.highlightAccent, radius = 5.5f, center = Offset(cx, cy))
                     }
                 }
                 points[targetIdx].heartRateBpm?.takeIf { it in 20..260 }?.let { bpm ->

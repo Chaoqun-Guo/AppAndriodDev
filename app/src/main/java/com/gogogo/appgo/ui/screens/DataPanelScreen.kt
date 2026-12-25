@@ -1034,9 +1034,10 @@ private fun CompassDial(
     val majorTick = MaterialTheme.colorScheme.onSurface
     val minorTick = MaterialTheme.colorScheme.onSurfaceVariant
     val surfaceColor = MaterialTheme.colorScheme.surfaceContainer
-    val northColor = Color(0xFFD32F2F)
+    val sem = appSemanticColors()
+    val northColor = sem.compassNorth
     val southColor = MaterialTheme.colorScheme.outline
-    val lockColor = Color(0xFFE69B3A)
+    val lockColor = sem.compassLock
 
     Canvas(modifier = modifier) {
         val center = Offset(size.width / 2f, size.height / 2f)

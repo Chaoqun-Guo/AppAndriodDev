@@ -121,7 +121,7 @@ fun SosDialog(
                             Toast.makeText(context, "未找到可用短信应用", Toast.LENGTH_SHORT).show()
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFC62828)),
+                    colors = ButtonDefaults.buttonColors(containerColor = com.gogogo.appgo.ui.theme.appSemanticColors().sosSurface),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text("发求助短信（无流量可用）", color = Color.White)
