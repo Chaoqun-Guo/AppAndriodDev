@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -61,6 +62,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
@@ -232,7 +234,8 @@ fun DataPanelScreen(
             }
         }
 
-        // HERO CARD: 海拔高度 + 经纬度（左侧） + 等高线缩略地图（右侧）
+        // HERO CARD: 海拔高度 + 经纬度 + 地址（左侧） + 等比例缩略地图（右侧，上下对称 12dp 边距）
+        val heroChartColors = rememberAppChartColors()
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
@@ -243,7 +246,7 @@ fun DataPanelScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -308,29 +311,38 @@ fun DataPanelScreen(
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                             )
                         }
+                        if (uiState.currentAddressText.isNotBlank()) {
+                            Text(
+                                text = "📍 ${uiState.currentAddressText}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
 
-                    Box(
+                    Surface(
                         modifier = Modifier
-                            .width(132.dp)
-                            .height(148.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .size(126.dp)
                             .clickable { mapDialogVisible = true },
-                        contentAlignment = Alignment.Center,
+                        shape = RoundedCornerShape(12.dp),
+                        color = heroChartColors.surface,
+                        border = chartFrameBorder(heroChartColors),
                     ) {
-                        if (currentLatLon != null) {
-                            MapLibreTrackView(
-                                points = uiState.gpsLogLivePoints,
-                                basemap = mapBasemap,
-                                currentLocation = currentLatLon,
-                                autoFollowCamera = true,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        } else {
-                            Surface(
-                                modifier = Modifier.fillMaxSize(),
-                                color = MaterialTheme.colorScheme.surfaceContainer,
-                            ) {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (currentLatLon != null) {
+                                MapLibreTrackView(
+                                    points = uiState.gpsLogLivePoints,
+                                    basemap = mapBasemap,
+                                    currentLocation = currentLatLon,
+                                    autoFollowCamera = true,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            } else {
                                 Box(contentAlignment = Alignment.Center) {
                                     Text(
                                         "等待定位\n显示缩略图",
@@ -339,31 +351,24 @@ fun DataPanelScreen(
                                     )
                                 }
                             }
-                        }
-                        Surface(
-                            modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(6.dp),
-                            shape = RoundedCornerShape(6.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.9f),
-                        ) {
-                            Text(
-                                "放大",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            )
+                            Surface(
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(6.dp),
+                                shape = RoundedCornerShape(6.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.92f),
+                                border = BorderStroke(0.5.dp, heroChartColors.border),
+                            ) {
+                                Text(
+                                    "⤢ 放大",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                )
+                            }
                         }
                     }
-                }
-                if (uiState.currentAddressText.isNotBlank()) {
-                    Text(
-                        text = "📍 ${uiState.currentAddressText}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
                 }
 
                 val baroTrend = uiState.barometricTrend
@@ -1156,40 +1161,85 @@ private fun CompassDial(
     lockedBearingDeg: Float? = null,
     modifier: Modifier = Modifier,
 ) {
+    val chartColors = rememberAppChartColors()
     val ringColor = MaterialTheme.colorScheme.outlineVariant
     val majorTick = MaterialTheme.colorScheme.onSurface
     val minorTick = MaterialTheme.colorScheme.onSurfaceVariant
-    val surfaceColor = MaterialTheme.colorScheme.surfaceContainer
     val sem = appSemanticColors()
     val northColor = sem.compassNorth
-    val southColor = MaterialTheme.colorScheme.outline
+    val southLight = MaterialTheme.colorScheme.outlineVariant
+    val southDark = MaterialTheme.colorScheme.outline
     val lockColor = sem.compassLock
 
     Canvas(modifier = modifier) {
         val center = Offset(size.width / 2f, size.height / 2f)
-        val radius = size.minDimension * 0.44f
+        val radius = size.minDimension * 0.45f
 
-        drawCircle(color = surfaceColor, radius = radius, center = center)
-        drawCircle(color = ringColor, radius = radius, center = center, style = Stroke(width = 4f))
+        // 1. Precision outer metallic/matte bezel with recessed instrument face
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(chartColors.surface, ringColor.copy(alpha = 0.22f)),
+                center = center,
+                radius = radius * 1.06f,
+            ),
+            radius = radius * 1.04f,
+            center = center,
+        )
+        drawCircle(
+            color = chartColors.surface,
+            radius = radius * 0.96f,
+            center = center,
+        )
+        drawCircle(
+            color = ringColor.copy(alpha = 0.85f),
+            radius = radius * 1.03f,
+            center = center,
+            style = Stroke(width = 1.6.dp.toPx()),
+        )
+        drawCircle(
+            color = ringColor.copy(alpha = 0.45f),
+            radius = radius * 0.96f,
+            center = center,
+            style = Stroke(width = 0.9.dp.toPx()),
+        )
+
+        // Subtle fixed crosshair hairlines inside the dial
+        val chR = radius * 0.50f
+        drawLine(
+            color = ringColor.copy(alpha = 0.28f),
+            start = Offset(center.x - chR, center.y),
+            end = Offset(center.x + chR, center.y),
+            strokeWidth = 0.8.dp.toPx(),
+        )
+        drawLine(
+            color = ringColor.copy(alpha = 0.28f),
+            start = Offset(center.x, center.y - chR),
+            end = Offset(center.x, center.y + chR),
+            strokeWidth = 0.8.dp.toPx(),
+        )
 
         rotate(degrees = -azimuthDegree, pivot = center) {
-            // Subtle inner ring separating outer tick band from cardinal letters (zero overlap!)
+            // Subtle degree-band inner guide ring
             drawCircle(
-                color = ringColor.copy(alpha = 0.5f),
-                radius = radius * 0.80f,
+                color = ringColor.copy(alpha = 0.35f),
+                radius = radius * 0.78f,
                 center = center,
-                style = Stroke(width = 1.5f),
+                style = Stroke(width = 0.75.dp.toPx()),
             )
-            for (deg in 0 until 360 step 15) {
+
+            // 72 precision ticks (5° minor, 15° medium, 30° major, 90° cardinal)
+            for (deg in 0 until 360 step 5) {
                 val rad = Math.toRadians(deg.toDouble() - 90.0)
                 val isCardinal = deg % 90 == 0
-                val isMajor = deg % 45 == 0
+                val isThirty = deg % 30 == 0
+                val isFifteen = deg % 15 == 0
                 val inner = radius * when {
-                    isCardinal -> 0.82f
-                    isMajor -> 0.86f
-                    else -> 0.90f
+                    isCardinal -> 0.78f
+                    isThirty -> 0.82f
+                    isFifteen -> 0.86f
+                    else -> 0.895f
                 }
-                val outer = radius * 0.96f
+                val outer = radius * 0.945f
                 val start = Offset(
                     center.x + (cos(rad) * inner).toFloat(),
                     center.y + (sin(rad) * inner).toFloat(),
@@ -1202,77 +1252,161 @@ private fun CompassDial(
                     color = when {
                         deg == 0 -> northColor
                         isCardinal -> majorTick
-                        else -> minorTick
+                        isThirty -> majorTick.copy(alpha = 0.80f)
+                        isFifteen -> minorTick.copy(alpha = 0.72f)
+                        else -> minorTick.copy(alpha = 0.36f)
                     },
                     start = start,
                     end = end,
-                    strokeWidth = if (isCardinal) 5f else if (isMajor) 3f else 2f,
+                    strokeWidth = when {
+                        isCardinal -> 2.1.dp.toPx()
+                        isThirty -> 1.4.dp.toPx()
+                        isFifteen -> 1.0.dp.toPx()
+                        else -> 0.7.dp.toPx()
+                    },
                     cap = StrokeCap.Round,
                 )
             }
 
-            // Locked outdoor target bearing marker on rotating dial ring
+            // Locked outdoor target bearing chevron on bezel ring
             if (lockedBearingDeg != null) {
                 val lockRad = Math.toRadians(lockedBearingDeg.toDouble() - 90.0)
-                val tipX = center.x + (cos(lockRad) * (radius * 0.97f)).toFloat()
-                val tipY = center.y + (sin(lockRad) * (radius * 0.97f)).toFloat()
-                val baseR = radius * 1.13f
-                val perpRad1 = lockRad + 0.14
-                val perpRad2 = lockRad - 0.14
+                val tipX = center.x + (cos(lockRad) * (radius * 0.94f)).toFloat()
+                val tipY = center.y + (sin(lockRad) * (radius * 0.94f)).toFloat()
+                val baseR = radius * 1.11f
                 val marker = Path().apply {
                     moveTo(tipX, tipY)
-                    lineTo(center.x + (cos(perpRad1) * baseR).toFloat(), center.y + (sin(perpRad1) * baseR).toFloat())
-                    lineTo(center.x + (cos(perpRad2) * baseR).toFloat(), center.y + (sin(perpRad2) * baseR).toFloat())
+                    lineTo(center.x + (cos(lockRad + 0.11) * baseR).toFloat(), center.y + (sin(lockRad + 0.11) * baseR).toFloat())
+                    lineTo(center.x + (cos(lockRad - 0.11) * baseR).toFloat(), center.y + (sin(lockRad - 0.11) * baseR).toFloat())
                     close()
                 }
                 drawPath(marker, color = lockColor)
+                drawPath(marker, color = chartColors.dotHaloBg, style = Stroke(width = 0.9.dp.toPx()))
             }
 
-            val northPath = Path().apply {
-                moveTo(center.x, center.y - radius * 0.44f)
-                lineTo(center.x - radius * 0.10f, center.y)
-                lineTo(center.x + radius * 0.10f, center.y)
+            // Subtle 8-point faceted compass rose underneath the magnetic needle
+            val roseLong = radius * 0.36f
+            val roseDiag = radius * 0.25f
+            val roseInner = radius * 0.09f
+            for (i in 0 until 8) {
+                val deg = i * 45.0
+                val isPrimary = i % 2 == 0
+                val len = if (isPrimary) roseLong else roseDiag
+                val rad = Math.toRadians(deg - 90.0)
+                val radL = Math.toRadians(deg - 112.5)
+                val radR = Math.toRadians(deg - 67.5)
+                val tip = Offset(center.x + (cos(rad) * len).toFloat(), center.y + (sin(rad) * len).toFloat())
+                val sideL = Offset(center.x + (cos(radL) * roseInner).toFloat(), center.y + (sin(radL) * roseInner).toFloat())
+                val sideR = Offset(center.x + (cos(radR) * roseInner).toFloat(), center.y + (sin(radR) * roseInner).toFloat())
+                val leftTri = Path().apply { moveTo(center.x, center.y); lineTo(tip.x, tip.y); lineTo(sideL.x, sideL.y); close() }
+                val rightTri = Path().apply { moveTo(center.x, center.y); lineTo(tip.x, tip.y); lineTo(sideR.x, sideR.y); close() }
+                drawPath(leftTri, color = if (i == 0) northColor.copy(alpha = 0.22f) else majorTick.copy(alpha = 0.08f))
+                drawPath(rightTri, color = if (i == 0) northColor.copy(alpha = 0.10f) else majorTick.copy(alpha = 0.16f))
+            }
+
+            // 3D split-facet magnetic needle (North crimson bevel + South metallic slate bevel)
+            val nLen = radius * 0.48f
+            val sLen = radius * 0.44f
+            val halfW = radius * 0.092f
+            val northLeft = Path().apply {
+                moveTo(center.x, center.y - nLen)
+                lineTo(center.x - halfW, center.y)
+                lineTo(center.x, center.y)
                 close()
             }
-            drawPath(northPath, color = northColor)
-
-            val southPath = Path().apply {
-                moveTo(center.x, center.y + radius * 0.44f)
-                lineTo(center.x - radius * 0.10f, center.y)
-                lineTo(center.x + radius * 0.10f, center.y)
+            val northRight = Path().apply {
+                moveTo(center.x, center.y - nLen)
+                lineTo(center.x + halfW, center.y)
+                lineTo(center.x, center.y)
                 close()
             }
-            drawPath(southPath, color = southColor)
+            val southLeft = Path().apply {
+                moveTo(center.x, center.y + sLen)
+                lineTo(center.x - halfW, center.y)
+                lineTo(center.x, center.y)
+                close()
+            }
+            val southRight = Path().apply {
+                moveTo(center.x, center.y + sLen)
+                lineTo(center.x + halfW, center.y)
+                lineTo(center.x, center.y)
+                close()
+            }
+            drawPath(northLeft, color = northColor)
+            drawPath(northRight, color = Color(0xFF9E1B1B).takeIf { northColor.luminance() < 0.3f } ?: northColor.copy(alpha = 0.72f))
+            drawPath(southLeft, color = southLight)
+            drawPath(southRight, color = southDark)
 
-            // Cardinal letters cleanly centered inside the inner ring (no overlap with ticks or needles!)
+            // Upright degree numerals (30°, 60°, 120°, 150°, 210°, 240°, 300°, 330°)
+            val numPaint = android.graphics.Paint().apply {
+                isAntiAlias = true
+                textAlign = android.graphics.Paint.Align.CENTER
+                textSize = radius * 0.11f
+                color = minorTick.copy(alpha = 0.78f).toArgb()
+            }
+            val numRadius = radius * 0.69f
+            listOf(30, 60, 120, 150, 210, 240, 300, 330).forEach { deg ->
+                val rad = Math.toRadians(deg.toDouble() - 90.0)
+                val nx = center.x + (cos(rad) * numRadius).toFloat()
+                val ny = center.y + (sin(rad) * numRadius).toFloat()
+                rotate(degrees = azimuthDegree, pivot = Offset(nx, ny)) {
+                    drawContext.canvas.nativeCanvas.drawText("$deg", nx, ny + numPaint.textSize * 0.36f, numPaint)
+                }
+            }
+
+            // Upright intercardinal labels (NE/SE/SW/NW)
+            val interPaint = android.graphics.Paint().apply {
+                isAntiAlias = true
+                textAlign = android.graphics.Paint.Align.CENTER
+                textSize = radius * 0.105f
+                isFakeBoldText = true
+                color = minorTick.copy(alpha = 0.72f).toArgb()
+            }
+            val interRadius = radius * 0.56f
+            listOf("NE" to 45.0, "SE" to 135.0, "SW" to 225.0, "NW" to 315.0).forEach { (label, deg) ->
+                val rad = Math.toRadians(deg - 90.0)
+                val ix = center.x + (cos(rad) * interRadius).toFloat()
+                val iy = center.y + (sin(rad) * interRadius).toFloat()
+                rotate(degrees = azimuthDegree, pivot = Offset(ix, iy)) {
+                    drawContext.canvas.nativeCanvas.drawText(label, ix, iy + interPaint.textSize * 0.36f, interPaint)
+                }
+            }
+
+            // Upright cardinal letters (N, E, S, W) — crisp and readable at any heading
             val labelRadius = radius * 0.64f
             val cardinals = listOf("N" to 0.0, "E" to 90.0, "S" to 180.0, "W" to 270.0)
             val textPaint = android.graphics.Paint().apply {
                 isAntiAlias = true
                 textAlign = android.graphics.Paint.Align.CENTER
-                textSize = radius * 0.20f
+                textSize = radius * 0.195f
                 isFakeBoldText = true
             }
             cardinals.forEach { (letter, deg) ->
                 val rad = Math.toRadians(deg - 90.0)
                 val lx = center.x + (cos(rad) * labelRadius).toFloat()
-                val ly = center.y + (sin(rad) * labelRadius).toFloat() + textPaint.textSize * 0.35f
+                val ly = center.y + (sin(rad) * labelRadius).toFloat()
                 textPaint.color = if (letter == "N") northColor.toArgb() else majorTick.toArgb()
-                drawContext.canvas.nativeCanvas.drawText(letter, lx, ly, textPaint)
+                rotate(degrees = azimuthDegree, pivot = Offset(lx, ly)) {
+                    drawContext.canvas.nativeCanvas.drawText(letter, lx, ly + textPaint.textSize * 0.36f, textPaint)
+                }
             }
         }
 
-        // Fixed top lubber line
-        drawLine(
-            color = northColor,
-            start = Offset(center.x, center.y - radius - 8f),
-            end = Offset(center.x, center.y - radius + 8f),
-            strokeWidth = 5f,
-            cap = StrokeCap.Round,
-        )
+        // Fixed top lubber triangle pointer at 12 o'clock
+        val lubber = Path().apply {
+            moveTo(center.x, center.y - radius * 0.90f)
+            lineTo(center.x - 4.5.dp.toPx(), center.y - radius * 1.07f)
+            lineTo(center.x + 4.5.dp.toPx(), center.y - radius * 1.07f)
+            close()
+        }
+        drawPath(lubber, color = northColor)
+        drawPath(lubber, color = chartColors.dotHaloBg, style = Stroke(width = 0.8.dp.toPx()))
 
-        drawCircle(color = majorTick, radius = 8f, center = center)
-        drawCircle(color = Color.White, radius = 4f, center = center)
+        // Precision center pivot jewel
+        drawCircle(color = majorTick.copy(alpha = 0.85f), radius = 5.2.dp.toPx(), center = center)
+        drawCircle(color = chartColors.surface, radius = 3.2.dp.toPx(), center = center)
+        drawCircle(color = majorTick, radius = 1.7.dp.toPx(), center = center)
+        drawCircle(color = Color.White.copy(alpha = 0.85f), radius = 0.9.dp.toPx(), center = Offset(center.x - 0.7.dp.toPx(), center.y - 0.7.dp.toPx()))
     }
 }
 
@@ -1282,8 +1416,9 @@ private fun LevelIndicator(
     rollDegree: Float,
     modifier: Modifier = Modifier,
 ) {
-    val surfaceColor = MaterialTheme.colorScheme.surfaceContainer
+    val chartColors = rememberAppChartColors()
     val ringColor = MaterialTheme.colorScheme.outlineVariant
+    val minorTick = MaterialTheme.colorScheme.onSurfaceVariant
     val sem = appSemanticColors()
     val primaryColor = sem.safe
     val warnColor = sem.warn
@@ -1292,30 +1427,70 @@ private fun LevelIndicator(
 
     Canvas(modifier = modifier) {
         val center = Offset(size.width / 2f, size.height / 2f)
-        val radius = size.minDimension * 0.44f
+        val radius = size.minDimension * 0.45f
 
-        drawCircle(color = surfaceColor, radius = radius, center = center)
-        drawCircle(color = ringColor, radius = radius, center = center, style = Stroke(width = 4f))
-        drawCircle(color = ringColor, radius = radius * 0.60f, center = center, style = Stroke(width = 2.5f))
+        // Matched metallic/matte outer bezel & recessed dial well
         drawCircle(
-            color = if (bubbleCentered) primaryColor else ringColor,
+            brush = Brush.radialGradient(
+                colors = listOf(chartColors.surface, ringColor.copy(alpha = 0.22f)),
+                center = center,
+                radius = radius * 1.06f,
+            ),
+            radius = radius * 1.04f,
+            center = center,
+        )
+        drawCircle(color = chartColors.surface, radius = radius * 0.96f, center = center)
+        drawCircle(color = ringColor.copy(alpha = 0.85f), radius = radius * 1.03f, center = center, style = Stroke(width = 1.6.dp.toPx()))
+        drawCircle(color = ringColor.copy(alpha = 0.45f), radius = radius * 0.96f, center = center, style = Stroke(width = 0.9.dp.toPx()))
+
+        // Concentric angle reference rings (10°, 20°, 30°) + central bullseye
+        drawCircle(color = ringColor.copy(alpha = 0.42f), radius = radius * 0.66f, center = center, style = Stroke(width = 0.9.dp.toPx()))
+        drawCircle(color = ringColor.copy(alpha = 0.34f), radius = radius * 0.38f, center = center, style = Stroke(width = 0.8.dp.toPx()))
+        if (bubbleCentered) {
+            drawCircle(color = primaryColor.copy(alpha = 0.14f), radius = radius * 0.24f, center = center)
+        }
+        drawCircle(
+            color = if (bubbleCentered) primaryColor else ringColor.copy(alpha = 0.85f),
             radius = radius * 0.24f,
             center = center,
-            style = Stroke(width = 3f),
+            style = Stroke(width = if (bubbleCentered) 1.6.dp.toPx() else 1.1.dp.toPx()),
         )
-        drawLine(color = ringColor, start = Offset(center.x - radius, center.y), end = Offset(center.x + radius, center.y), strokeWidth = 2f)
-        drawLine(color = ringColor, start = Offset(center.x, center.y - radius), end = Offset(center.x, center.y + radius), strokeWidth = 2f)
 
-        // Radial clamp ensures the bubble and its outer halo always stay cleanly inside the bezel ring
-        val maxOffset = radius * 0.74f
+        // Precision crosshairs + subtle axis graduation ticks
+        drawLine(color = ringColor.copy(alpha = 0.55f), start = Offset(center.x - radius * 0.94f, center.y), end = Offset(center.x + radius * 0.94f, center.y), strokeWidth = 0.9.dp.toPx())
+        drawLine(color = ringColor.copy(alpha = 0.55f), start = Offset(center.x, center.y - radius * 0.94f), end = Offset(center.x, center.y + radius * 0.94f), strokeWidth = 0.9.dp.toPx())
+        listOf(-0.66f, -0.38f, 0.38f, 0.66f).forEach { f ->
+            val tickLen = 3.dp.toPx()
+            val tx = center.x + radius * f
+            val ty = center.y + radius * f
+            drawLine(minorTick.copy(alpha = 0.55f), Offset(tx, center.y - tickLen), Offset(tx, center.y + tickLen), strokeWidth = 0.9.dp.toPx())
+            drawLine(minorTick.copy(alpha = 0.55f), Offset(center.x - tickLen, ty), Offset(center.x + tickLen, ty), strokeWidth = 0.9.dp.toPx())
+        }
+
+        // Radial clamp ensures the 3D bubble always stays cleanly inside the bezel ring
+        val maxOffset = radius * 0.72f
         val rawDx = (rollDegree / 30f) * maxOffset
         val rawDy = (pitchDegree / 30f) * maxOffset
         val dist = hypot(rawDx.toDouble(), rawDy.toDouble()).toFloat()
         val scale = if (dist > maxOffset && dist > 0f) maxOffset / dist else 1f
-        val bubbleX = center.x + rawDx * scale
-        val bubbleY = center.y + rawDy * scale
-        drawCircle(color = bubbleColor.copy(alpha = 0.22f), radius = radius * 0.23f, center = Offset(bubbleX, bubbleY))
-        drawCircle(color = bubbleColor, radius = radius * 0.14f, center = Offset(bubbleX, bubbleY))
-        drawCircle(color = Color.White.copy(alpha = 0.65f), radius = radius * 0.045f, center = Offset(bubbleX - radius * 0.04f, bubbleY - radius * 0.04f))
+        val bCenter = Offset(center.x + rawDx * scale, center.y + rawDy * scale)
+        val bRadius = radius * 0.145f
+
+        drawCircle(color = bubbleColor.copy(alpha = 0.18f), radius = bRadius * 1.55f, center = bCenter)
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(Color.White.copy(alpha = 0.55f), bubbleColor, bubbleColor.copy(alpha = 0.85f)),
+                center = Offset(bCenter.x - bRadius * 0.30f, bCenter.y - bRadius * 0.32f),
+                radius = bRadius * 1.4f,
+            ),
+            radius = bRadius,
+            center = bCenter,
+        )
+        drawCircle(color = bubbleColor, radius = bRadius, center = bCenter, style = Stroke(width = 1.dp.toPx()))
+        drawCircle(
+            color = Color.White.copy(alpha = 0.78f),
+            radius = bRadius * 0.28f,
+            center = Offset(bCenter.x - bRadius * 0.30f, bCenter.y - bRadius * 0.32f),
+        )
     }
 }

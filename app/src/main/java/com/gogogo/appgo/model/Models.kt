@@ -225,6 +225,11 @@ data class WeatherDailyForecast(
     val uvIndexMax: Float? = null,
     val sunriseTimeText: String = "--",
     val sunsetTimeText: String = "--",
+    val apparentTempMaxC: Float? = null,
+    val apparentTempMinC: Float? = null,
+    val daylightDurationSeconds: Float? = null,
+    val sunshineDurationSeconds: Float? = null,
+    val precipitationHours: Float? = null,
 )
 
 data class WeatherHourlyPoint(

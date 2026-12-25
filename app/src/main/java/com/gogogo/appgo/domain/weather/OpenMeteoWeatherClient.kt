@@ -78,9 +78,11 @@ object OpenMeteoWeatherClient {
             "surface_pressure,pressure_msl,cloud_cover,wind_speed_10m,wind_direction_10m," +
             "wind_gusts_10m,uv_index,visibility,dew_point_2m,weather_code" +
             "&hourly=temperature_2m,precipitation_probability,wind_speed_10m,weather_code" +
-            "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum," +
-            "precipitation_probability_max,uv_index_max,wind_speed_10m_max,wind_gusts_10m_max," +
-            "wind_direction_10m_dominant,sunrise,sunset" +
+            "&daily=weather_code,temperature_2m_max,temperature_2m_min," +
+            "apparent_temperature_max,apparent_temperature_min,precipitation_sum," +
+            "precipitation_probability_max,precipitation_hours,uv_index_max," +
+            "wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant," +
+            "sunrise,sunset,daylight_duration,sunshine_duration" +
             "&wind_speed_unit=ms&timezone=auto&forecast_days=8"
     }
 
@@ -125,14 +127,19 @@ object OpenMeteoWeatherClient {
                 val codes = daily.optJSONArray("weather_code")
                 val mins = daily.optJSONArray("temperature_2m_min")
                 val maxs = daily.optJSONArray("temperature_2m_max")
+                val appMins = daily.optJSONArray("apparent_temperature_min")
+                val appMaxs = daily.optJSONArray("apparent_temperature_max")
                 val rains = daily.optJSONArray("precipitation_sum")
                 val rainProbs = daily.optJSONArray("precipitation_probability_max")
+                val rainHours = daily.optJSONArray("precipitation_hours")
                 val uvs = daily.optJSONArray("uv_index_max")
                 val winds = daily.optJSONArray("wind_speed_10m_max")
                 val gusts = daily.optJSONArray("wind_gusts_10m_max")
                 val dirs = daily.optJSONArray("wind_direction_10m_dominant")
                 val sunrises = daily.optJSONArray("sunrise")
                 val sunsets = daily.optJSONArray("sunset")
+                val daylights = daily.optJSONArray("daylight_duration")
+                val sunshines = daily.optJSONArray("sunshine_duration")
                 val totalDays = dates?.length() ?: 0
                 val fallbackVisibility = snapshot.visibilityKm ?: 0f
                 for (i in 1 until minOf(totalDays, 8)) {
@@ -154,6 +161,11 @@ object OpenMeteoWeatherClient {
                             uvIndexMax = uvs?.optFloatOrNull(i),
                             sunriseTimeText = sunrises?.optTimeHHmm(i) ?: "--",
                             sunsetTimeText = sunsets?.optTimeHHmm(i) ?: "--",
+                            apparentTempMaxC = appMaxs?.optFloatOrNull(i),
+                            apparentTempMinC = appMins?.optFloatOrNull(i),
+                            daylightDurationSeconds = daylights?.optFloatOrNull(i),
+                            sunshineDurationSeconds = sunshines?.optFloatOrNull(i),
+                            precipitationHours = rainHours?.optFloatOrNull(i),
                         )
                     )
                 }

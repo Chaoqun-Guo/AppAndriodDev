@@ -117,6 +117,11 @@ class WeatherCacheStore(context: Context) {
                     d.uvIndexMax?.let { put("uvIndexMax", it.toDouble()) }
                     put("sunriseTimeText", d.sunriseTimeText)
                     put("sunsetTimeText", d.sunsetTimeText)
+                    d.apparentTempMaxC?.let { put("apparentTempMaxC", it.toDouble()) }
+                    d.apparentTempMinC?.let { put("apparentTempMinC", it.toDouble()) }
+                    d.daylightDurationSeconds?.let { put("daylightDurationSeconds", it.toDouble()) }
+                    d.sunshineDurationSeconds?.let { put("sunshineDurationSeconds", it.toDouble()) }
+                    d.precipitationHours?.let { put("precipitationHours", it.toDouble()) }
                 })
             }
         })
@@ -200,6 +205,11 @@ class WeatherCacheStore(context: Context) {
                         uvIndexMax = d.optFloatOrNull("uvIndexMax"),
                         sunriseTimeText = d.optString("sunriseTimeText", "--"),
                         sunsetTimeText = d.optString("sunsetTimeText", "--"),
+                        apparentTempMaxC = d.optFloatOrNull("apparentTempMaxC"),
+                        apparentTempMinC = d.optFloatOrNull("apparentTempMinC"),
+                        daylightDurationSeconds = d.optFloatOrNull("daylightDurationSeconds"),
+                        sunshineDurationSeconds = d.optFloatOrNull("sunshineDurationSeconds"),
+                        precipitationHours = d.optFloatOrNull("precipitationHours"),
                     )
                 )
             }
@@ -256,6 +266,11 @@ class WeatherCacheStore(context: Context) {
                 d.uvIndexMax?.let { put("uvIndexMax", it.toDouble()) }
                 put("sunriseTimeText", d.sunriseTimeText)
                 put("sunsetTimeText", d.sunsetTimeText)
+                d.apparentTempMaxC?.let { put("apparentTempMaxC", it.toDouble()) }
+                d.apparentTempMinC?.let { put("apparentTempMinC", it.toDouble()) }
+                d.daylightDurationSeconds?.let { put("daylightDurationSeconds", it.toDouble()) }
+                d.sunshineDurationSeconds?.let { put("sunshineDurationSeconds", it.toDouble()) }
+                d.precipitationHours?.let { put("precipitationHours", it.toDouble()) }
             })
         }
     }
@@ -322,6 +337,11 @@ class WeatherCacheStore(context: Context) {
                         uvIndexMax = d.optFloatOrNull("uvIndexMax"),
                         sunriseTimeText = d.optString("sunriseTimeText", "--"),
                         sunsetTimeText = d.optString("sunsetTimeText", "--"),
+                        apparentTempMaxC = d.optFloatOrNull("apparentTempMaxC"),
+                        apparentTempMinC = d.optFloatOrNull("apparentTempMinC"),
+                        daylightDurationSeconds = d.optFloatOrNull("daylightDurationSeconds"),
+                        sunshineDurationSeconds = d.optFloatOrNull("sunshineDurationSeconds"),
+                        precipitationHours = d.optFloatOrNull("precipitationHours"),
                     )
                 )
             }

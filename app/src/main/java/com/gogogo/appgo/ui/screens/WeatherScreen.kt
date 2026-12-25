@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -58,13 +59,18 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.gogogo.appgo.R
 import com.gogogo.appgo.domain.weather.MoonPhaseCalculator
 import com.gogogo.appgo.domain.weather.OpenMeteoWeatherClient
+import java.time.LocalDate
 import java.time.LocalTime
+import java.time.ZoneId
+import java.time.format.TextStyle
+import java.util.Locale
 import com.gogogo.appgo.domain.weather.OutdoorWeatherAdvisory
 import com.gogogo.appgo.domain.weather.WeatherLocationResult
 import com.gogogo.appgo.model.FavoriteWeatherLocation
@@ -822,9 +828,13 @@ fun WeatherScreen(
 
         // COLLAPSIBLE 7-DAY FORECAST (DEFAULT: COLLAPSED)
         if (activeForecast.isNotEmpty()) {
+            val globalMinT = activeForecast.map { it.minTempC }.filter { it.isFinite() }.minOrNull() ?: 0f
+            val globalMaxT = activeForecast.map { it.maxTempC }.filter { it.isFinite() }.maxOrNull() ?: 10f
             val tomorrow = activeForecast.firstOrNull()
             val summary = if (tomorrow != null) {
-                "明天 ${wxEmoji(tomorrow.weatherLabel)} ${tomorrow.weatherLabel} ${if (tomorrow.minTempC.isFinite()) tomorrow.minTempC.roundToInt() else "--"}°/${if (tomorrow.maxTempC.isFinite()) tomorrow.maxTempC.roundToInt() else "--"}°"
+                val dl = formatDaylightSeconds(tomorrow.daylightDurationSeconds)
+                    ?: computeDaylightDuration(tomorrow.sunriseTimeText, tomorrow.sunsetTimeText)
+                "明天 ${wxEmoji(tomorrow.weatherLabel)} ${tomorrow.weatherLabel} ${if (tomorrow.minTempC.isFinite()) tomorrow.minTempC.roundToInt() else "--"}°/${if (tomorrow.maxTempC.isFinite()) tomorrow.maxTempC.roundToInt() else "--"}° · 昼长 $dl"
             } else "点击展开查看"
             CollapsibleSectionCard(
                 title = "未来 ${activeForecast.size} 天预报",
@@ -832,9 +842,24 @@ fun WeatherScreen(
                 expanded = forecast7dExpanded,
                 onToggle = { forecast7dExpanded = !forecast7dExpanded },
             ) {
+                Text(
+                    "温度区间按未来 ${activeForecast.size} 天统一刻度对齐（${globalMinT.roundToInt()}° ~ ${globalMaxT.roundToInt()}°C）",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 activeForecast.forEach { day ->
-                    WxForecastRow(day = day, onClick = { selectedForecastDay = day })
+                    WxForecastRow(
+                        day = day,
+                        globalMinT = globalMinT,
+                        globalMaxT = globalMaxT,
+                        onClick = { selectedForecastDay = day },
+                    )
                 }
+                Text(
+                    "点击任意日期查看完整气象、日照、黄金时刻与月相详情",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                )
             }
         }
 
@@ -1348,11 +1373,16 @@ private fun WxSeverityTile(
 }
 
 @Composable
-private fun WxDetailCell(modifier: Modifier, label: String, value: String) {
+private fun WxDetailCell(
+    modifier: Modifier,
+    label: String,
+    value: String,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
+) {
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .background(containerColor)
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
@@ -1361,74 +1391,356 @@ private fun WxDetailCell(modifier: Modifier, label: String, value: String) {
     }
 }
 
+private fun formatForecastDateLabel(dateText: String): Pair<String, String> {
+    return runCatching {
+        val date = LocalDate.parse(dateText)
+        val today = LocalDate.now()
+        val dayName = when (date) {
+            today -> "今天"
+            today.plusDays(1) -> "明天"
+            today.plusDays(2) -> "后天"
+            else -> date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.SIMPLIFIED_CHINESE)
+        }
+        dayName to "${"%02d".format(date.monthValue)}-${"%02d".format(date.dayOfMonth)}"
+    }.getOrElse {
+        dateText.removePrefix("2026-").removePrefix("2025-") to ""
+    }
+}
+
+private fun formatDaylightSeconds(seconds: Float?): String? {
+    val s = seconds ?: return null
+    if (!s.isFinite() || s <= 0f) return null
+    val totalMin = (s / 60f).roundToInt()
+    val h = totalMin / 60
+    val m = totalMin % 60
+    return "${h}h ${m}m"
+}
+
+private fun buildDailyOutdoorAdvice(day: WeatherDailyForecast): OutdoorWeatherAdvisory {
+    val rainProb = day.precipProbabilityPercent ?: 0
+    return when {
+        day.windSpeedMs >= 10.8f || day.windGustMs >= 15f ->
+            OutdoorWeatherAdvisory("DANGER", "强风警示", "当日最大阵风可达 ${"%.1f".format(day.windGustMs)} m/s，高海拔垭口注意失温与侧风风险。")
+        day.precipitationMm >= 15f ->
+            OutdoorWeatherAdvisory("DANGER", "强降水风险", "预计累计降水 ${"%.1f".format(day.precipitationMm)} mm，请避免溪谷露营与涉水路线。")
+        rainProb >= 60 || day.precipitationMm >= 3f ->
+            OutdoorWeatherAdvisory("WARN", "注意降雨", "降水概率 $rainProb%，累计约 ${"%.1f".format(day.precipitationMm)} mm，备好防雨装备。")
+        day.minTempC.isFinite() && day.minTempC <= 0f ->
+            OutdoorWeatherAdvisory("WARN", "低温结冰", "最低温 ${"%.1f".format(day.minTempC)}°C，早晚山路可能结冰，注意防滑与保暖。")
+        (day.uvIndexMax ?: 0f) >= 7f ->
+            OutdoorWeatherAdvisory("WARN", "强紫外线", "紫外线峰值 ${"%.1f".format(day.uvIndexMax)}，做好防晒与补水。")
+        else ->
+            OutdoorWeatherAdvisory("SAFE", "适宜户外", "当日气象条件整体平稳，出行前请留意实时临近预报。")
+    }
+}
+
 @Composable
-private fun WxForecastRow(day: WeatherDailyForecast, onClick: () -> Unit) {
+private fun WxForecastRow(
+    day: WeatherDailyForecast,
+    globalMinT: Float,
+    globalMaxT: Float,
+    onClick: () -> Unit,
+) {
+    val sem = appSemanticColors()
     val worst = listOf(
         wxRainSeverity(day.precipitationMm),
         wxWindSeverity(day.windSpeedMs),
-        wxTempSeverity(day.maxTempC.takeIf { it.isFinite() }),
+        wxTempSeverity(day.minTempC.takeIf { it.isFinite() } ?: day.maxTempC.takeIf { it.isFinite() }),
         wxUvSeverity(day.uvIndexMax),
     ).filter { it != WxSeverity.UNKNOWN }.maxByOrNull { it.ordinal } ?: WxSeverity.SAFE
+    val (dayLabel, shortDate) = formatForecastDateLabel(day.dateText)
+    val span = (globalMaxT - globalMinT).coerceAtLeast(1f)
+    val startFrac = if (day.minTempC.isFinite()) ((day.minTempC - globalMinT) / span).coerceIn(0f, 1f) else 0f
+    val endFrac = if (day.maxTempC.isFinite()) ((day.maxTempC - globalMinT) / span).coerceIn(startFrac, 1f) else 1f
+    val daylightText = formatDaylightSeconds(day.daylightDurationSeconds)
+        ?: computeDaylightDuration(day.sunriseTimeText, day.sunsetTimeText)
 
-    Row(
+    Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 9.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.weight(1.3f),
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .width(4.dp)
-                    .height(22.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(worst.fg()),
-            )
-            Text(wxEmoji(day.weatherLabel), style = MaterialTheme.typography.bodyMedium)
-            Column {
-                Text(day.dateText.removePrefix("2026-").removePrefix("2025-"), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
-                Text(day.weatherLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // Top line: day + condition + rain + proportional 7-day temp bar
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(3.5.dp)
+                        .height(26.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(worst.fg()),
+                )
+                Text(wxEmoji(day.weatherLabel), style = MaterialTheme.typography.titleMedium)
+                Column(modifier = Modifier.width(68.dp)) {
+                    Text(
+                        text = if (shortDate.isNotBlank()) "$dayLabel $shortDate" else dayLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                    )
+                    Text(
+                        day.weatherLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+                Column(
+                    modifier = Modifier.width(42.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    val rp = day.precipProbabilityPercent
+                    Text(
+                        text = rp?.let { "💧$it%" } ?: "💧--",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if ((rp ?: 0) >= 40) sem.cool else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                    if (day.precipitationMm > 0.05f) {
+                        Text(
+                            "${"%.1f".format(day.precipitationMm)}mm",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = sem.cool,
+                            maxLines = 1,
+                        )
+                    }
+                }
+                // Proportional 7-day temperature bar
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = if (day.minTempC.isFinite()) "${day.minTempC.roundToInt()}°" else "--",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = sem.cool,
+                        textAlign = TextAlign.End,
+                        maxLines = 1,
+                        modifier = Modifier.width(30.dp),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp),
+                        ) {
+                            val barWidthFrac = (endFrac - startFrac).coerceAtLeast(0.08f)
+                            androidx.compose.foundation.layout.BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                                val startOffset = maxWidth * startFrac
+                                val barW = (maxWidth * barWidthFrac).coerceAtLeast(6.dp)
+                                Box(
+                                    modifier = Modifier
+                                        .offset(x = startOffset)
+                                        .width(barW)
+                                        .height(6.dp)
+                                        .clip(RoundedCornerShape(3.dp))
+                                        .background(
+                                            Brush.horizontalGradient(
+                                                colors = listOf(sem.cool, worst.fg()),
+                                            ),
+                                        ),
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        text = if (day.maxTempC.isFinite()) "${day.maxTempC.roundToInt()}°" else "--",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = worst.fg(),
+                        textAlign = TextAlign.Start,
+                        maxLines = 1,
+                        modifier = Modifier.width(26.dp),
+                    )
+                }
+                Text("›", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+
+            // Bottom micro-line: Wind + UV + Sunrise/Sunset/Daylight — aligned with main weather details!
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "风 ${"%.1f".format(day.windSpeedMs)}m/s" +
+                        if (day.windGustMs > 0f) "(阵${"%.0f".format(day.windGustMs)})" else "",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = wxWindSeverity(day.windSpeedMs).fg(),
+                    maxLines = 1,
+                )
+                Text(
+                    text = "UV ${day.uvIndexMax?.let { "%.1f".format(it) } ?: "--"}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = wxUvSeverity(day.uvIndexMax).fg(),
+                    maxLines = 1,
+                )
+                Text(
+                    text = "🌅 ${day.sunriseTimeText}–${day.sunsetTimeText} · $daylightText",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
-        Text(
-            day.precipProbabilityPercent?.let { "💧$it%" } ?: "💧--",
-            style = MaterialTheme.typography.labelSmall,
-            color = if ((day.precipProbabilityPercent ?: 0) >= 50) appSemanticColors().cool else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(0.65f),
-        )
-        Text(
-            text = "${if (day.minTempC.isFinite()) day.minTempC.roundToInt() else "--"}° / ${if (day.maxTempC.isFinite()) day.maxTempC.roundToInt() else "--"}°",
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.Bold,
-            color = worst.fg(),
-        )
-        Text(" ›", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 @Composable
 private fun WxForecastDetailDialog(day: WeatherDailyForecast, onDismiss: () -> Unit) {
+    val (dayLabel, shortDate) = formatForecastDateLabel(day.dateText)
+    val daylight = formatDaylightSeconds(day.daylightDurationSeconds)
+        ?: computeDaylightDuration(day.sunriseTimeText, day.sunsetTimeText)
+    val sunshine = formatDaylightSeconds(day.sunshineDurationSeconds) ?: "--"
+    val golden = MoonPhaseCalculator.formatGoldenHourWindow(day.sunriseTimeText, day.sunsetTimeText)
+    val dayMillis = remember(day.dateText) {
+        runCatching {
+            LocalDate.parse(day.dateText).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        }.getOrDefault(System.currentTimeMillis())
+    }
+    val moonInfo = remember(dayMillis) { MoonPhaseCalculator.compute(dayMillis) }
+    val advice = remember(day) { buildDailyOutdoorAdvice(day) }
+    val cellBg = rememberAppChartColors().surface
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("${wxEmoji(day.weatherLabel)} ${day.dateText} · ${day.weatherLabel}") },
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(wxEmoji(day.weatherLabel), style = MaterialTheme.typography.headlineSmall)
+                Column {
+                    Text(
+                        "$dayLabel · ${if (shortDate.isNotBlank()) shortDate else day.dateText}",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        "${day.weatherLabel} · 气温 ${if (day.minTempC.isFinite()) "${"%.1f".format(day.minTempC)}°" else "--"} ~ ${if (day.maxTempC.isFinite()) "${"%.1f".format(day.maxTempC)}°C" else "--"}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("气温范围：${if (day.minTempC.isFinite()) "${"%.1f".format(day.minTempC)}°C" else "--"} ~ ${if (day.maxTempC.isFinite()) "${"%.1f".format(day.maxTempC)}°C" else "--"}")
-                Text("累计降水量：${"%.1f".format(day.precipitationMm)} mm（概率 ${day.precipProbabilityPercent?.let { "$it%" } ?: "--"}）")
-                Text("最大风速：${"%.1f".format(day.windSpeedMs)} m/s（阵风 ${"%.1f".format(day.windGustMs)} m/s）")
-                Text("主导风向：${day.windDirectionDegree?.let { "$it° ${azimuthDirection(it.toFloat())}" } ?: "--"}")
-                Text("最大紫外线：${day.uvIndexMax?.let { "${"%.1f".format(it)}" } ?: "--"}")
-                Text("能见度参考：${"%.1f".format(day.visibilityKm)} km")
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Text("日出 ${day.sunriseTimeText}  /  日落 ${day.sunsetTimeText}（昼长 ${computeDaylightDuration(day.sunriseTimeText, day.sunsetTimeText)}）")
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                // Cohesive outdoor advisory banner matching the main weather screen
+                WxAdvisoryBanner(advice = advice)
+
+                // 4-tile severity summary matching top dashboard
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    WxSeverityTile(
+                        Modifier.weight(1f),
+                        "最低温",
+                        if (day.minTempC.isFinite()) "${day.minTempC.roundToInt()}°C" else "--",
+                        wxTempSeverity(day.minTempC.takeIf { it.isFinite() }),
+                    )
+                    WxSeverityTile(
+                        Modifier.weight(1f),
+                        "降水",
+                        "${"%.1f".format(day.precipitationMm)}mm",
+                        wxRainSeverity(day.precipitationMm),
+                    )
+                    WxSeverityTile(
+                        Modifier.weight(1f),
+                        "风速",
+                        "${"%.1f".format(day.windSpeedMs)}m/s",
+                        wxWindSeverity(day.windSpeedMs),
+                    )
+                    WxSeverityTile(
+                        Modifier.weight(1f),
+                        "UV峰值",
+                        day.uvIndexMax?.let { "%.1f".format(it) } ?: "--",
+                        wxUvSeverity(day.uvIndexMax),
+                    )
+                }
+
+                // Detailed meteorology grid matching "详细气象与日照"
+                Text(
+                    "详细气象",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val feelsRange = if (day.apparentTempMinC != null && day.apparentTempMaxC != null) {
+                        "${day.apparentTempMinC.roundToInt()}°~${day.apparentTempMaxC.roundToInt()}°"
+                    } else "--"
+                    WxDetailCell(Modifier.weight(1f), "体感范围", feelsRange, cellBg)
+                    WxDetailCell(Modifier.weight(1f), "降水概率", day.precipProbabilityPercent?.let { "$it%" } ?: "--", cellBg)
+                    WxDetailCell(
+                        Modifier.weight(1f),
+                        "降水时长",
+                        day.precipitationHours?.let { "${"%.1f".format(it)} h" } ?: "--",
+                        cellBg,
+                    )
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    WxDetailCell(Modifier.weight(1f), "最大阵风", "${"%.1f".format(day.windGustMs)} m/s", cellBg)
+                    WxDetailCell(
+                        Modifier.weight(1f),
+                        "主导风向",
+                        day.windDirectionDegree?.let { "$it° ${azimuthDirection(it.toFloat())}" } ?: "--",
+                        cellBg,
+                    )
+                    WxDetailCell(Modifier.weight(1f), "能见度参考", "${"%.1f".format(day.visibilityKm)} km", cellBg)
+                }
+
+                // Daylight & Moon section matching "详细气象与日照"
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                Text(
+                    "日照与月相",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    WxDetailCell(Modifier.weight(1f), "日出", day.sunriseTimeText, cellBg)
+                    WxDetailCell(Modifier.weight(1f), "日落", day.sunsetTimeText, cellBg)
+                    WxDetailCell(Modifier.weight(1f), "昼长", daylight, cellBg)
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    WxDetailCell(Modifier.weight(1f), "有效日照", sunshine, cellBg)
+                    WxDetailCell(Modifier.weight(1f), "晨光黄金时刻", golden?.first ?: "--", cellBg)
+                    WxDetailCell(Modifier.weight(1f), "暮光黄金时刻", golden?.second ?: "--", cellBg)
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    WxDetailCell(Modifier.weight(1f), "月相", "${moonInfo.emoji} ${moonInfo.phaseName} ${moonInfo.illuminationPercent}%", cellBg)
+                    WxDetailCell(Modifier.weight(1f), "日期", day.dateText, cellBg)
+                }
+                Text(
+                    "夜行参考：${moonInfo.nightHikeHint}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         },
         confirmButton = {
