@@ -41,6 +41,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.gogogo.appgo.data.CrossSectionAxis
+import com.gogogo.appgo.data.MapLibreStyleRegistry
 import com.gogogo.appgo.data.OfflineBasemapOption
 import com.gogogo.appgo.data.OfflineBounds
 import com.gogogo.appgo.data.OfflineDemGrid
@@ -273,60 +274,9 @@ fun OfflineMapPickerDialog(
                     color = MaterialTheme.colorScheme.primary,
                 )
 
-                val mapView = remember(context) {
-                    MapLibre.getInstance(context.applicationContext)
-                    MapView(context).apply {
-                        onCreate(null)
-                        setOnTouchListener { v, event ->
-                            when (event.actionMasked) {
-                                MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
-                                    v.parent?.requestDisallowInterceptTouchEvent(true)
-                                }
-                                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                                    v.parent?.requestDisallowInterceptTouchEvent(false)
-                                }
-                            }
-                            false
-                        }
-                    }
-                }
-
+                val mapView = rememberManagedMapView()
                 var mapInstance by remember(mapView) { mutableStateOf<MapLibreMap?>(null) }
                 var loadedStyle by remember(mapView) { mutableStateOf<Style?>(null) }
-
-                DisposableEffect(lifecycleOwner, mapView) {
-                    var destroyed = false
-                    val observer = LifecycleEventObserver { _, event ->
-                        if (destroyed) return@LifecycleEventObserver
-                        when (event) {
-                            Lifecycle.Event.ON_START -> mapView.onStart()
-                            Lifecycle.Event.ON_RESUME -> mapView.onResume()
-                            Lifecycle.Event.ON_PAUSE -> mapView.onPause()
-                            Lifecycle.Event.ON_STOP -> mapView.onStop()
-                            Lifecycle.Event.ON_DESTROY -> {
-                                destroyed = true
-                                mapView.onDestroy()
-                            }
-                            else -> Unit
-                        }
-                    }
-                    lifecycleOwner.lifecycle.addObserver(observer)
-                    if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-                        mapView.onStart()
-                    }
-                    if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                        mapView.onResume()
-                    }
-                    onDispose {
-                        lifecycleOwner.lifecycle.removeObserver(observer)
-                        if (!destroyed) {
-                            destroyed = true
-                            mapView.onPause()
-                            mapView.onStop()
-                            mapView.onDestroy()
-                        }
-                    }
-                }
 
                 LaunchedEffect(mapView) {
                     mapView.getMapAsync { map ->
@@ -370,14 +320,8 @@ fun OfflineMapPickerDialog(
 
                 LaunchedEffect(mapInstance, selectedBasemap) {
                     val map = mapInstance ?: return@LaunchedEffect
-                    val styleBuilder = when (selectedBasemap) {
-                        OfflineBasemapOption.OPENTOPO_HIKING -> Style.Builder().fromJson(OfflineMapManager.OPENTOPO_HIKING_STYLE_JSON)
-                        OfflineBasemapOption.OPENTOPO_RASTER -> Style.Builder().fromJson(OfflineMapManager.OPENTOPO_STYLE_JSON)
-                        OfflineBasemapOption.OPENFREEMAP_VECTOR -> Style.Builder().fromUri(OfflineMapManager.OFFLINE_VECTOR_STYLE_URL)
-                        OfflineBasemapOption.OSM_RASTER -> Style.Builder().fromJson(OfflineMapManager.OSM_STYLE_JSON)
-                    }
                     loadedStyle = null
-                    map.setStyle(styleBuilder) { style ->
+                    map.setStyle(Style.Builder().fromUri(MapLibreStyleRegistry.styleUriFor(selectedBasemap))) { style ->
                         ensurePickerLayers(style)
                         loadedStyle = style
                     }

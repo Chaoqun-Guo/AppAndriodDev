@@ -1,0 +1,99 @@
+package com.gogogo.appgo.data
+
+import android.content.Context
+import okhttp3.Interceptor
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.maplibre.android.module.http.HttpRequestUtil
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * Single source of truth for MapLibre basemap style URLs and offline-safe local serving.
+ *
+ * MapLibre Native Android 13.x validates `OfflineTilePyramidRegionDefinition` style URLs
+ * through OkHttp (`Mbgl-HttpRequest`), rejecting `file://` and `asset://` schemes.
+ * We serve bundled `assets/map_styles/<name>.json` via an in-process OkHttp interceptor under
+ * `https://appgo-styles.local/map_styles/<name>.json` — zero external hosting, zero open ports,
+ * 100% offline-capable.
+ */
+object MapLibreStyleRegistry {
+    const val LOCAL_STYLE_HOST = "appgo-styles.local"
+    const val OPENFREEMAP_VECTOR_URL = "https://tiles.openfreemap.org/styles/liberty"
+    const val OPENTOPO_HIKING_URL = "https://$LOCAL_STYLE_HOST/map_styles/opentopo_hiking.json"
+    const val OPENTOPO_URL = "https://$LOCAL_STYLE_HOST/map_styles/opentopo.json"
+    const val OSM_URL = "https://$LOCAL_STYLE_HOST/map_styles/osm.json"
+
+    // Keep legacy asset aliases for backwards reference clarity
+    const val OPENTOPO_HIKING_ASSET_URI = OPENTOPO_HIKING_URL
+    const val OPENTOPO_ASSET_URI = OPENTOPO_URL
+    const val OSM_ASSET_URI = OSM_URL
+
+    private val interceptorInstalled = AtomicBoolean(false)
+
+    fun installOfflineStyleInterceptor(context: Context) {
+        if (!interceptorInstalled.compareAndSet(false, true)) return
+        val appContext = context.applicationContext
+        // MapLibre must be initialized before touching HttpRequestUtil/HttpRequestImpl
+        org.maplibre.android.MapLibre.getInstance(appContext)
+        val jsonMediaType = "application/json; charset=utf-8".toMediaType()
+        val interceptor = Interceptor { chain ->
+            val req = chain.request()
+            if (req.url.host == LOCAL_STYLE_HOST && req.url.encodedPath.startsWith("/map_styles/")) {
+                val fileName = req.url.encodedPath.substringAfterLast("/map_styles/")
+                val body = runCatching {
+                    appContext.assets.open("map_styles/$fileName").use { it.readBytes() }
+                }.getOrNull()
+                if (body != null) {
+                    return@Interceptor Response.Builder()
+                        .request(req)
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(200)
+                        .message("OK")
+                        .body(body.toResponseBody(jsonMediaType))
+                        .build()
+                }
+            }
+            chain.proceed(req)
+        }
+        val client = OkHttpClient.Builder()
+            .addInterceptor(interceptor)
+            .build()
+        HttpRequestUtil.setOkHttpClient(client)
+    }
+
+    fun styleUriFor(basemap: OfflineBasemapOption): String = when (basemap) {
+        OfflineBasemapOption.OPENTOPO_HIKING -> OPENTOPO_HIKING_URL
+        OfflineBasemapOption.OPENTOPO_RASTER -> OPENTOPO_URL
+        OfflineBasemapOption.OPENFREEMAP_VECTOR -> OPENFREEMAP_VECTOR_URL
+        OfflineBasemapOption.OSM_RASTER -> OSM_URL
+    }
+
+    fun isLegacyNonHttpStyleUri(rawUrl: String?): Boolean {
+        val url = rawUrl?.trim().orEmpty()
+        return (url.startsWith("file://") || url.startsWith("asset://")) && url.contains("map_styles/")
+    }
+
+    /**
+     * Migrates legacy `file://` and `asset://` style URIs to `https://appgo-styles.local/map_styles/<name>.json`
+     * so MapLibre OfflineManager downloads real raster tiles with zero parse errors.
+     */
+    fun normalizeLegacyStyleUri(rawUrl: String?, styleId: String? = null): String {
+        val url = rawUrl?.trim().orEmpty()
+        if (isLegacyNonHttpStyleUri(url)) {
+            val fileName = url.substringAfterLast("map_styles/").substringBefore("?")
+            if (fileName.endsWith(".json")) {
+                return "https://$LOCAL_STYLE_HOST/map_styles/$fileName"
+            }
+        }
+        if (url.isNotBlank()) return url
+        return when (styleId) {
+            OfflineBasemapOption.OPENTOPO_HIKING.id -> OPENTOPO_HIKING_URL
+            OfflineBasemapOption.OPENTOPO_RASTER.id -> OPENTOPO_URL
+            OfflineBasemapOption.OSM_RASTER.id -> OSM_URL
+            else -> OPENFREEMAP_VECTOR_URL
+        }
+    }
+}

@@ -723,6 +723,7 @@ fun HomeScreen(
                         recenterTrigger = setupRecenterTrigger,
                         showControls = true,
                         showOfflineContours = true,
+                        offlineRegionsKey = uiState.offlineRegions.map { it.id },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(270.dp)
@@ -1301,6 +1302,7 @@ private fun RecordRunningLayout(
                 recenterTrigger = recenterTrigger,
                 showControls = true,
                 showOfflineContours = true,
+                offlineRegionsKey = uiState.offlineRegions.map { it.id },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(280.dp)

@@ -288,67 +288,23 @@ fun OfflineRegionPreviewDialog(
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
 
-                val mapView = remember(context, region.id) {
-                    MapLibre.getInstance(context.applicationContext)
-                    MapView(context).apply {
-                        onCreate(null)
-                        setOnTouchListener { v, event ->
-                            when (event.actionMasked) {
-                                MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
-                                    v.parent?.requestDisallowInterceptTouchEvent(true)
-                                }
-                                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                                    v.parent?.requestDisallowInterceptTouchEvent(false)
-                                }
-                            }
-                            false
-                        }
-                    }
-                }
-
+                val mapView = rememberManagedMapView(key = region.id)
                 var mapInstance by remember(mapView) { mutableStateOf<MapLibreMap?>(null) }
                 var loadedStyle by remember(mapView) { mutableStateOf<Style?>(null) }
-
-                DisposableEffect(lifecycleOwner, mapView) {
-                    var destroyed = false
-                    val observer = LifecycleEventObserver { _, event ->
-                        if (destroyed) return@LifecycleEventObserver
-                        when (event) {
-                            Lifecycle.Event.ON_START -> mapView.onStart()
-                            Lifecycle.Event.ON_RESUME -> mapView.onResume()
-                            Lifecycle.Event.ON_PAUSE -> mapView.onPause()
-                            Lifecycle.Event.ON_STOP -> mapView.onStop()
-                            Lifecycle.Event.ON_DESTROY -> {
-                                destroyed = true
-                                mapView.onDestroy()
-                            }
-                            else -> Unit
-                        }
-                    }
-                    lifecycleOwner.lifecycle.addObserver(observer)
-                    if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-                        mapView.onStart()
-                    }
-                    if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                        mapView.onResume()
-                    }
-                    onDispose {
-                        lifecycleOwner.lifecycle.removeObserver(observer)
-                        if (!destroyed) {
-                            destroyed = true
-                            mapView.onPause()
-                            mapView.onStop()
-                            mapView.onDestroy()
-                        }
-                    }
-                }
 
                 LaunchedEffect(mapView) {
                     mapView.getMapAsync { map ->
                         map.uiSettings.isCompassEnabled = true
                         map.uiSettings.isAttributionEnabled = true
                         map.uiSettings.isLogoEnabled = false
-                        map.addOnCameraMoveListener { cameraTick++ }
+                        var lastMoveEmit = 0L
+                        map.addOnCameraMoveListener {
+                            val now = System.currentTimeMillis()
+                            if (now - lastMoveEmit >= 80L) {
+                                lastMoveEmit = now
+                                cameraTick++
+                            }
+                        }
                         map.addOnCameraIdleListener { cameraTick++ }
                         mapInstance = map
                     }
@@ -491,41 +447,18 @@ fun OfflineRegionPreviewDialog(
                         modifier = Modifier.fillMaxSize(),
                     )
 
-                    // Projected numeric elevation labels along every contour level (zero glyph dependency)
+                    // Projected numeric elevation labels along every contour level (throttled & capped)
                     val map = mapInstance
                     if (map != null && cameraTick >= 0) {
-                        if (showContours && contourLabels.isNotEmpty() && mapView.width > 0 && mapView.height > 0) {
-                            val placedScreen = ArrayList<Pair<Float, Float>>()
-                            val minLabelDistPx = with(density) { 38.dp.toPx() }
-                            contourLabels.forEach { lbl ->
-                                val pt = runCatching { map.projection.toScreenLocation(LatLng(lbl.latitude, lbl.longitude)) }.getOrNull()
-                                if (pt != null && pt.x > 18 && pt.y > 14 && pt.x < mapView.width - 18 && pt.y < mapView.height - 14) {
-                                    val collides = placedScreen.any { (px, py) ->
-                                        kotlin.math.hypot(px - pt.x, py - pt.y) < minLabelDistPx
-                                    }
-                                    if (!collides) {
-                                        placedScreen.add(pt.x to pt.y)
-                                        Surface(
-                                            modifier = Modifier.offset {
-                                                IntOffset(
-                                                    (pt.x - with(density) { 16.dp.toPx() }).roundToInt(),
-                                                    (pt.y - with(density) { 8.dp.toPx() }).roundToInt(),
-                                                )
-                                            },
-                                            shape = RoundedCornerShape(4.dp),
-                                            color = if (lbl.isMajor) Color(0xE67A4419) else Color(0xCCFFFFFF),
-                                        ) {
-                                            Text(
-                                                text = "${lbl.levelMeters}m",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = if (lbl.isMajor) FontWeight.Bold else FontWeight.Medium,
-                                                color = if (lbl.isMajor) Color.White else Color(0xFF6B3C14),
-                                                modifier = Modifier.padding(horizontal = 3.dp, vertical = 0.dp),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
+                        if (showContours) {
+                            ContourLabelOverlay(
+                                map = map,
+                                mapView = mapView,
+                                labels = contourLabels,
+                                cameraTick = cameraTick,
+                                maxLabels = 24,
+                                minSpacingDp = 38f,
+                            )
                         }
                         peakPoint?.let { p ->
                             val pt = runCatching { map.projection.toScreenLocation(LatLng(p.latitude, p.longitude)) }.getOrNull()
@@ -584,16 +517,24 @@ fun OfflineRegionPreviewDialog(
                             .padding(end = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        PreviewControlCircle("+") { mapInstance?.animateCamera(CameraUpdateFactory.zoomIn()) }
-                        PreviewControlCircle("−") { mapInstance?.animateCamera(CameraUpdateFactory.zoomOut()) }
-                        PreviewControlCircle("⌖") {
+                        MapControlCircleButton(label = "+", contentDescription = "放大地图") {
+                            mapInstance?.animateCamera(CameraUpdateFactory.zoomIn())
+                        }
+                        MapControlCircleButton(label = "−", contentDescription = "缩小地图") {
+                            mapInstance?.animateCamera(CameraUpdateFactory.zoomOut())
+                        }
+                        MapControlCircleButton(label = "⌖", contentDescription = "居中显示离线区域") {
                             val b = LatLngBounds.Builder()
                                 .include(LatLng(region.north, region.east))
                                 .include(LatLng(region.south, region.west))
                                 .build()
                             mapInstance?.animateCamera(CameraUpdateFactory.newLatLngBounds(b, 48))
                         }
-                        PreviewControlCircle("✎", active = drawMode) { drawMode = !drawMode }
+                        MapControlCircleButton(
+                            label = "✎",
+                            contentDescription = if (drawMode) "退出划线测距" else "开启划线查看剖面",
+                            active = drawMode,
+                        ) { drawMode = !drawMode }
                     }
 
                     // Bottom on-map readout pill (tap elevation / draw mode)
@@ -702,34 +643,6 @@ fun OfflineRegionPreviewDialog(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun PreviewControlCircle(
-    label: String,
-    active: Boolean = false,
-    onClick: () -> Unit,
-) {
-    Surface(
-        modifier = Modifier
-            .size(32.dp)
-            .clip(CircleShape)
-            .clickable(onClick = onClick),
-        shape = CircleShape,
-        color = if (active) MaterialTheme.colorScheme.primary
-        else MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.92f),
-        shadowElevation = 2.dp,
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = if (active) MaterialTheme.colorScheme.onPrimary
-                else MaterialTheme.colorScheme.onSurface,
-            )
         }
     }
 }

@@ -63,6 +63,9 @@ data class AppSemanticColors(
     val dangerBg: Color,
     val neutral: Color,
     val neutralBg: Color,
+    val contourMinor: Color,
+    val contourMajor: Color,
+    val routeRef: Color,
 )
 
 val LightSemanticColors = AppSemanticColors(
@@ -76,6 +79,9 @@ val LightSemanticColors = AppSemanticColors(
     dangerBg = Color(0x1CC62828),
     neutral = Color(0xFF546E7A),
     neutralBg = Color(0x14607D8B),
+    contourMinor = Color(0xFF8D5524),
+    contourMajor = Color(0xFF7A4419),
+    routeRef = Color(0xFFEF6C00),
 )
 
 val DarkSemanticColors = AppSemanticColors(
@@ -89,4 +95,7 @@ val DarkSemanticColors = AppSemanticColors(
     dangerBg = Color(0x2AEF5350),
     neutral = Color(0xFF90A4AE),
     neutralBg = Color(0x2490A4AE),
+    contourMinor = Color(0xFFA66B36),
+    contourMajor = Color(0xFF7A4419),
+    routeRef = Color(0xFFFF9800),
 )

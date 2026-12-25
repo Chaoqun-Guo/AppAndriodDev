@@ -1349,12 +1349,24 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 offlineMapStatusIsError = false,
             )
         }
+        var trackedId = regionId
         offlineMapManager.resumeRegion(
             regionId = regionId,
+            onRegionIdMigrated = { newId ->
+                val oldId = trackedId
+                trackedId = newId
+                _uiState.update { state ->
+                    val existing = state.offlineActiveDownloads[oldId]
+                        ?: OfflineDownloadTaskState(newId, regionName)
+                    val nextMap = (state.offlineActiveDownloads - oldId) + (newId to existing.copy(regionId = newId))
+                    state.copy(offlineActiveDownloads = nextMap)
+                }
+                refreshOfflineRegions()
+            },
             onProgress = { percent, completed, required ->
                 _uiState.update { state ->
                     val nextMap = state.offlineActiveDownloads + (
-                        regionId to OfflineDownloadTaskState(regionId, regionName, percent, completed, required)
+                        trackedId to OfflineDownloadTaskState(trackedId, regionName, percent, completed, required)
                     )
                     state.copy(
                         offlineActiveDownloads = nextMap,
@@ -1367,7 +1379,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             },
             onComplete = {
                 _uiState.update { state ->
-                    val nextMap = state.offlineActiveDownloads - regionId
+                    val nextMap = state.offlineActiveDownloads - trackedId
                     state.copy(
                         offlineActiveDownloads = nextMap,
                         offlineMapDownloading = nextMap.isNotEmpty(),
@@ -1380,7 +1392,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             },
             onError = { err ->
                 _uiState.update { state ->
-                    val nextMap = state.offlineActiveDownloads - regionId
+                    val nextMap = state.offlineActiveDownloads - trackedId
                     state.copy(
                         offlineActiveDownloads = nextMap,
                         offlineMapDownloading = nextMap.isNotEmpty(),

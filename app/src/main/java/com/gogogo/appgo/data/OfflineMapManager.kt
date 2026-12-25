@@ -240,26 +240,11 @@ class OfflineMapManager(private val context: Context) {
 
     private fun manager(): OfflineManager {
         MapLibre.getInstance(context.applicationContext)
+        MapLibreStyleRegistry.installOfflineStyleInterceptor(context)
         return OfflineManager.getInstance(context.applicationContext)
     }
 
-    fun resolveStyleUrl(basemap: OfflineBasemapOption): String {
-        return when (basemap) {
-            OfflineBasemapOption.OPENTOPO_HIKING -> writeStyleFile("opentopo_hiking.json", OPENTOPO_HIKING_STYLE_JSON)
-            OfflineBasemapOption.OPENTOPO_RASTER -> writeStyleFile("opentopo.json", OPENTOPO_STYLE_JSON)
-            OfflineBasemapOption.OPENFREEMAP_VECTOR -> OFFLINE_VECTOR_STYLE_URL
-            OfflineBasemapOption.OSM_RASTER -> writeStyleFile("osm.json", OSM_STYLE_JSON)
-        }
-    }
-
-    private fun writeStyleFile(fileName: String, content: String): String {
-        val dir = File(context.applicationContext.filesDir, "map_styles").apply { mkdirs() }
-        val file = File(dir, fileName)
-        if (!file.exists() || file.readText() != content) {
-            file.writeText(content)
-        }
-        return Uri.fromFile(file).toString()
-    }
+    fun resolveStyleUrl(basemap: OfflineBasemapOption): String = MapLibreStyleRegistry.styleUriFor(basemap)
 
     fun listRegions(onResult: (List<OfflineMapRegionItem>) -> Unit, onError: (String) -> Unit) {
         runCatching {
@@ -320,14 +305,14 @@ class OfflineMapManager(private val context: Context) {
         val centerLon = meta.optDouble(KEY_CENTER_LON, (east + west) / 2.0)
         val minZoom = def?.minZoom?.toInt() ?: meta.optInt(KEY_MIN_ZOOM, 10)
         val maxZoom = def?.maxZoom?.toInt() ?: meta.optInt(KEY_MAX_ZOOM, 14)
-        val styleUrl = meta.optString(KEY_STYLE_URL).takeIf { it.isNotBlank() }
-            ?: def?.styleURL?.takeIf { it.isNotBlank() }
-            ?: OFFLINE_VECTOR_STYLE_URL
+        val styleId = meta.optString(KEY_STYLE_ID, OfflineBasemapOption.OPENFREEMAP_VECTOR.id)
+        val rawStyleUrl = meta.optString(KEY_STYLE_URL).takeIf { it.isNotBlank() } ?: def?.styleURL
+        val styleUrl = MapLibreStyleRegistry.normalizeLegacyStyleUri(rawStyleUrl, styleId)
 
         return OfflineMapRegionItem(
             id = id,
             name = meta.optString(KEY_NAME, "未命名区域 #$id"),
-            styleId = meta.optString(KEY_STYLE_ID, OfflineBasemapOption.OPENFREEMAP_VECTOR.id),
+            styleId = styleId,
             styleLabel = meta.optString(KEY_STYLE, "OpenFreeMap 矢量"),
             styleUrl = styleUrl,
             radiusKm = meta.optInt(KEY_RADIUS, 5),
@@ -517,6 +502,7 @@ class OfflineMapManager(private val context: Context) {
      */
     fun resumeRegion(
         regionId: Long,
+        onRegionIdMigrated: (newRegionId: Long) -> Unit = {},
         onProgress: (percent: Int, completed: Long, required: Long) -> Unit,
         onComplete: () -> Unit,
         onError: (String) -> Unit,
@@ -532,6 +518,45 @@ class OfflineMapManager(private val context: Context) {
                     val target = offlineRegions?.firstOrNull { it.id == regionId }
                     if (target == null) {
                         onError("未找到该离线区域")
+                        return
+                    }
+                    // Transparently migrate legacy file:// or asset:// style URIs to https://appgo-styles.local/... on resume
+                    val def = target.definition as? OfflineTilePyramidRegionDefinition
+                    val legacyUrl = def?.styleURL
+                    val legacyBounds = def?.bounds
+                    if (legacyUrl != null && legacyBounds != null && MapLibreStyleRegistry.isLegacyNonHttpStyleUri(legacyUrl)) {
+                        val meta = parseMetadata(target.metadata)
+                        val migratedUrl = MapLibreStyleRegistry.normalizeLegacyStyleUri(legacyUrl, meta.optString(KEY_STYLE_ID))
+                        val newDef = OfflineTilePyramidRegionDefinition(
+                            migratedUrl,
+                            legacyBounds,
+                            def.minZoom,
+                            def.maxZoom,
+                            def.pixelRatio,
+                        )
+                        meta.put(KEY_STYLE_URL, migratedUrl)
+                        manager().createOfflineRegion(
+                            newDef,
+                            meta.toString().toByteArray(Charsets.UTF_8),
+                            object : OfflineManager.CreateOfflineRegionCallback {
+                                override fun onCreate(offlineRegion: OfflineRegion) {
+                                    // Clean up broken legacy region record
+                                    target.setDownloadState(OfflineRegion.STATE_INACTIVE)
+                                    target.delete(object : OfflineRegion.OfflineRegionDeleteCallback {
+                                        override fun onDelete() = Unit
+                                        override fun onError(error: String) = Unit
+                                    })
+                                    activeRegions[offlineRegion.id] = offlineRegion
+                                    onRegionIdMigrated(offlineRegion.id)
+                                    attachObserverAndStart(offlineRegion, onProgress, onComplete, onError)
+                                }
+
+                                override fun onError(error: String) {
+                                    activeRegions[target.id] = target
+                                    attachObserverAndStart(target, onProgress, onComplete, onError)
+                                }
+                            },
+                        )
                         return
                     }
                     activeRegions[target.id] = target

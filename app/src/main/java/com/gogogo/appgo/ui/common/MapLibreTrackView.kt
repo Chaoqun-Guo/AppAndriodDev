@@ -41,6 +41,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.gogogo.appgo.data.ElevationProfilePoint
+import com.gogogo.appgo.data.MapLibreStyleRegistry
 import com.gogogo.appgo.data.OfflineDemGrid
 import com.gogogo.appgo.data.OfflineElevationCache
 import com.gogogo.appgo.data.OfflineMapManager
@@ -123,48 +124,6 @@ private const val OFFLINE_CONTOUR_MINOR_LAYER_ID = "appgo-offline-contour-minor-
 private const val OFFLINE_CONTOUR_MAJOR_SOURCE_ID = "appgo-offline-contour-major-source"
 private const val OFFLINE_CONTOUR_MAJOR_LAYER_ID = "appgo-offline-contour-major-layer"
 
-private const val OPENFREEMAP_LIBERTY_STYLE_URL = "https://tiles.openfreemap.org/styles/liberty"
-
-private val OSM_RASTER_STYLE_JSON = """
-{
-  "version": 8,
-  "sources": {
-    "osm-raster": {
-      "type": "raster",
-      "tiles": ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
-      "tileSize": 256,
-      "maxzoom": 19,
-      "attribution": "© OpenStreetMap contributors"
-    }
-  },
-  "layers": [
-    { "id": "osm-layer", "type": "raster", "source": "osm-raster" }
-  ]
-}
-""".trimIndent()
-
-private val OPENTOPO_RASTER_STYLE_JSON = """
-{
-  "version": 8,
-  "sources": {
-    "opentopo-raster": {
-      "type": "raster",
-      "tiles": [
-        "https://a.tile.opentopomap.org/{z}/{x}/{y}.png",
-        "https://b.tile.opentopomap.org/{z}/{x}/{y}.png",
-        "https://c.tile.opentopomap.org/{z}/{x}/{y}.png"
-      ],
-      "tileSize": 256,
-      "maxzoom": 17,
-      "attribution": "© OpenTopoMap (CC-BY-SA), © OpenStreetMap contributors"
-    }
-  },
-  "layers": [
-    { "id": "opentopo-layer", "type": "raster", "source": "opentopo-raster" }
-  ]
-}
-""".trimIndent()
-
 @SuppressLint("ClickableViewAccessibility")
 @Composable
 fun MapLibreTrackView(
@@ -179,13 +138,12 @@ fun MapLibreTrackView(
     recenterTrigger: Int = 0,
     showControls: Boolean = false,
     showOfflineContours: Boolean = false,
+    offlineRegionsKey: List<Long> = emptyList(),
 ) {
     val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
-    val density = LocalDensity.current
     var contoursVisible by remember(showOfflineContours) { mutableStateOf(showOfflineContours) }
     var cameraTick by remember { mutableIntStateOf(0) }
-    val cachedDemGrids = remember(showOfflineContours, recenterTrigger) {
+    val cachedDemGrids = remember(showOfflineContours, recenterTrigger, offlineRegionsKey) {
         if (showOfflineContours) OfflineElevationCache.loadAllGrids(context) else emptyList()
     }
     val cachedContourPayload = remember(cachedDemGrids) {
@@ -212,69 +170,24 @@ fun MapLibreTrackView(
     var drawnProfileLoading by remember { mutableStateOf(false) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
 
-    val mapView = remember(context) {
-        MapLibre.getInstance(context.applicationContext)
-        MapView(context).apply {
-            onCreate(null)
-            // Allow smooth pan/zoom when embedded inside a vertically scrolling page.
-            setOnTouchListener { v, event ->
-                when (event.actionMasked) {
-                    MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
-                        v.parent?.requestDisallowInterceptTouchEvent(true)
-                    }
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                        v.parent?.requestDisallowInterceptTouchEvent(false)
-                    }
-                }
-                false
-            }
-        }
-    }
-
+    val mapView = rememberManagedMapView()
     var mapInstance by remember { mutableStateOf<MapLibreMap?>(null) }
     var loadedStyle by remember { mutableStateOf<Style?>(null) }
     var hasFittedInitialCamera by remember { mutableStateOf(false) }
-
-    DisposableEffect(lifecycleOwner, mapView) {
-        var destroyed = false
-        val observer = LifecycleEventObserver { _, event ->
-            if (destroyed) return@LifecycleEventObserver
-            when (event) {
-                Lifecycle.Event.ON_START -> mapView.onStart()
-                Lifecycle.Event.ON_RESUME -> mapView.onResume()
-                Lifecycle.Event.ON_PAUSE -> mapView.onPause()
-                Lifecycle.Event.ON_STOP -> mapView.onStop()
-                Lifecycle.Event.ON_DESTROY -> {
-                    destroyed = true
-                    mapView.onDestroy()
-                }
-                else -> Unit
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-            mapView.onStart()
-        }
-        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-            mapView.onResume()
-        }
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            if (!destroyed) {
-                destroyed = true
-                mapView.onPause()
-                mapView.onStop()
-                mapView.onDestroy()
-            }
-        }
-    }
 
     LaunchedEffect(mapView) {
         mapView.getMapAsync { map ->
             map.uiSettings.isCompassEnabled = true
             map.uiSettings.isAttributionEnabled = true
             map.uiSettings.isLogoEnabled = false
-            map.addOnCameraMoveListener { cameraTick++ }
+            var lastMoveEmit = 0L
+            map.addOnCameraMoveListener {
+                val now = System.currentTimeMillis()
+                if (now - lastMoveEmit >= 80L) {
+                    lastMoveEmit = now
+                    cameraTick++
+                }
+            }
             map.addOnCameraIdleListener { cameraTick++ }
             mapInstance = map
         }
@@ -283,15 +196,15 @@ fun MapLibreTrackView(
     // Load style ONLY when basemap changes (avoids flickering/reloading tiles on every GPS point).
     LaunchedEffect(mapInstance, basemap) {
         val map = mapInstance ?: return@LaunchedEffect
-        val styleBuilder = when (basemap) {
-            TrackMapBasemap.OPENTOPO_HIKING -> Style.Builder().fromJson(OfflineMapManager.OPENTOPO_HIKING_STYLE_JSON)
-            TrackMapBasemap.OPENTOPO -> Style.Builder().fromJson(OPENTOPO_RASTER_STYLE_JSON)
-            TrackMapBasemap.OSM_STANDARD -> Style.Builder().fromJson(OSM_RASTER_STYLE_JSON)
-            TrackMapBasemap.OPENFREEMAP_VECTOR -> Style.Builder().fromUri(OPENFREEMAP_LIBERTY_STYLE_URL)
+        val styleUri = when (basemap) {
+            TrackMapBasemap.OPENTOPO_HIKING -> MapLibreStyleRegistry.OPENTOPO_HIKING_ASSET_URI
+            TrackMapBasemap.OPENTOPO -> MapLibreStyleRegistry.OPENTOPO_ASSET_URI
+            TrackMapBasemap.OSM_STANDARD -> MapLibreStyleRegistry.OSM_ASSET_URI
+            TrackMapBasemap.OPENFREEMAP_VECTOR -> MapLibreStyleRegistry.OPENFREEMAP_VECTOR_URL
             TrackMapBasemap.OFFLINE_CANVAS -> return@LaunchedEffect
         }
         loadedStyle = null
-        map.setStyle(styleBuilder) { style ->
+        map.setStyle(Style.Builder().fromUri(styleUri)) { style ->
             ensureOverlayLayers(style)
             loadedStyle = style
         }
@@ -434,42 +347,17 @@ fun MapLibreTrackView(
             factory = { mapView },
             modifier = Modifier.fillMaxSize(),
         )
-        // Projected numeric elevation labels along offline-region contour lines (zero glyph dependency)
+        // Projected numeric elevation labels along offline-region contour lines (throttled & capped)
         val mapForLabels = mapInstance
-        if (contoursVisible && mapForLabels != null && cameraTick >= 0 && cachedContourPayload.third.isNotEmpty() && mapView.width > 0 && mapView.height > 0) {
-            val placedScreen = ArrayList<Pair<Float, Float>>()
-            val minLabelDistPx = with(density) { 42.dp.toPx() }
-            cachedContourPayload.third.forEach { lbl ->
-                val pt = runCatching {
-                    mapForLabels.projection.toScreenLocation(LatLng(lbl.latitude, lbl.longitude))
-                }.getOrNull() ?: return@forEach
-                if (pt.x > 16 && pt.y > 14 && pt.x < mapView.width - 16 && pt.y < mapView.height - 14) {
-                    val collides = placedScreen.any { (px, py) ->
-                        kotlin.math.hypot(px - pt.x, py - pt.y) < minLabelDistPx
-                    }
-                    if (!collides) {
-                        placedScreen.add(pt.x to pt.y)
-                        Surface(
-                            modifier = Modifier.offset {
-                                IntOffset(
-                                    (pt.x - with(density) { 15.dp.toPx() }).roundToInt(),
-                                    (pt.y - with(density) { 7.dp.toPx() }).roundToInt(),
-                                )
-                            },
-                            shape = RoundedCornerShape(4.dp),
-                            color = if (lbl.isMajor) Color(0xE07A4419) else Color(0xC8FFFFFF),
-                        ) {
-                            Text(
-                                text = "${lbl.levelMeters}m",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = if (lbl.isMajor) FontWeight.Bold else FontWeight.Medium,
-                                color = if (lbl.isMajor) Color.White else Color(0xFF6B3C14),
-                                modifier = Modifier.padding(horizontal = 3.dp, vertical = 0.dp),
-                            )
-                        }
-                    }
-                }
-            }
+        if (contoursVisible && mapForLabels != null) {
+            ContourLabelOverlay(
+                map = mapForLabels,
+                mapView = mapView,
+                labels = cachedContourPayload.third,
+                cameraTick = cameraTick,
+                maxLabels = 24,
+                minSpacingDp = 42f,
+            )
         }
         if (showControls) {
             Column(
@@ -478,13 +366,13 @@ fun MapLibreTrackView(
                     .padding(end = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                MapControlCircleButton(label = "+") {
+                MapControlCircleButton(label = "+", contentDescription = "放大地图") {
                     mapInstance?.animateCamera(CameraUpdateFactory.zoomIn())
                 }
-                MapControlCircleButton(label = "−") {
+                MapControlCircleButton(label = "−", contentDescription = "缩小地图") {
                     mapInstance?.animateCamera(CameraUpdateFactory.zoomOut())
                 }
-                MapControlCircleButton(label = "⌖") {
+                MapControlCircleButton(label = "⌖", contentDescription = "定位并居中地图") {
                     val map = mapInstance ?: return@MapControlCircleButton
                     if (currentLocation != null) {
                         map.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(currentLocation.first, currentLocation.second), 15.5))
@@ -494,6 +382,7 @@ fun MapLibreTrackView(
                 }
                 MapControlCircleButton(
                     label = "✎",
+                    contentDescription = if (drawMode) "退出划线测距" else "开启划线测距",
                     active = drawMode,
                 ) {
                     drawMode = !drawMode
@@ -501,6 +390,7 @@ fun MapLibreTrackView(
                 if (showOfflineContours && cachedDemGrids.isNotEmpty()) {
                     MapControlCircleButton(
                         label = "等",
+                        contentDescription = if (contoursVisible) "隐藏离线等高线" else "显示离线等高线",
                         active = contoursVisible,
                     ) {
                         contoursVisible = !contoursVisible
@@ -624,34 +514,6 @@ fun MapLibreTrackView(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun MapControlCircleButton(
-    label: String,
-    active: Boolean = false,
-    onClick: () -> Unit,
-) {
-    Surface(
-        modifier = Modifier
-            .size(34.dp)
-            .clip(CircleShape)
-            .clickable(onClick = onClick),
-        shape = CircleShape,
-        color = if (active) MaterialTheme.colorScheme.primary
-        else MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.92f),
-        shadowElevation = 2.dp,
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = if (active) MaterialTheme.colorScheme.onPrimary
-                else MaterialTheme.colorScheme.onSurface,
-            )
         }
     }
 }
