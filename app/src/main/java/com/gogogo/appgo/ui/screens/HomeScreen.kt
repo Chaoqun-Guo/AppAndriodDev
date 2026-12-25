@@ -1212,9 +1212,15 @@ private fun RecordRunningLayout(
                         "平均配速",
                         liveStats.averagePaceSecondsPerKm?.let { formatPace(it) } ?: "--",
                     )
+                    val shortAltLabel = when {
+                        uiState.altitudeSourceLabel.contains("GPS校准") -> "气压·GPS"
+                        uiState.altitudeSourceLabel.contains("气象校准") -> "气压·气象"
+                        uiState.altitudeSourceLabel.contains("GPS") -> "GPS"
+                        else -> "气压"
+                    }
                     LiveStatCell(
                         Modifier.weight(1f),
-                        "海拔(${uiState.altitudeSourceLabel.take(4)})",
+                        "海拔($shortAltLabel)",
                         if (uiState.hasAltitudeData) "${"%.1f".format(uiState.currentAltitude)} m" else "--",
                     )
                     LiveStatCell(Modifier.weight(1f), "速度", "${"%.2f".format(uiState.currentSpeedMps)} m/s")

@@ -69,6 +69,8 @@ class GpsRecordingService : Service() {
     private val altitudeSmoother = AltitudeSmoother(windowSize = 5, emaAlpha = 0.22, maxSingleStepMeters = 25.0)
     @Volatile
     private var baroOffsetMeters: Double? = null
+    @Volatile
+    private var lastAltitudeMode: String = ""
 
     private var currentFileName: String? = null
     private var periodSeconds: Int = 60
@@ -294,13 +296,17 @@ class GpsRecordingService : Service() {
                             } else null,
                         )
                     ) loc.altitude else null
-                    val rawCandidateAlt = when {
-                        rawBaroAlt != null && baroOffsetMeters != null -> rawBaroAlt + baroOffsetMeters!!
+                    val (rawCandidateAlt, modeTag) = when {
+                        rawBaroAlt != null && baroOffsetMeters != null -> (rawBaroAlt + baroOffsetMeters!!) to "BARO_GPS"
                         pressureFresh && latestPressureHpa != null && msl != null && msl in 900f..1100f ->
-                            SensorManager.getAltitude(msl, latestPressureHpa!!).toDouble()
-                        trustedGpsAlt != null -> trustedGpsAlt
-                        rawBaroAlt != null -> rawBaroAlt
-                        else -> null
+                            SensorManager.getAltitude(msl, latestPressureHpa!!).toDouble() to "BARO_MSL"
+                        trustedGpsAlt != null -> trustedGpsAlt to "GPS"
+                        rawBaroAlt != null -> rawBaroAlt to "BARO_RAW"
+                        else -> null to lastAltitudeMode
+                    }
+                    if (modeTag.isNotEmpty() && modeTag != lastAltitudeMode && rawCandidateAlt != null) {
+                        lastAltitudeMode = modeTag
+                        altitudeSmoother.reset()
                     }
                     val altitude = rawCandidateAlt?.let { altitudeSmoother.push(it) } ?: altitudeSmoother.current()
                     val point = GpsTrackPoint(

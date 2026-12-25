@@ -251,6 +251,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private var lastAltitudeSensorMillis = 0L
     private var latestPressureHpa: Float? = null
     private val altitudeSmoother = AltitudeSmoother(windowSize = 5, emaAlpha = 0.22, maxSingleStepMeters = 25.0)
+    private var lastAltitudeMode: String = ""
     private var baroSamples: List<BaroSample> = emptyList()
     private var barometricAltitudeOffsetMeters: Double? = null
     private var latestSeaLevelPressureHpa: Float? = null
@@ -299,22 +300,27 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             val fallbackGpsAlt = if (isGpsProvider && location.hasAltitude() && location.altitude.isFinite()) {
                 location.altitude
             } else null
-            val rawResolvedAlt = calibratedBaroAlt ?: fallbackGpsAlt ?: rawBaroAlt
-            val resolvedAlt = rawResolvedAlt?.let { altitudeSmoother.push(it) } ?: altitudeSmoother.current()
             val barometerFresh = pressureSensor != null && (now - lastAltitudeSensorMillis) <= 10_000L
+            val rawResolvedAlt = calibratedBaroAlt ?: fallbackGpsAlt ?: rawBaroAlt
+            val resolvedLabel = when {
+                barometerFresh && barometricAltitudeOffsetMeters != null -> "气压(GPS校准)"
+                barometerFresh && mslPressure != null && mslPressure in 900f..1100f -> "气压(气象校准)"
+                fallbackGpsAlt != null -> "GPS 海拔"
+                barometerFresh -> "气压计(未校准)"
+                else -> _uiState.value.altitudeSourceLabel
+            }
+            if (resolvedLabel != lastAltitudeMode && rawResolvedAlt != null) {
+                lastAltitudeMode = resolvedLabel
+                altitudeSmoother.reset()
+            }
+            val resolvedAlt = rawResolvedAlt?.let { altitudeSmoother.push(it) } ?: altitudeSmoother.current()
             _uiState.update { state ->
                 state.copy(
                     currentLatitude = location.latitude,
                     currentLongitude = location.longitude,
                     currentAltitude = resolvedAlt ?: state.currentAltitude,
                     hasAltitudeData = resolvedAlt != null || state.hasAltitudeData,
-                    altitudeSourceLabel = when {
-                        barometerFresh && barometricAltitudeOffsetMeters != null -> "气压(GPS校准)"
-                        barometerFresh && mslPressure != null && mslPressure in 900f..1100f -> "气压(气象校准)"
-                        fallbackGpsAlt != null -> "GPS 海拔"
-                        barometerFresh -> "气压计(未校准)"
-                        else -> state.altitudeSourceLabel
-                    },
+                    altitudeSourceLabel = resolvedLabel,
                     currentSpeedMps = if (location.hasSpeed()) location.speed.toDouble() else state.currentSpeedMps,
                     hasLocationFix = true,
                     locationAccuracyMeters = if (location.hasAccuracy()) location.accuracy else null,
@@ -413,6 +419,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 offset != null -> "气压(GPS校准)"
                 mslPressure != null && mslPressure in 900f..1100f -> "气压(气象校准)"
                 else -> "气压计(未校准)"
+            }
+            if (label != lastAltitudeMode) {
+                lastAltitudeMode = label
+                altitudeSmoother.reset()
             }
             val altitude = altitudeSmoother.push(rawAltitude)
             GpsRecordingSession.update {
