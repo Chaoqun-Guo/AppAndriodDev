@@ -49,6 +49,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -56,7 +57,9 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.gogogo.appgo.R
 import com.gogogo.appgo.domain.weather.MoonPhaseCalculator
@@ -70,9 +73,14 @@ import com.gogogo.appgo.model.WeatherDailyForecast
 import com.gogogo.appgo.model.WeatherHourlyPoint
 import com.gogogo.appgo.model.WeatherSnapshot
 import com.gogogo.appgo.ui.AppUiState
+import com.gogogo.appgo.ui.common.ChartCornerShape
 import com.gogogo.appgo.ui.common.CollapsibleSectionCard
 import com.gogogo.appgo.ui.common.azimuthDirection
+import com.gogogo.appgo.ui.common.chartFrameBorder
+import com.gogogo.appgo.ui.common.drawChartAnnotationBadge
+import com.gogogo.appgo.ui.common.drawChartGrid
 import com.gogogo.appgo.ui.common.formatDateTime
+import com.gogogo.appgo.ui.common.rememberAppChartColors
 import com.gogogo.appgo.ui.theme.appSemanticColors
 import kotlin.math.roundToInt
 
@@ -710,9 +718,8 @@ fun WeatherScreen(
                     }
                     HourlyTempCurveChart(
                         hourly = activeHourly,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(92.dp),
+                        chartHeight = 116.dp,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                     Row(
                         modifier = Modifier
@@ -1047,87 +1054,236 @@ private fun LocationSwitchRow(
 private fun HourlyTempCurveChart(
     hourly: List<WeatherHourlyPoint>,
     modifier: Modifier = Modifier,
+    chartHeight: Dp = 116.dp,
 ) {
-    val bgColor = MaterialTheme.colorScheme.surfaceContainer
+    val chartColors = rememberAppChartColors()
+    val sem = appSemanticColors()
     val tempColor = MaterialTheme.colorScheme.primary
-    val rainColor = appSemanticColors().cool
-    val temps = hourly.mapNotNull { it.temperatureC }
-    if (temps.size < 2) return
-    val minT = temps.min()
-    val maxT = temps.max()
+    val rainColor = sem.cool
+    val peakColor = sem.warn
+    val troughColor = sem.cool
+    val textMeasurer = rememberTextMeasurer()
+
+    val validPoints = remember(hourly) {
+        hourly.mapIndexedNotNull { i, h -> h.temperatureC?.let { i to it } }
+    }
+    if (validPoints.size < 2) return
+
+    val minT = validPoints.minOf { it.second }
+    val maxT = validPoints.maxOf { it.second }
+    val midT = (minT + maxT) / 2f
     val range = (maxT - minT).coerceAtLeast(1f)
+    val peakEntry = validPoints.maxBy { it.second }
+    val troughEntry = validPoints.minBy { it.second }
+    val hasRain = hourly.any { (it.precipProbabilityPercent ?: 0) > 0 }
+    val maxRain = hourly.maxOfOrNull { it.precipProbabilityPercent ?: 0 } ?: 0
+    val crossesZero = minT < 0f && maxT > 0f
+    val allBelowZero = maxT <= 0f
 
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("最高 ${"%.1f".format(maxT)}°C", style = MaterialTheme.typography.labelSmall, color = tempColor)
-            Text("最低 ${"%.1f".format(minT)}°C", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Canvas(modifier = modifier.clip(RoundedCornerShape(10.dp))) {
-            drawRect(color = bgColor, size = size)
-            val padX = 12f
-            val padY = 14f
-            val chartW = (size.width - 2 * padX).coerceAtLeast(1f)
-            val chartH = (size.height - 2 * padY).coerceAtLeast(1f)
-            val n = (hourly.size - 1).coerceAtLeast(1).toFloat()
-
-            val barW = (chartW / hourly.size.coerceAtLeast(1)) * 0.55f
-            hourly.forEachIndexed { i, h ->
-                val prob = (h.precipProbabilityPercent ?: 0).coerceIn(0, 100) / 100f
-                if (prob > 0f) {
-                    val x = padX + (i / n) * chartW - barW / 2f
-                    val bh = prob * chartH * 0.55f
-                    drawRect(
-                        color = rainColor.copy(alpha = 0.22f),
-                        topLeft = Offset(x, size.height - padY - bh),
-                        size = Size(barW, bh),
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        // Legend + extrema header
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("● 温度 (°C)", style = MaterialTheme.typography.labelSmall, color = tempColor)
+                if (hasRain) {
+                    Text(
+                        "▮ 降水(峰$maxRain%)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = rainColor,
+                    )
+                } else if (allBelowZero) {
+                    Text(
+                        "❄ 全程冰点以下",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = rainColor,
                     )
                 }
             }
-
-            val line = Path()
-            val fill = Path()
-            var started = false
-            var lastX = padX
-            hourly.forEachIndexed { i, h ->
-                val t = h.temperatureC ?: return@forEachIndexed
-                val x = padX + (i / n) * chartW
-                val y = padY + (1f - (t - minT) / range) * chartH
-                if (!started) {
-                    line.moveTo(x, y)
-                    fill.moveTo(x, size.height - padY)
-                    fill.lineTo(x, y)
-                    started = true
-                } else {
-                    line.lineTo(x, y)
-                    fill.lineTo(x, y)
-                }
-                lastX = x
-            }
-            if (started) {
-                fill.lineTo(lastX, size.height - padY)
-                fill.close()
-                drawPath(
-                    path = fill,
-                    brush = Brush.verticalGradient(listOf(tempColor.copy(alpha = 0.26f), tempColor.copy(alpha = 0.02f))),
-                )
-                drawPath(
-                    path = line,
-                    color = tempColor,
-                    style = Stroke(width = 4f, cap = StrokeCap.Round, join = StrokeJoin.Round),
-                )
-            }
+            Text(
+                "高 ${"%.1f".format(maxT)}° · 低 ${"%.1f".format(minT)}°",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
-        // Clean X-axis time anchors so hikers instantly see when troughs/peaks hit
-        if (hourly.size >= 4) {
-            val midIdx = hourly.size / 2
-            val q1Idx = hourly.size / 4
-            val q3Idx = (hourly.size * 3) / 4
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("现在", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(hourly[q1Idx].timeText, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(hourly[midIdx].timeText, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(hourly[q3Idx].timeText, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(hourly.last().timeText, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+        // Y-axis + Chart well + aligned X-axis timestamps
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Column(
+                modifier = Modifier
+                    .width(34.dp)
+                    .height(chartHeight)
+                    .padding(vertical = 8.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+                horizontalAlignment = Alignment.End,
+            ) {
+                Text("${maxT.roundToInt()}°", style = MaterialTheme.typography.labelSmall, color = chartColors.axisText, maxLines = 1)
+                Text("${midT.roundToInt()}°", style = MaterialTheme.typography.labelSmall, color = chartColors.axisText.copy(alpha = 0.72f), maxLines = 1)
+                Text("${minT.roundToInt()}°", style = MaterialTheme.typography.labelSmall, color = chartColors.axisText, maxLines = 1)
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(chartHeight),
+                    shape = ChartCornerShape,
+                    color = chartColors.surface,
+                    border = chartFrameBorder(chartColors),
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val padX = 12.dp.toPx()
+                        val padTop = 14.dp.toPx()
+                        val padBot = 14.dp.toPx()
+                        val chartW = (size.width - 2 * padX).coerceAtLeast(1f)
+                        val chartH = (size.height - padTop - padBot).coerceAtLeast(1f)
+                        val n = (hourly.size - 1).coerceAtLeast(1).toFloat()
+
+                        drawChartGrid(
+                            gridColor = chartColors.grid,
+                            topPad = padTop,
+                            usableHeight = chartH,
+                            leftPad = padX,
+                            usableWidth = chartW,
+                            verticalFractions = listOf(0.25f, 0.5f, 0.75f),
+                        )
+
+                        // Precipitation probability bars
+                        val barW = (chartW / hourly.size.coerceAtLeast(1)) * 0.55f
+                        hourly.forEachIndexed { i, h ->
+                            val prob = (h.precipProbabilityPercent ?: 0).coerceIn(0, 100) / 100f
+                            if (prob > 0f) {
+                                val x = padX + (i / n) * chartW - barW / 2f
+                                val bh = prob * chartH * 0.48f
+                                drawRect(
+                                    color = rainColor.copy(alpha = 0.24f),
+                                    topLeft = Offset(x, padTop + chartH - bh),
+                                    size = Size(barW, bh),
+                                )
+                            }
+                        }
+
+                        // Optional 0°C freezing reference line when curve crosses freezing point
+                        if (crossesZero) {
+                            val zeroY = padTop + (1f - (0f - minT) / range) * chartH
+                            drawLine(
+                                color = rainColor.copy(alpha = 0.65f),
+                                start = Offset(padX, zeroY),
+                                end = Offset(padX + chartW, zeroY),
+                                strokeWidth = 1.2.dp.toPx(),
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 4f), 0f),
+                            )
+                            drawChartAnnotationBadge(
+                                textMeasurer = textMeasurer,
+                                text = "0°C",
+                                anchor = Offset(padX + chartW - 14.dp.toPx(), zeroY),
+                                textColor = rainColor,
+                                backgroundColor = chartColors.badgeBg,
+                                placeAbove = true,
+                                verticalGapPx = 3.dp.toPx(),
+                            )
+                        }
+
+                        fun pointOffset(idx: Int, temp: Float): Offset = Offset(
+                            x = padX + (idx / n) * chartW,
+                            y = padTop + (1f - (temp - minT) / range) * chartH,
+                        )
+
+                        val line = Path()
+                        val fill = Path()
+                        validPoints.forEachIndexed { k, (idx, t) ->
+                            val pt = pointOffset(idx, t)
+                            if (k == 0) {
+                                line.moveTo(pt.x, pt.y)
+                                fill.moveTo(pt.x, padTop + chartH)
+                                fill.lineTo(pt.x, pt.y)
+                            } else {
+                                line.lineTo(pt.x, pt.y)
+                                fill.lineTo(pt.x, pt.y)
+                            }
+                        }
+                        val lastPt = pointOffset(validPoints.last().first, validPoints.last().second)
+                        fill.lineTo(lastPt.x, padTop + chartH)
+                        fill.close()
+
+                        drawPath(
+                            path = fill,
+                            brush = Brush.verticalGradient(
+                                colors = listOf(tempColor.copy(alpha = 0.22f), tempColor.copy(alpha = 0.02f)),
+                                startY = padTop,
+                                endY = padTop + chartH,
+                            ),
+                        )
+                        drawPath(
+                            path = line,
+                            color = tempColor,
+                            style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                        )
+
+                        // Current ("现在") marker dot
+                        val nowPt = pointOffset(validPoints.first().first, validPoints.first().second)
+                        drawCircle(color = tempColor.copy(alpha = 0.25f), radius = 6.dp.toPx(), center = nowPt)
+                        drawCircle(color = chartColors.dotHaloBg, radius = 4.dp.toPx(), center = nowPt)
+                        drawCircle(color = tempColor, radius = 2.8.dp.toPx(), center = nowPt)
+
+                        // Peak & trough marker dots + temperature value badges
+                        val peakPt = pointOffset(peakEntry.first, peakEntry.second)
+                        val troughPt = pointOffset(troughEntry.first, troughEntry.second)
+                        drawCircle(color = chartColors.dotHaloBg, radius = 4.5.dp.toPx(), center = peakPt)
+                        drawCircle(color = peakColor, radius = 3.dp.toPx(), center = peakPt)
+                        drawChartAnnotationBadge(
+                            textMeasurer = textMeasurer,
+                            text = "${"%.1f".format(peakEntry.second)}°",
+                            anchor = peakPt,
+                            textColor = peakColor,
+                            backgroundColor = chartColors.badgeBg,
+                            placeAbove = true,
+                            verticalGapPx = 5.dp.toPx(),
+                        )
+
+                        drawCircle(color = chartColors.dotHaloBg, radius = 4.5.dp.toPx(), center = troughPt)
+                        drawCircle(color = troughColor, radius = 3.dp.toPx(), center = troughPt)
+                        drawChartAnnotationBadge(
+                            textMeasurer = textMeasurer,
+                            text = "${"%.1f".format(troughEntry.second)}°",
+                            anchor = troughPt,
+                            textColor = troughColor,
+                            backgroundColor = chartColors.badgeBg,
+                            placeAbove = false,
+                            verticalGapPx = 5.dp.toPx(),
+                        )
+                    }
+                }
+
+                // Clean X-axis time anchors strictly aligned under the plot area
+                if (hourly.size >= 4) {
+                    val midIdx = hourly.size / 2
+                    val q1Idx = hourly.size / 4
+                    val q3Idx = (hourly.size * 3) / 4
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text("现在", style = MaterialTheme.typography.labelSmall, color = tempColor, fontWeight = FontWeight.Medium)
+                        Text(hourly[q1Idx].timeText, style = MaterialTheme.typography.labelSmall, color = chartColors.axisText)
+                        Text(hourly[midIdx].timeText, style = MaterialTheme.typography.labelSmall, color = chartColors.axisText)
+                        Text(hourly[q3Idx].timeText, style = MaterialTheme.typography.labelSmall, color = chartColors.axisText)
+                        Text(hourly.last().timeText, style = MaterialTheme.typography.labelSmall, color = chartColors.axisText)
+                    }
+                }
             }
         }
     }

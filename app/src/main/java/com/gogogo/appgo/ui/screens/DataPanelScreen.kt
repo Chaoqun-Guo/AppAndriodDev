@@ -53,18 +53,30 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import com.gogogo.appgo.ui.common.ChartCornerShape
+import com.gogogo.appgo.ui.common.chartFrameBorder
+import com.gogogo.appgo.ui.common.drawChartAnnotationBadge
+import com.gogogo.appgo.ui.common.drawChartGrid
+import com.gogogo.appgo.ui.common.rememberAppChartColors
 import com.gogogo.appgo.ui.theme.appSemanticColors
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -836,6 +848,17 @@ private fun BarometerTrendSectionCard(
     val samples = trend.samples
     val minP = samples.minOfOrNull { it.pressureHpa } ?: currentPressureHpa
     val maxP = samples.maxOfOrNull { it.pressureHpa } ?: currentPressureHpa
+    val chartColors = rememberAppChartColors()
+    val textMeasurer = rememberTextMeasurer()
+    val timeFmt = remember { DateTimeFormatter.ofPattern("HH:mm") }
+    fun fmtTime(millis: Long): String = runCatching {
+        Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).format(timeFmt)
+    }.getOrDefault("--:--")
+
+    val chartHeight = 96.dp
+    val midP = if (minP != null && maxP != null) (minP + maxP) / 2f else null
+    val peakIdx = remember(samples) { samples.indices.maxByOrNull { samples[it].pressureHpa } ?: 0 }
+    val troughIdx = remember(samples) { samples.indices.minByOrNull { samples[it].pressureHpa } ?: 0 }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -846,8 +869,8 @@ private fun BarometerTrendSectionCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 9.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp),
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -880,79 +903,182 @@ private fun BarometerTrendSectionCard(
                 }
             }
 
-            // Always draw the pressure chart canvas (baseline + live dot even with 0/1 sample)
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(64.dp),
-                shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
+            // Y-axis + Recessed chart frame with dashed grid, peak/trough badges, and live dot
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.Top,
             ) {
-                val guideColor = MaterialTheme.colorScheme.outlineVariant
-                Canvas(
+                Column(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                        .width(44.dp)
+                        .height(chartHeight)
+                        .padding(vertical = 8.dp),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                    horizontalAlignment = Alignment.End,
                 ) {
-                    // 3 subtle horizontal reference lines
-                    listOf(0.15f, 0.5f, 0.85f).forEach { frac ->
-                        val gy = size.height * frac
-                        drawLine(
-                            color = guideColor,
-                            start = Offset(0f, gy),
-                            end = Offset(size.width, gy),
-                            strokeWidth = 1.5f,
-                        )
-                    }
-                    if (samples.size >= 2) {
-                        val lo = samples.minOf { it.pressureHpa }
-                        val hi = samples.maxOf { it.pressureHpa }
-                        val span = (hi - lo).coerceAtLeast(1.0f)
-                        val linePath = Path()
-                        val fillPath = Path()
-                        samples.forEachIndexed { idx, s ->
-                            val x = (idx.toFloat() / (samples.size - 1).toFloat()) * size.width
-                            val norm = (s.pressureHpa - lo) / span
-                            val y = size.height - (norm * size.height * 0.72f + size.height * 0.14f)
-                            if (idx == 0) {
-                                linePath.moveTo(x, y)
-                                fillPath.moveTo(x, size.height)
-                                fillPath.lineTo(x, y)
+                    Text(
+                        text = maxP?.let { "${"%.1f".format(it)}" } ?: "--",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = chartColors.axisText,
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = midP?.let { "${"%.1f".format(it)}" } ?: "hPa",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = chartColors.axisText.copy(alpha = 0.72f),
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = minP?.let { "${"%.1f".format(it)}" } ?: "--",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = chartColors.axisText,
+                        maxLines = 1,
+                    )
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(chartHeight),
+                        shape = ChartCornerShape,
+                        color = chartColors.surface,
+                        border = chartFrameBorder(chartColors),
+                    ) {
+                        Canvas(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 10.dp, vertical = 10.dp),
+                        ) {
+                            val topPad = 6.dp.toPx()
+                            val botPad = 6.dp.toPx()
+                            val usableH = (size.height - topPad - botPad).coerceAtLeast(1f)
+                            drawChartGrid(
+                                gridColor = chartColors.grid,
+                                topPad = topPad,
+                                usableHeight = usableH,
+                                verticalFractions = listOf(0.5f),
+                            )
+
+                            if (samples.size >= 2) {
+                                val lo = samples.minOf { it.pressureHpa }
+                                val hi = samples.maxOf { it.pressureHpa }
+                                val span = (hi - lo).coerceAtLeast(1.0f)
+
+                                fun sampleXY(idx: Int): Offset {
+                                    val x = (idx.toFloat() / (samples.size - 1).toFloat()) * size.width
+                                    val norm = ((samples[idx].pressureHpa - lo) / span).coerceIn(0f, 1f)
+                                    val y = topPad + (1f - norm) * usableH
+                                    return Offset(x, y)
+                                }
+
+                                val linePath = Path()
+                                val fillPath = Path()
+                                samples.indices.forEach { idx ->
+                                    val pt = sampleXY(idx)
+                                    if (idx == 0) {
+                                        linePath.moveTo(pt.x, pt.y)
+                                        fillPath.moveTo(pt.x, topPad + usableH)
+                                        fillPath.lineTo(pt.x, pt.y)
+                                    } else {
+                                        linePath.lineTo(pt.x, pt.y)
+                                        fillPath.lineTo(pt.x, pt.y)
+                                    }
+                                }
+                                fillPath.lineTo(size.width, topPad + usableH)
+                                fillPath.close()
+                                drawPath(
+                                    path = fillPath,
+                                    brush = Brush.verticalGradient(
+                                        colors = listOf(accent.copy(alpha = 0.24f), accent.copy(alpha = 0.02f)),
+                                        startY = topPad,
+                                        endY = topPad + usableH,
+                                    ),
+                                )
+                                drawPath(
+                                    path = linePath,
+                                    color = accent,
+                                    style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                                )
+
+                                // Peak & trough marker dots + value callouts
+                                if (hi - lo >= 0.2f) {
+                                    val peakPt = sampleXY(peakIdx)
+                                    val troughPt = sampleXY(troughIdx)
+                                    drawCircle(color = chartColors.dotHaloBg, radius = 4.5.dp.toPx(), center = peakPt)
+                                    drawCircle(color = sem.warn, radius = 3.dp.toPx(), center = peakPt)
+                                    drawChartAnnotationBadge(
+                                        textMeasurer = textMeasurer,
+                                        text = "高 ${"%.1f".format(hi)}",
+                                        anchor = peakPt,
+                                        textColor = sem.warn,
+                                        backgroundColor = chartColors.badgeBg,
+                                        placeAbove = true,
+                                        verticalGapPx = 6.dp.toPx(),
+                                    )
+
+                                    drawCircle(color = chartColors.dotHaloBg, radius = 4.5.dp.toPx(), center = troughPt)
+                                    drawCircle(color = sem.cool, radius = 3.dp.toPx(), center = troughPt)
+                                    drawChartAnnotationBadge(
+                                        textMeasurer = textMeasurer,
+                                        text = "低 ${"%.1f".format(lo)}",
+                                        anchor = troughPt,
+                                        textColor = sem.cool,
+                                        backgroundColor = chartColors.badgeBg,
+                                        placeAbove = false,
+                                        verticalGapPx = 6.dp.toPx(),
+                                    )
+                                }
+
+                                // Highlight latest live reading dot
+                                val lastPt = sampleXY(samples.lastIndex)
+                                drawCircle(color = accent.copy(alpha = 0.24f), radius = 8.dp.toPx(), center = lastPt)
+                                drawCircle(color = chartColors.dotHaloBg, radius = 5.dp.toPx(), center = lastPt)
+                                drawCircle(color = accent, radius = 3.5.dp.toPx(), center = lastPt)
                             } else {
-                                linePath.lineTo(x, y)
-                                fillPath.lineTo(x, y)
+                                // Draw steady baseline with pulsing live sample dot
+                                val midY = topPad + usableH * 0.5f
+                                drawLine(
+                                    color = accent.copy(alpha = 0.65f),
+                                    start = Offset(0f, midY),
+                                    end = Offset(size.width, midY),
+                                    strokeWidth = 2.dp.toPx(),
+                                    cap = StrokeCap.Round,
+                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f),
+                                )
+                                val dotCenter = Offset(size.width * 0.94f, midY)
+                                drawCircle(color = accent.copy(alpha = 0.24f), radius = 8.dp.toPx(), center = dotCenter)
+                                drawCircle(color = accent, radius = 4.dp.toPx(), center = dotCenter)
+                                currentPressureHpa?.let {
+                                    drawChartAnnotationBadge(
+                                        textMeasurer = textMeasurer,
+                                        text = "${"%.1f".format(it)} hPa",
+                                        anchor = dotCenter,
+                                        textColor = accent,
+                                        backgroundColor = chartColors.badgeBg,
+                                        placeAbove = true,
+                                    )
+                                }
                             }
                         }
-                        fillPath.lineTo(size.width, size.height)
-                        fillPath.close()
-                        drawPath(
-                            path = fillPath,
-                            brush = androidx.compose.ui.graphics.Brush.verticalGradient(
-                                colors = listOf(accent.copy(alpha = 0.30f), accent.copy(alpha = 0.02f)),
-                            ),
-                        )
-                        drawPath(
-                            path = linePath,
-                            color = accent,
-                            style = Stroke(width = 4.5f, cap = StrokeCap.Round),
-                        )
-                        // Highlight latest live reading dot
-                        val lastNorm = (samples.last().pressureHpa - lo) / span
-                        val lastY = size.height - (lastNorm * size.height * 0.72f + size.height * 0.14f)
-                        drawCircle(color = accent.copy(alpha = 0.28f), radius = 12f, center = Offset(size.width, lastY))
-                        drawCircle(color = accent, radius = 6f, center = Offset(size.width, lastY))
-                    } else {
-                        // Draw steady baseline with pulsing live sample dot
-                        val midY = size.height * 0.5f
-                        drawLine(
-                            color = accent.copy(alpha = 0.65f),
-                            start = Offset(0f, midY),
-                            end = Offset(size.width, midY),
-                            strokeWidth = 3.5f,
-                            cap = StrokeCap.Round,
-                        )
-                        drawCircle(color = accent.copy(alpha = 0.28f), radius = 13f, center = Offset(size.width * 0.96f, midY))
-                        drawCircle(color = accent, radius = 6.5f, center = Offset(size.width * 0.96f, midY))
+                    }
+
+                    // Aligned X-axis timestamps strictly matching chart plot width
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        val startLabel = samples.firstOrNull()?.let { fmtTime(it.timestampMillis) } ?: "起点"
+                        val midLabel = if (samples.size >= 3) fmtTime(samples[samples.size / 2].timestampMillis) else ""
+                        Text(startLabel, style = MaterialTheme.typography.labelSmall, color = chartColors.axisText)
+                        if (midLabel.isNotBlank()) {
+                            Text(midLabel, style = MaterialTheme.typography.labelSmall, color = chartColors.axisText)
+                        }
+                        Text("现在", style = MaterialTheme.typography.labelSmall, color = accent, fontWeight = FontWeight.Medium)
                     }
                 }
             }
@@ -962,7 +1088,7 @@ private fun BarometerTrendSectionCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = if (minP != null && maxP != null) "低 ${"%.1f".format(minP)} · 高 ${"%.1f".format(maxP)} hPa" else "等待气压数据",
+                    text = if (minP != null && maxP != null) "曲线 ${"%.1f".format(minP)} ~ ${"%.1f".format(maxP)} hPa" else "等待气压数据",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

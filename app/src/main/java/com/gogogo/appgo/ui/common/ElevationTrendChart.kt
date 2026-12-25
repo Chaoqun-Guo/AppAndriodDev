@@ -6,9 +6,12 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -27,6 +30,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.gogogo.appgo.data.ElevationProfilePoint
@@ -48,8 +52,9 @@ fun ElevationTrendChart(
     onScrubPointChanged: ((ElevationProfilePoint?) -> Unit)? = null,
 ) {
     val sem = appSemanticColors()
+    val chartColors = rememberAppChartColors()
+    val textMeasurer = rememberTextMeasurer()
     val strokeColor = sem.safe
-    val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
     val peakColor = sem.warn
     val valleyColor = sem.cool
     val scrubColor = MaterialTheme.colorScheme.primary
@@ -111,151 +116,186 @@ fun ElevationTrendChart(
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             // Left Y-axis ticks
             Column(
-                modifier = Modifier.height(chartHeight),
+                modifier = Modifier
+                    .height(chartHeight)
+                    .padding(vertical = 4.dp),
                 verticalArrangement = Arrangement.SpaceBetween,
                 horizontalAlignment = Alignment.End,
             ) {
                 Text("${maxE.roundToInt()}m", style = MaterialTheme.typography.labelSmall, color = peakColor)
-                Text("${((maxE + minE) / 2.0).roundToInt()}m", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("${((maxE + minE) / 2.0).roundToInt()}m", style = MaterialTheme.typography.labelSmall, color = chartColors.axisText)
                 Text("${minE.roundToInt()}m", style = MaterialTheme.typography.labelSmall, color = valleyColor)
             }
 
-            Canvas(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(chartHeight)
-                    .pointerInput(profile) {
-                        detectTapGestures { offset ->
-                            val idx = ((offset.x / size.width.toFloat()).coerceIn(0f, 1f) * (profile.size - 1))
-                                .roundToInt()
-                                .coerceIn(0, profile.size - 1)
-                            scrubIndex = if (scrubIndex == idx) null else idx
-                            onScrubPointChanged?.invoke(scrubIndex?.let { profile.getOrNull(it) })
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(chartHeight),
+                    shape = ChartCornerShape,
+                    color = chartColors.surface,
+                    border = chartFrameBorder(chartColors),
+                ) {
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(profile) {
+                                detectTapGestures { offset ->
+                                    val idx = ((offset.x / size.width.toFloat()).coerceIn(0f, 1f) * (profile.size - 1))
+                                        .roundToInt()
+                                        .coerceIn(0, profile.size - 1)
+                                    scrubIndex = if (scrubIndex == idx) null else idx
+                                    onScrubPointChanged?.invoke(scrubIndex?.let { profile.getOrNull(it) })
+                                }
+                            }
+                            .pointerInput(profile) {
+                                detectHorizontalDragGestures(
+                                    onDragEnd = {
+                                        scrubIndex = null
+                                        onScrubPointChanged?.invoke(null)
+                                    },
+                                    onDragCancel = {
+                                        scrubIndex = null
+                                        onScrubPointChanged?.invoke(null)
+                                    },
+                                    onHorizontalDrag = { change, _ ->
+                                        change.consume()
+                                        val idx = ((change.position.x / size.width.toFloat()).coerceIn(0f, 1f) * (profile.size - 1))
+                                            .roundToInt()
+                                            .coerceIn(0, profile.size - 1)
+                                        scrubIndex = idx
+                                        onScrubPointChanged?.invoke(profile.getOrNull(idx))
+                                    },
+                                )
+                            },
+                    ) {
+                        val padX = 6.dp.toPx()
+                        val usableW = (size.width - 2 * padX).coerceAtLeast(1f)
+                        val topPad = 10.dp.toPx()
+                        val botPad = 10.dp.toPx()
+                        val usableH = (size.height - topPad - botPad).coerceAtLeast(1f)
+
+                        drawChartGrid(
+                            gridColor = chartColors.grid,
+                            topPad = topPad,
+                            usableHeight = usableH,
+                            leftPad = padX,
+                            usableWidth = usableW,
+                            verticalFractions = listOf(0.5f),
+                        )
+
+                        fun pointXY(i: Int): Offset {
+                            val p = profile[i]
+                            val x = padX + ((p.distanceMeters / totalDist).coerceIn(0.0, 1.0) * usableW).toFloat()
+                            val yNorm = ((p.elevationMeters - minE) / spanE).coerceIn(0.0, 1.0).toFloat()
+                            val y = topPad + usableH * (1f - yNorm)
+                            return Offset(x, y)
+                        }
+
+                        val linePath = Path()
+                        val fillPath = Path()
+                        profile.indices.forEach { i ->
+                            val pt = pointXY(i)
+                            if (i == 0) {
+                                linePath.moveTo(pt.x, pt.y)
+                                fillPath.moveTo(pt.x, topPad + usableH)
+                                fillPath.lineTo(pt.x, pt.y)
+                            } else {
+                                linePath.lineTo(pt.x, pt.y)
+                                fillPath.lineTo(pt.x, pt.y)
+                            }
+                        }
+                        val lastPt = pointXY(profile.lastIndex)
+                        fillPath.lineTo(lastPt.x, topPad + usableH)
+                        fillPath.close()
+
+                        drawPath(
+                            path = fillPath,
+                            brush = Brush.verticalGradient(
+                                colors = listOf(strokeColor.copy(alpha = 0.28f), strokeColor.copy(alpha = 0.03f)),
+                                startY = topPad,
+                                endY = topPad + usableH,
+                            ),
+                        )
+                        drawPath(
+                            path = linePath,
+                            color = strokeColor,
+                            style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                        )
+
+                        // Peak & valley dots + compact value badges when chart is tall enough
+                        val peakXY = pointXY(peakIdx)
+                        val valleyXY = pointXY(valleyIdx)
+                        drawCircle(chartColors.dotHaloBg, radius = 4.2.dp.toPx(), center = peakXY)
+                        drawCircle(peakColor, radius = 2.9.dp.toPx(), center = peakXY)
+                        drawCircle(chartColors.dotHaloBg, radius = 4.2.dp.toPx(), center = valleyXY)
+                        drawCircle(valleyColor, radius = 2.9.dp.toPx(), center = valleyXY)
+                        if (chartHeight >= 68.dp && stats.reliefMeters >= 5.0 && scrubIndex == null) {
+                            drawChartAnnotationBadge(
+                                textMeasurer = textMeasurer,
+                                text = "峰 ${maxE.roundToInt()}m",
+                                anchor = peakXY,
+                                textColor = peakColor,
+                                backgroundColor = chartColors.badgeBg,
+                                placeAbove = true,
+                                verticalGapPx = 4.dp.toPx(),
+                            )
+                            drawChartAnnotationBadge(
+                                textMeasurer = textMeasurer,
+                                text = "谷 ${minE.roundToInt()}m",
+                                anchor = valleyXY,
+                                textColor = valleyColor,
+                                backgroundColor = chartColors.badgeBg,
+                                placeAbove = false,
+                                verticalGapPx = 4.dp.toPx(),
+                            )
+                        }
+
+                        // Active scrub crosshair
+                        scrubIndex?.let { idx ->
+                            if (idx in profile.indices) {
+                                val sXY = pointXY(idx)
+                                drawLine(
+                                    color = scrubColor,
+                                    start = Offset(sXY.x, topPad),
+                                    end = Offset(sXY.x, topPad + usableH),
+                                    strokeWidth = 1.4.dp.toPx(),
+                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(5f, 4f), 0f),
+                                )
+                                drawCircle(scrubColor, radius = 4.5.dp.toPx(), center = sXY)
+                                drawCircle(Color.White, radius = 2.dp.toPx(), center = sXY)
+                            }
                         }
                     }
-                    .pointerInput(profile) {
-                        detectHorizontalDragGestures(
-                            onDragEnd = {
-                                scrubIndex = null
-                                onScrubPointChanged?.invoke(null)
-                            },
-                            onDragCancel = {
-                                scrubIndex = null
-                                onScrubPointChanged?.invoke(null)
-                            },
-                            onHorizontalDrag = { change, _ ->
-                                change.consume()
-                                val idx = ((change.position.x / size.width.toFloat()).coerceIn(0f, 1f) * (profile.size - 1))
-                                    .roundToInt()
-                                    .coerceIn(0, profile.size - 1)
-                                scrubIndex = idx
-                                onScrubPointChanged?.invoke(profile.getOrNull(idx))
-                            },
-                        )
-                    },
-            ) {
-                val w = size.width
-                val h = size.height
-                val topPad = 6.dp.toPx()
-                val botPad = 6.dp.toPx()
-                val usableH = (h - topPad - botPad).coerceAtLeast(1f)
-
-                val dash = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
-                // Horizontal grid lines
-                drawLine(gridColor, Offset(0f, topPad), Offset(w, topPad), strokeWidth = 1f, pathEffect = dash)
-                drawLine(gridColor, Offset(0f, topPad + usableH / 2f), Offset(w, topPad + usableH / 2f), strokeWidth = 1f, pathEffect = dash)
-                drawLine(gridColor, Offset(0f, topPad + usableH), Offset(w, topPad + usableH), strokeWidth = 1f)
-
-                fun pointXY(i: Int): Offset {
-                    val p = profile[i]
-                    val x = ((p.distanceMeters / totalDist).coerceIn(0.0, 1.0) * w).toFloat()
-                    val yNorm = ((p.elevationMeters - minE) / spanE).coerceIn(0.0, 1.0).toFloat()
-                    val y = topPad + usableH * (1f - yNorm)
-                    return Offset(x, y)
                 }
 
-                val linePath = Path()
-                val fillPath = Path()
-                profile.indices.forEach { i ->
-                    val pt = pointXY(i)
-                    if (i == 0) {
-                        linePath.moveTo(pt.x, pt.y)
-                        fillPath.moveTo(pt.x, topPad + usableH)
-                        fillPath.lineTo(pt.x, pt.y)
-                    } else {
-                        linePath.lineTo(pt.x, pt.y)
-                        fillPath.lineTo(pt.x, pt.y)
-                    }
-                }
-                val lastPt = pointXY(profile.lastIndex)
-                fillPath.lineTo(lastPt.x, topPad + usableH)
-                fillPath.close()
-
-                drawPath(
-                    path = fillPath,
-                    brush = Brush.verticalGradient(
-                        colors = listOf(strokeColor.copy(alpha = 0.34f), strokeColor.copy(alpha = 0.04f)),
-                        startY = topPad,
-                        endY = topPad + usableH,
-                    ),
-                )
-                drawPath(
-                    path = linePath,
-                    color = strokeColor,
-                    style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
-                )
-
-                // Peak & valley dots
-                val peakXY = pointXY(peakIdx)
-                val valleyXY = pointXY(valleyIdx)
-                drawCircle(peakColor, radius = 3.5.dp.toPx(), center = peakXY)
-                drawCircle(Color.White, radius = 1.6.dp.toPx(), center = peakXY)
-                drawCircle(valleyColor, radius = 3.5.dp.toPx(), center = valleyXY)
-                drawCircle(Color.White, radius = 1.6.dp.toPx(), center = valleyXY)
-
-                // Active scrub crosshair
-                scrubIndex?.let { idx ->
-                    if (idx in profile.indices) {
-                        val sXY = pointXY(idx)
-                        drawLine(
-                            color = scrubColor,
-                            start = Offset(sXY.x, topPad),
-                            end = Offset(sXY.x, topPad + usableH),
-                            strokeWidth = 1.4.dp.toPx(),
-                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(5f, 4f), 0f),
-                        )
-                        drawCircle(scrubColor, radius = 4.5.dp.toPx(), center = sXY)
-                        drawCircle(Color.White, radius = 2.dp.toPx(), center = sXY)
-                    }
+                // Aligned X-axis distance endpoints & midpoint
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "0 km",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = chartColors.axisText,
+                    )
+                    Text(
+                        text = if (scrubIndex != null) "拖动查看" else formatDistShort(totalDist / 2.0),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = chartColors.axisText.copy(alpha = 0.72f),
+                    )
+                    Text(
+                        text = formatDistShort(totalDist),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = chartColors.axisText,
+                    )
                 }
             }
-        }
-
-        // X-axis endpoints
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = "0 km",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = "拖动曲线查看各点海拔",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
-            )
-            Text(
-                text = formatDistShort(totalDist),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }
