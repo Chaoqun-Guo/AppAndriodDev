@@ -756,11 +756,26 @@ fun ProfileScreen(
                                             }
                                         }
                                     }
+                                    val eleSummary = uiState.offlineRegionElevations[region.id]
                                     Text(
                                         "${region.styleLabel} · 约 ${"%.0f".format(region.bounds.approxAreaKm2())}km² · Z${region.minZoom}~Z${region.maxZoom} · ${formatBytes(region.sizeBytes)}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
+                                    if (eleSummary != null) {
+                                        Text(
+                                            "▲ 海拔 ${eleSummary.minMeters}~${eleSummary.maxMeters}m · 高差 ${eleSummary.reliefMeters}m · 中心 ${eleSummary.centerMeters ?: "--"}m（已缓存等高线与趋势）",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = sem.safe,
+                                            fontWeight = FontWeight.Medium,
+                                        )
+                                    } else {
+                                        Text(
+                                            "点「预览」可查看并缓存 DEM 等高线与高度趋势",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
                                     Text(
                                         if (region.isComplete) "✓ 已完成 · 已自动关联天气" else "下载未完成（${region.completedResources}/${region.requiredResources}）",
                                         style = MaterialTheme.typography.labelSmall,

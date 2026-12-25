@@ -40,11 +40,16 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.gogogo.appgo.data.CrossSectionAxis
 import com.gogogo.appgo.data.OfflineBasemapOption
 import com.gogogo.appgo.data.OfflineBounds
+import com.gogogo.appgo.data.OfflineDemGrid
+import com.gogogo.appgo.data.OfflineElevationCache
 import com.gogogo.appgo.data.OfflineMapEstimator
 import com.gogogo.appgo.data.OfflineMapManager
 import com.gogogo.appgo.ui.theme.appSemanticColors
+import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
@@ -127,6 +132,20 @@ fun OfflineMapPickerDialog(
 
     val estimate = activeBounds?.let {
         OfflineMapEstimator.estimateBounds(it, minZoom, maxZoom, selectedBasemap)
+    }
+
+    var previewDem by remember { mutableStateOf<OfflineDemGrid?>(null) }
+    var previewDemLoading by remember { mutableStateOf(false) }
+
+    LaunchedEffect(activeBounds?.north, activeBounds?.south, activeBounds?.east, activeBounds?.west) {
+        val b = activeBounds ?: run {
+            previewDem = null
+            return@LaunchedEffect
+        }
+        delay(550)
+        previewDemLoading = true
+        previewDem = OfflineElevationCache.fetchGridForBounds(regionId = -1L, bounds = b, rows = 7, cols = 7)
+        previewDemLoading = false
     }
 
     Dialog(
@@ -414,6 +433,26 @@ fun OfflineMapPickerDialog(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (estimate.tileCount > 2500) appSemanticColors().warn else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            val dem = previewDem
+                            if (dem != null && dem.hasData) {
+                                Text(
+                                    "区域海拔 ${dem.minElevation?.roundToInt() ?: "--"}~${dem.maxElevation?.roundToInt() ?: "--"}m · 高差 ${dem.reliefMeters?.roundToInt() ?: "--"}m（下载后离线可用）",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = appSemanticColors().safe,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                ElevationTrendChart(
+                                    profile = remember(dem) { dem.crossSectionProfile(CrossSectionAxis.WEST_EAST, samples = 20) },
+                                    chartHeight = 48.dp,
+                                    title = "西→东高度趋势",
+                                )
+                            } else if (previewDemLoading) {
+                                Text(
+                                    "正在预估区域海拔与高度趋势…",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
                 }

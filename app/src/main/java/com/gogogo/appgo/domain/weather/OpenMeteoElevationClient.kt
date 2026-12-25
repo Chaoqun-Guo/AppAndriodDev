@@ -24,30 +24,60 @@ object OpenMeteoElevationClient {
             longitude,
         )
 
-    fun parseElevationJson(jsonText: String): Double? = runCatching {
-        val obj = JSONObject(jsonText)
-        val arr = obj.optJSONArray("elevation") ?: return null
-        if (arr.length() == 0 || arr.isNull(0)) return null
-        arr.optDouble(0, Double.NaN).takeIf { it.isFinite() }
-    }.getOrNull()
-
-    suspend fun fetchElevationMeters(latitude: Double, longitude: Double): Double? = withContext(Dispatchers.IO) {
-        runCatching {
-            val conn = (URL(buildRequestUrl(latitude, longitude)).openConnection() as HttpsURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 5000
-                readTimeout = 5000
-                setRequestProperty("Accept", "application/json")
-            }
-            try {
-                if (conn.responseCode !in 200..299) return@withContext null
-                val body = BufferedReader(InputStreamReader(conn.inputStream, StandardCharsets.UTF_8)).use {
-                    it.readText()
-                }
-                parseElevationJson(body)
-            } finally {
-                conn.disconnect()
-            }
-        }.getOrNull()
+    fun buildBatchRequestUrl(points: List<Pair<Double, Double>>): String {
+        val lats = points.joinToString(",") { String.format(Locale.US, "%.5f", it.first) }
+        val lons = points.joinToString(",") { String.format(Locale.US, "%.5f", it.second) }
+        return "https://api.open-meteo.com/v1/elevation?latitude=$lats&longitude=$lons"
     }
+
+    fun parseElevationJson(jsonText: String): Double? = parseElevationListJson(jsonText).firstOrNull()
+
+    fun parseElevationListJson(jsonText: String): List<Double?> = runCatching {
+        val obj = JSONObject(jsonText)
+        val arr = obj.optJSONArray("elevation") ?: return emptyList()
+        buildList(arr.length()) {
+            for (i in 0 until arr.length()) {
+                if (arr.isNull(i)) add(null)
+                else add(arr.optDouble(i, Double.NaN).takeIf { it.isFinite() })
+            }
+        }
+    }.getOrDefault(emptyList())
+
+    suspend fun fetchElevationMeters(latitude: Double, longitude: Double): Double? =
+        fetchElevationsMeters(listOf(latitude to longitude)).firstOrNull()
+
+    suspend fun fetchElevationsMeters(points: List<Pair<Double, Double>>): List<Double?> =
+        withContext(Dispatchers.IO) {
+            if (points.isEmpty()) return@withContext emptyList()
+            val out = MutableList<Double?>(points.size) { null }
+            val chunkSize = 80
+            var offset = 0
+            while (offset < points.size) {
+                val end = (offset + chunkSize).coerceAtMost(points.size)
+                val slice = points.subList(offset, end)
+                val fetched = runCatching {
+                    val conn = (URL(buildBatchRequestUrl(slice)).openConnection() as HttpsURLConnection).apply {
+                        requestMethod = "GET"
+                        connectTimeout = 7000
+                        readTimeout = 7000
+                        setRequestProperty("Accept", "application/json")
+                        setRequestProperty("User-Agent", "AppGo-Android/0.4")
+                    }
+                    try {
+                        if (conn.responseCode !in 200..299) return@runCatching emptyList()
+                        val body = BufferedReader(InputStreamReader(conn.inputStream, StandardCharsets.UTF_8)).use {
+                            it.readText()
+                        }
+                        parseElevationListJson(body)
+                    } finally {
+                        conn.disconnect()
+                    }
+                }.getOrDefault(emptyList())
+                for (i in fetched.indices) {
+                    if (offset + i < out.size) out[offset + i] = fetched[i]
+                }
+                offset = end
+            }
+            out
+        }
 }

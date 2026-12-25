@@ -22,4 +22,18 @@ class OpenMeteoElevationTest {
         assertNull(OpenMeteoElevationClient.parseElevationJson("""{"elevation":[]}"""))
         assertNull(OpenMeteoElevationClient.parseElevationJson("invalid"))
     }
+
+    @Test
+    fun buildBatchRequestUrl_andParseList_handlesMultipleAndNulls() {
+        val url = OpenMeteoElevationClient.buildBatchRequestUrl(
+            listOf(39.99 to 116.18, 39.98 to 116.19, 39.97 to 116.20),
+        )
+        assertTrue(url.contains("latitude=39.99000,39.98000,39.97000"))
+        assertTrue(url.contains("longitude=116.18000,116.19000,116.20000"))
+        val parsed = OpenMeteoElevationClient.parseElevationListJson("""{"elevation":[310.0, null, 88.5]}""")
+        assertEquals(3, parsed.size)
+        assertEquals(310.0, parsed[0]!!, 0.01)
+        assertNull(parsed[1])
+        assertEquals(88.5, parsed[2]!!, 0.01)
+    }
 }

@@ -38,6 +38,8 @@ import com.gogogo.appgo.data.GpxTrackDetail
 import com.gogogo.appgo.data.NetworkMonitor
 import com.gogogo.appgo.data.OfflineDownloadRequest
 import com.gogogo.appgo.data.OfflineMapManager
+import com.gogogo.appgo.data.ElevationSummary
+import com.gogogo.appgo.data.OfflineElevationCache
 import com.gogogo.appgo.data.OfflineMapRegionItem
 import com.gogogo.appgo.data.SecureSecretStore
 import com.gogogo.appgo.data.TrackPosterRenderer
@@ -188,6 +190,7 @@ data class AppUiState(
     val trackBackGuidance: TrackBackGuidance? = null,
     val permissionStatuses: List<AppPermissionStatus> = emptyList(),
     val offlineRegions: List<OfflineMapRegionItem> = emptyList(),
+    val offlineRegionElevations: Map<Long, ElevationSummary> = emptyMap(),
     val offlineMapDownloading: Boolean = false,
     val offlineMapProgressPercent: Int = 0,
     val offlineMapStatus: String = "",
@@ -817,8 +820,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun refreshOfflineRegions() {
         offlineMapManager.listRegions(
             onResult = { items ->
-                _uiState.update { it.copy(offlineRegions = items) }
+                val summaries = OfflineElevationCache.loadAllSummaries(getApplication())
+                _uiState.update { it.copy(offlineRegions = items, offlineRegionElevations = summaries) }
                 syncRegionWeathers(items, forceRefresh = false)
+                syncRegionElevations(items)
             },
             onError = { err ->
                 _uiState.update {
@@ -829,6 +834,24 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 }
             },
         )
+    }
+
+    private fun syncRegionElevations(regions: List<OfflineMapRegionItem>) {
+        if (regions.isEmpty()) return
+        viewModelScope.launch {
+            val ctx = getApplication<Application>()
+            var changed = false
+            regions.forEach { region ->
+                if (!_uiState.value.offlineRegionElevations.containsKey(region.id)) {
+                    val grid = OfflineElevationCache.ensureForRegion(ctx, region)
+                    if (grid != null && grid.hasData) changed = true
+                }
+            }
+            if (changed) {
+                val updated = OfflineElevationCache.loadAllSummaries(ctx)
+                _uiState.update { it.copy(offlineRegionElevations = updated) }
+            }
+        }
     }
 
     fun selectWeatherRegion(regionId: Long?) {
@@ -1329,8 +1352,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         offlineMapManager.deleteRegion(
             regionId = regionId,
             onDone = {
+                OfflineElevationCache.delete(getApplication(), regionId)
                 _uiState.update {
                     it.copy(
+                        offlineRegionElevations = it.offlineRegionElevations - regionId,
                         offlineMapStatus = "已删除离线地图区域",
                         offlineMapStatusIsError = false,
                     )

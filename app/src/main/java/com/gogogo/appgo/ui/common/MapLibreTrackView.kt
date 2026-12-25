@@ -33,10 +33,14 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.gogogo.appgo.data.ElevationProfilePoint
+import com.gogogo.appgo.data.OfflineDemGrid
+import com.gogogo.appgo.data.OfflineElevationCache
 import com.gogogo.appgo.data.OfflineMapManager
 import com.gogogo.appgo.domain.replay.ReplayDomain
 import com.gogogo.appgo.domain.weather.OpenMeteoElevationClient
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import com.gogogo.appgo.model.GpsTrackPoint
 import com.gogogo.appgo.model.GpsWaypoint
 import org.maplibre.android.MapLibre
@@ -169,7 +173,10 @@ fun MapLibreTrackView(
     var drawMode by remember { mutableStateOf(false) }
     var drawnPoints by remember { mutableStateOf<List<Pair<Double, Double>>>(emptyList()) }
     var lastTapElevation by remember { mutableStateOf<Double?>(null) }
+    var lastTapSource by remember { mutableStateOf("") }
     var elevationLoading by remember { mutableStateOf(false) }
+    var drawnProfile by remember { mutableStateOf<List<ElevationProfilePoint>>(emptyList()) }
+    var drawnProfileLoading by remember { mutableStateOf(false) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
 
     val mapView = remember(context) {
@@ -266,8 +273,15 @@ fun MapLibreTrackView(
             if (drawMode || showControls) {
                 elevationLoading = true
                 scope.launch {
-                    val ele = OpenMeteoElevationClient.fetchElevationMeters(latLng.latitude, latLng.longitude)
-                    lastTapElevation = ele
+                    val remote = OpenMeteoElevationClient.fetchElevationMeters(latLng.latitude, latLng.longitude)
+                    if (remote != null) {
+                        lastTapElevation = remote
+                        lastTapSource = "DEM"
+                    } else {
+                        val offline = OfflineElevationCache.findCoveringElevation(context, latLng.latitude, latLng.longitude)
+                        lastTapElevation = offline
+                        lastTapSource = if (offline != null) "离线DEM" else ""
+                    }
                     elevationLoading = false
                 }
             }
@@ -277,7 +291,7 @@ fun MapLibreTrackView(
         onDispose { map.removeOnMapClickListener(clickListener) }
     }
 
-    // Update drawn/measured line overlay smoothly
+    // Update drawn/measured line overlay smoothly & compute elevation trend profile along it
     LaunchedEffect(loadedStyle, drawnPoints) {
         val style = loadedStyle ?: return@LaunchedEffect
         val lineGeo = drawnPoints.map { Point.fromLngLat(it.second, it.first) }
@@ -291,6 +305,27 @@ fun MapLibreTrackView(
         style.getSourceAs<GeoJsonSource>(MEASURE_PTS_SOURCE_ID)?.setGeoJson(
             FeatureCollection.fromFeatures(lineGeo.map { Feature.fromGeometry(it) })
         )
+    }
+
+    LaunchedEffect(drawnPoints) {
+        if (drawnPoints.size < 2) {
+            drawnProfile = emptyList()
+            drawnProfileLoading = false
+            return@LaunchedEffect
+        }
+        val samples = OfflineDemGrid.buildPolylineSamples(drawnPoints, samples = 20)
+        if (samples.size < 2) {
+            drawnProfile = emptyList()
+            return@LaunchedEffect
+        }
+        drawnProfileLoading = true
+        val remote = OpenMeteoElevationClient.fetchElevationsMeters(samples.map { it.first to it.second })
+        val resolved = samples.mapIndexedNotNull { idx, (lat, lon, dist) ->
+            val ele = remote.getOrNull(idx) ?: OfflineElevationCache.findCoveringElevation(context, lat, lon)
+            ele?.let { ElevationProfilePoint(dist, it, lat, lon) }
+        }
+        drawnProfile = resolved
+        drawnProfileLoading = false
     }
 
     // Update GeoJSON sources smoothly in-place whenever track points or current location change.
@@ -359,88 +394,118 @@ fun MapLibreTrackView(
                 }
             }
             if (drawMode || drawnPoints.isNotEmpty() || lastTapElevation != null || elevationLoading) {
-                Surface(
+                Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(horizontal = 10.dp, vertical = 8.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.94f),
-                    shadowElevation = 3.dp,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                    if (drawnPoints.size >= 2 && (drawnProfile.size >= 2 || drawnProfileLoading)) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.95f),
+                            shadowElevation = 3.dp,
+                        ) {
+                            Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                                if (drawnProfile.size >= 2) {
+                                    ElevationTrendChart(
+                                        profile = drawnProfile,
+                                        chartHeight = 56.dp,
+                                        title = "划线高度趋势",
+                                    )
+                                } else {
+                                    Text(
+                                        "正在生成划线高度趋势…",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.94f),
+                        shadowElevation = 3.dp,
                     ) {
-                        val eleText = when {
-                            elevationLoading -> "查询海拔…"
-                            lastTapElevation != null -> "海拔 ${lastTapElevation!!.toInt()}m"
-                            else -> ""
-                        }
-                        val distLabel = if (drawnDistanceMeters >= 1000.0) {
-                            "${"%.2f".format(drawnDistanceMeters / 1000.0)} km"
-                        } else {
-                            "${drawnDistanceMeters.toInt()} m"
-                        }
-                        val infoText = buildString {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            val eleText = when {
+                                elevationLoading -> "查询海拔…"
+                                lastTapElevation != null -> "海拔 ${lastTapElevation!!.roundToInt()}m" +
+                                    if (lastTapSource.isNotBlank()) "($lastTapSource)" else ""
+                                else -> ""
+                            }
+                            val distLabel = if (drawnDistanceMeters >= 1000.0) {
+                                "${"%.2f".format(drawnDistanceMeters / 1000.0)} km"
+                            } else {
+                                "${drawnDistanceMeters.toInt()} m"
+                            }
+                            val infoText = buildString {
+                                if (drawMode || drawnPoints.isNotEmpty()) {
+                                    append(if (drawnPoints.isEmpty()) "点击地图划线" else "${drawnPoints.size}点 · $distLabel")
+                                }
+                                if (eleText.isNotBlank()) {
+                                    if (isNotEmpty()) append(" · ")
+                                    append(eleText)
+                                }
+                            }
+                            Text(
+                                text = infoText,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            if (drawnPoints.isNotEmpty()) {
+                                Text(
+                                    "撤销",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable { drawnPoints = drawnPoints.dropLast(1) }
+                                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                                )
+                                Text(
+                                    "清空",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable {
+                                            drawnPoints = emptyList()
+                                            drawnProfile = emptyList()
+                                            lastTapElevation = null
+                                        }
+                                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                                )
+                            }
                             if (drawMode || drawnPoints.isNotEmpty()) {
-                                append(if (drawnPoints.isEmpty()) "点击地图划线" else "${drawnPoints.size}点 · $distLabel")
+                                Text(
+                                    if (drawMode) "完成" else "续画",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable { drawMode = !drawMode }
+                                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                                )
+                            } else if (lastTapElevation != null) {
+                                Text(
+                                    "×",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable { lastTapElevation = null }
+                                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                                )
                             }
-                            if (eleText.isNotBlank()) {
-                                if (isNotEmpty()) append(" · ")
-                                append(eleText)
-                            }
-                        }
-                        Text(
-                            text = infoText,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        if (drawnPoints.isNotEmpty()) {
-                            Text(
-                                "撤销",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .clickable { drawnPoints = drawnPoints.dropLast(1) }
-                                    .padding(horizontal = 4.dp, vertical = 2.dp),
-                            )
-                            Text(
-                                "清空",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.error,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .clickable {
-                                        drawnPoints = emptyList()
-                                        lastTapElevation = null
-                                    }
-                                    .padding(horizontal = 4.dp, vertical = 2.dp),
-                            )
-                        }
-                        if (drawMode || drawnPoints.isNotEmpty()) {
-                            Text(
-                                if (drawMode) "完成" else "续画",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .clickable { drawMode = !drawMode }
-                                    .padding(horizontal = 4.dp, vertical = 2.dp),
-                            )
-                        } else if (lastTapElevation != null) {
-                            Text(
-                                "×",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .clickable { lastTapElevation = null }
-                                    .padding(horizontal = 4.dp, vertical = 2.dp),
-                            )
                         }
                     }
                 }
