@@ -1,11 +1,19 @@
 package com.gogogo.appgo.ui.screens
 
 import android.util.Patterns
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,10 +21,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
@@ -31,6 +41,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -40,18 +51,27 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import com.gogogo.appgo.R
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import com.gogogo.appgo.R
 import com.gogogo.appgo.data.OfflineBasemapOption
 import com.gogogo.appgo.data.OfflineBounds
 import com.gogogo.appgo.data.OfflineDownloadRequest
@@ -59,13 +79,23 @@ import com.gogogo.appgo.data.OfflineMapEstimator
 import com.gogogo.appgo.data.OfflineMapRegionItem
 import com.gogogo.appgo.model.AppThemeMode
 import com.gogogo.appgo.model.UserProfile
-import com.gogogo.appgo.ui.theme.appSemanticColors
 import com.gogogo.appgo.service.BleHeartRateDevice
 import com.gogogo.appgo.service.BleHrConnectionState
 import com.gogogo.appgo.ui.AppUiState
-import com.gogogo.appgo.ui.common.CollapsibleSectionCard
 import com.gogogo.appgo.ui.common.OfflineMapPickerDialog
 import com.gogogo.appgo.ui.common.OfflineRegionPreviewDialog
+import com.gogogo.appgo.ui.theme.appSemanticColors
+
+private enum class ProfileIconKind {
+    MAP,
+    HEART,
+    MAIL,
+    LOCK,
+    SHIELD,
+    CONTRAST,
+    BARS,
+    INFO,
+}
 
 @Composable
 fun ProfileScreen(
@@ -124,7 +154,7 @@ fun ProfileScreen(
     var renamingRegion by remember { mutableStateOf<OfflineMapRegionItem?>(null) }
     var renameRegionInput by remember { mutableStateOf("") }
 
-    androidx.compose.runtime.LaunchedEffect(uiState.currentLatitude, uiState.currentLongitude) {
+    LaunchedEffect(uiState.currentLatitude, uiState.currentLongitude) {
         if (offlineLatInput.isBlank() && uiState.currentLatitude != null && uiState.currentLongitude != null) {
             offlineLatInput = "%.5f".format(uiState.currentLatitude)
             offlineLonInput = "%.5f".format(uiState.currentLongitude)
@@ -146,19 +176,41 @@ fun ProfileScreen(
         mutableStateOf(uiState.offRouteThresholdMeters.toString())
     }
 
+    val sem = appSemanticColors()
     val grantedCount = uiState.permissionStatuses.count { it.granted }
     val totalPerms = uiState.permissionStatuses.size
+    val totalOfflineBytes = uiState.offlineRegions.sumOf { it.sizeBytes }
+    val bleState = uiState.bleHeartRate
+    val bleConnected = bleState.connectionState == BleHrConnectionState.CONNECTED
 
     Column(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("我的", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        // Header Row
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("我的", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            ) {
+                Text(
+                    "v0.4.0 · 离线优先",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+            }
+        }
 
-        // Compact Overview Header Card
+        // Interactive Quick Overview Strip (tap any metric to jump/toggle its drawer)
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
@@ -168,307 +220,334 @@ fun ProfileScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(12.dp),
+                    .padding(10.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                SummaryBadgeCell(Modifier.weight(1f), "权限", "$grantedCount/$totalPerms")
-                SummaryBadgeCell(Modifier.weight(1f), "离线地图", "${uiState.offlineRegions.size} 个")
-                SummaryBadgeCell(Modifier.weight(1f), "联系人", "${recipients.size} 位")
-                SummaryBadgeCell(Modifier.weight(1f), "主题", uiState.settings.themeMode.label)
+                OverviewMetricTile(
+                    modifier = Modifier.weight(1f),
+                    label = "离线地图",
+                    value = "${uiState.offlineRegions.size} 个",
+                    accentColor = MaterialTheme.colorScheme.primary,
+                    active = offlineMapDrawerExpanded,
+                    onClick = {
+                        val next = !offlineMapDrawerExpanded
+                        offlineMapDrawerExpanded = next
+                        if (next) onRefreshOfflineRegions()
+                    },
+                )
+                OverviewMetricTile(
+                    modifier = Modifier.weight(1f),
+                    label = "心率带",
+                    value = if (bleConnected) bleState.heartRateBpm?.let { "${it}bpm" } ?: "已连" else "未连",
+                    accentColor = if (bleConnected) sem.danger else MaterialTheme.colorScheme.onSurface,
+                    active = bleHrDrawerExpanded,
+                    onClick = { bleHrDrawerExpanded = !bleHrDrawerExpanded },
+                )
+                OverviewMetricTile(
+                    modifier = Modifier.weight(1f),
+                    label = "联系人",
+                    value = "${recipients.size} 位",
+                    accentColor = if (recipients.isNotEmpty()) sem.safe else MaterialTheme.colorScheme.onSurface,
+                    active = contactsDrawerExpanded,
+                    onClick = { contactsDrawerExpanded = !contactsDrawerExpanded },
+                )
+                OverviewMetricTile(
+                    modifier = Modifier.weight(1f),
+                    label = "权限",
+                    value = "$grantedCount/$totalPerms",
+                    accentColor = if (grantedCount == totalPerms && totalPerms > 0) sem.safe else sem.warn,
+                    active = permissionsDrawerExpanded,
+                    onClick = { permissionsDrawerExpanded = !permissionsDrawerExpanded },
+                )
             }
         }
 
-        // DRAWER 1: 离线地图管理（MapLibre 原生 OfflineManager，支持自定义参数与离线预览）
-        val totalOfflineBytes = uiState.offlineRegions.sumOf { it.sizeBytes }
-        CollapsibleSectionCard(
-            title = "离线地图管理",
-            subtitle = if (uiState.offlineRegions.isEmpty()) {
-                "尚未下载离线区域（推荐等高线+步道底图）"
-            } else {
-                "已下载 ${uiState.offlineRegions.size} 个区域 · 共 ${formatBytes(totalOfflineBytes)}"
-            },
-            badgeText = if (uiState.offlineMapDownloading) "${uiState.offlineMapProgressPercent}%" else null,
-            expanded = offlineMapDrawerExpanded,
-            onToggle = {
-                val next = !offlineMapDrawerExpanded
-                offlineMapDrawerExpanded = next
-                if (next) onRefreshOfflineRegions()
-            },
-        ) {
-            val parsedRadius = offlineRadiusInput.toIntOrNull()?.coerceIn(1, 50) ?: 5
-            val parsedLat = offlineLatInput.toDoubleOrNull() ?: uiState.currentLatitude
-            val parsedLon = offlineLonInput.toDoubleOrNull() ?: uiState.currentLongitude
-            val estimate = if (offlineCustomBounds != null) {
-                OfflineMapEstimator.estimateBounds(
-                    bounds = offlineCustomBounds!!,
-                    minZoom = offlineMinZoom,
-                    maxZoom = offlineMaxZoom,
-                    basemap = offlineBasemap,
-                )
-            } else if (parsedLat != null && parsedLon != null) {
-                OfflineMapEstimator.estimate(
-                    centerLat = parsedLat,
-                    centerLon = parsedLon,
-                    radiusKm = parsedRadius,
-                    minZoom = offlineMinZoom,
-                    maxZoom = offlineMaxZoom,
-                    basemap = offlineBasemap,
-                )
-            } else null
-
-            OutlinedTextField(
-                value = offlineNameInput,
-                onValueChange = { offlineNameInput = it },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                label = { Text("区域名称（可选）") },
-                placeholder = { Text("例如: 海淀周边 / 香山徒步") },
-            )
-
-            // Map Picker CTA Button
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = { mapPickerVisible = true },
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text("在地图上选点 / 框选区域")
-                }
-                if (offlineCustomBounds != null) {
-                    OutlinedButton(onClick = { offlineCustomBounds = null }) {
-                        Text("清除框选")
-                    }
-                }
-            }
-
-            if (offlineCustomBounds != null) {
-                val cb = offlineCustomBounds!!
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                ) {
-                    Text(
-                        "已框选自定义矩形：中心 ${"%.4f".format(cb.centerLat)}, ${"%.4f".format(cb.centerLon)}（约 ${cb.approxRadiusKm()}km）",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                    )
-                }
-            }
-
-            // Basemap selector
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+        // GROUP 1: 户外地图与装备
+        SettingsGroupSection(title = "户外地图与装备") {
+            SettingsDrawerRow(
+                icon = ProfileIconKind.MAP,
+                iconTint = MaterialTheme.colorScheme.primary,
+                title = "离线地图管理",
+                subtitle = if (uiState.offlineRegions.isEmpty()) {
+                    "尚未下载区域 · 推荐等高线+步道"
+                } else {
+                    "已缓存 ${uiState.offlineRegions.size} 个区域 · 共 ${formatBytes(totalOfflineBytes)}"
+                },
+                badgeText = if (uiState.offlineMapDownloading) "${uiState.offlineMapProgressPercent}%" else null,
+                badgeFg = sem.cool,
+                badgeBg = sem.coolBg,
+                expanded = offlineMapDrawerExpanded,
+                onToggle = {
+                    val next = !offlineMapDrawerExpanded
+                    offlineMapDrawerExpanded = next
+                    if (next) onRefreshOfflineRegions()
+                },
             ) {
-                OfflineBasemapOption.entries.forEach { option ->
-                    AssistChip(
-                        onClick = {
-                            offlineBasemap = option
-                            if (offlineMaxZoom > option.maxSupportedZoom) {
-                                offlineMaxZoom = option.maxSupportedZoom
-                            }
-                            if (offlineMinZoom > offlineMaxZoom) {
-                                offlineMinZoom = offlineMaxZoom
-                            }
-                        },
-                        label = { Text(option.label) },
-                        border = if (offlineBasemap == option) {
-                            BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
-                        } else AssistChipDefaults.assistChipBorder(enabled = true),
+                val parsedRadius = offlineRadiusInput.toIntOrNull()?.coerceIn(1, 50) ?: 5
+                val parsedLat = offlineLatInput.toDoubleOrNull() ?: uiState.currentLatitude
+                val parsedLon = offlineLonInput.toDoubleOrNull() ?: uiState.currentLongitude
+                val estimate = if (offlineCustomBounds != null) {
+                    OfflineMapEstimator.estimateBounds(
+                        bounds = offlineCustomBounds!!,
+                        minZoom = offlineMinZoom,
+                        maxZoom = offlineMaxZoom,
+                        basemap = offlineBasemap,
                     )
-                }
-            }
-
-            // Radius quick presets
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("半径", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                listOf(3, 5, 10, 20, 30).forEach { r ->
-                    AssistChip(
-                        onClick = {
-                            offlineRadiusInput = r.toString()
-                            offlineCustomBounds = null
-                        },
-                        label = { Text("${r}km") },
-                        border = if (offlineCustomBounds == null && parsedRadius == r) {
-                            BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
-                        } else AssistChipDefaults.assistChipBorder(enabled = true),
+                } else if (parsedLat != null && parsedLon != null) {
+                    OfflineMapEstimator.estimate(
+                        centerLat = parsedLat,
+                        centerLon = parsedLon,
+                        radiusKm = parsedRadius,
+                        minZoom = offlineMinZoom,
+                        maxZoom = offlineMaxZoom,
+                        basemap = offlineBasemap,
                     )
-                }
-            }
+                } else null
 
-            // Toggle for advanced custom parameters (center coords, custom radius, zoom range)
-            OutlinedButton(
-                onClick = { offlineParamsExpanded = !offlineParamsExpanded },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(if (offlineParamsExpanded) "收起自定义参数 ▾" else "自定义坐标 / 缩放级别 / 半径 ▸")
-            }
-
-            if (offlineParamsExpanded) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                ) {
-                    Column(
-                        modifier = Modifier.padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(
-                                value = offlineLatInput,
-                                onValueChange = { offlineLatInput = it },
-                                modifier = Modifier.weight(1f),
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                label = { Text("中心纬度") },
-                            )
-                            OutlinedTextField(
-                                value = offlineLonInput,
-                                onValueChange = { offlineLonInput = it },
-                                modifier = Modifier.weight(1f),
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                label = { Text("中心经度") },
-                            )
-                        }
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            OutlinedTextField(
-                                value = offlineRadiusInput,
-                                onValueChange = { offlineRadiusInput = it },
-                                modifier = Modifier.weight(1f),
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                label = { Text("半径(1~50km)") },
-                            )
-                            OutlinedButton(
-                                onClick = {
-                                    offlineLatInput = uiState.currentLatitude?.let { "%.5f".format(it) } ?: ""
-                                    offlineLonInput = uiState.currentLongitude?.let { "%.5f".format(it) } ?: ""
-                                },
-                            ) {
-                                Text("用当前位置")
-                            }
-                        }
-                        // Zoom preset + fine tuning
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text("最小缩放 Z$offlineMinZoom", style = MaterialTheme.typography.bodySmall)
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                OutlinedButton(
-                                    onClick = { offlineMinZoom = (offlineMinZoom - 1).coerceAtLeast(6) },
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
-                                ) { Text("-") }
-                                OutlinedButton(
-                                    onClick = { offlineMinZoom = (offlineMinZoom + 1).coerceAtMost(offlineMaxZoom) },
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
-                                ) { Text("+") }
-                            }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text("最大缩放 Z$offlineMaxZoom（上限 Z${offlineBasemap.maxSupportedZoom}）", style = MaterialTheme.typography.bodySmall)
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                OutlinedButton(
-                                    onClick = { offlineMaxZoom = (offlineMaxZoom - 1).coerceAtLeast(offlineMinZoom) },
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
-                                ) { Text("-") }
-                                OutlinedButton(
-                                    onClick = { offlineMaxZoom = (offlineMaxZoom + 1).coerceAtMost(offlineBasemap.maxSupportedZoom) },
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
-                                ) { Text("+") }
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (estimate != null) {
-                Text(
-                    "预计下载：约 ${estimate.tileCount} 瓦片 · 约 ${"%.1f".format(estimate.estimatedMb)} MB" +
-                        if (estimate.tileCount > 2500) "（范围较大，建议缩小半径或最大缩放）" else "",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (estimate.tileCount > 2500) appSemanticColors().warn else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = {
-                        val targetLat = offlineCustomBounds?.centerLat ?: parsedLat
-                        val targetLon = offlineCustomBounds?.centerLon ?: parsedLon
-                        if (targetLat != null && targetLon != null) {
-                            onDownloadOfflineRegion(
-                                OfflineDownloadRequest(
-                                    name = offlineNameInput,
-                                    centerLat = targetLat,
-                                    centerLon = targetLon,
-                                    radiusKm = offlineCustomBounds?.approxRadiusKm() ?: parsedRadius,
-                                    minZoom = offlineMinZoom,
-                                    maxZoom = offlineMaxZoom,
-                                    basemap = offlineBasemap,
-                                    customBounds = offlineCustomBounds,
-                                )
-                            )
-                            offlineNameInput = ""
-                        }
-                    },
-                    enabled = !uiState.offlineMapDownloading && (offlineCustomBounds != null || (parsedLat != null && parsedLon != null)),
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text(if (uiState.offlineMapDownloading) "下载中..." else "开始下载离线区域")
-                }
-                OutlinedButton(onClick = onRefreshOfflineRegions) { Text("刷新") }
-            }
-            if (uiState.offlineMapDownloading) {
-                LinearProgressIndicator(
-                    progress = { (uiState.offlineMapProgressPercent / 100f).coerceIn(0f, 1f) },
+                OutlinedTextField(
+                    value = offlineNameInput,
+                    onValueChange = { offlineNameInput = it },
                     modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("区域名称（可选）") },
+                    placeholder = { Text("例如: 海淀周边 / 香山徒步") },
                 )
-            }
-            if (uiState.offlineMapStatus.isNotBlank()) {
-                Text(
-                    uiState.offlineMapStatus,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (uiState.offlineMapStatusIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                )
-            }
-            if (uiState.offlineRegions.isNotEmpty()) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                uiState.offlineRegions.forEach { region ->
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { mapPickerVisible = true },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("在地图上选点 / 框选区域")
+                    }
+                    if (offlineCustomBounds != null) {
+                        OutlinedButton(onClick = { offlineCustomBounds = null }) {
+                            Text("清除")
+                        }
+                    }
+                }
+
+                if (offlineCustomBounds != null) {
+                    val cb = offlineCustomBounds!!
                     Surface(
-                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                    ) {
+                        Text(
+                            "已框选自定义矩形：中心 ${"%.4f".format(cb.centerLat)}, ${"%.4f".format(cb.centerLon)}（约 ${cb.approxRadiusKm()}km）",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    OfflineBasemapOption.entries.forEach { option ->
+                        AssistChip(
+                            onClick = {
+                                offlineBasemap = option
+                                if (offlineMaxZoom > option.maxSupportedZoom) {
+                                    offlineMaxZoom = option.maxSupportedZoom
+                                }
+                                if (offlineMinZoom > offlineMaxZoom) {
+                                    offlineMinZoom = offlineMaxZoom
+                                }
+                            },
+                            label = { Text(option.label) },
+                            border = if (offlineBasemap == option) {
+                                BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                            } else AssistChipDefaults.assistChipBorder(enabled = true),
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("半径", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    listOf(3, 5, 10, 20, 30).forEach { r ->
+                        AssistChip(
+                            onClick = {
+                                offlineRadiusInput = r.toString()
+                                offlineCustomBounds = null
+                            },
+                            label = { Text("${r}km") },
+                            border = if (offlineCustomBounds == null && parsedRadius == r) {
+                                BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                            } else AssistChipDefaults.assistChipBorder(enabled = true),
+                        )
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = { offlineParamsExpanded = !offlineParamsExpanded },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(if (offlineParamsExpanded) "收起自定义参数 ▾" else "自定义坐标 / 缩放级别 / 半径 ▸")
+                }
+
+                if (offlineParamsExpanded) {
+                    Surface(
                         shape = RoundedCornerShape(10.dp),
                         color = MaterialTheme.colorScheme.surfaceContainer,
                     ) {
                         Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(
+                                    value = offlineLatInput,
+                                    onValueChange = { offlineLatInput = it },
+                                    modifier = Modifier.weight(1f),
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                    label = { Text("中心纬度") },
+                                )
+                                OutlinedTextField(
+                                    value = offlineLonInput,
+                                    onValueChange = { offlineLonInput = it },
+                                    modifier = Modifier.weight(1f),
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                    label = { Text("中心经度") },
+                                )
+                            }
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                OutlinedTextField(
+                                    value = offlineRadiusInput,
+                                    onValueChange = { offlineRadiusInput = it },
+                                    modifier = Modifier.weight(1f),
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    label = { Text("半径(1~50km)") },
+                                )
+                                OutlinedButton(
+                                    onClick = {
+                                        offlineLatInput = uiState.currentLatitude?.let { "%.5f".format(it) } ?: ""
+                                        offlineLonInput = uiState.currentLongitude?.let { "%.5f".format(it) } ?: ""
+                                    },
+                                ) {
+                                    Text("用当前位置")
+                                }
+                            }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("最小缩放 Z$offlineMinZoom", style = MaterialTheme.typography.bodySmall)
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    OutlinedButton(
+                                        onClick = { offlineMinZoom = (offlineMinZoom - 1).coerceAtLeast(6) },
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
+                                    ) { Text("-") }
+                                    OutlinedButton(
+                                        onClick = { offlineMinZoom = (offlineMinZoom + 1).coerceAtMost(offlineMaxZoom) },
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
+                                    ) { Text("+") }
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text("最大缩放 Z$offlineMaxZoom（上限 Z${offlineBasemap.maxSupportedZoom}）", style = MaterialTheme.typography.bodySmall)
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    OutlinedButton(
+                                        onClick = { offlineMaxZoom = (offlineMaxZoom - 1).coerceAtLeast(offlineMinZoom) },
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
+                                    ) { Text("-") }
+                                    OutlinedButton(
+                                        onClick = { offlineMaxZoom = (offlineMaxZoom + 1).coerceAtMost(offlineBasemap.maxSupportedZoom) },
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
+                                    ) { Text("+") }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (estimate != null) {
+                    Text(
+                        "预计下载：约 ${estimate.tileCount} 瓦片 · 约 ${"%.1f".format(estimate.estimatedMb)} MB" +
+                            if (estimate.tileCount > 2500) "（范围较大，建议缩小半径或最大缩放）" else "",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (estimate.tileCount > 2500) sem.warn else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            val targetLat = offlineCustomBounds?.centerLat ?: parsedLat
+                            val targetLon = offlineCustomBounds?.centerLon ?: parsedLon
+                            if (targetLat != null && targetLon != null) {
+                                onDownloadOfflineRegion(
+                                    OfflineDownloadRequest(
+                                        name = offlineNameInput,
+                                        centerLat = targetLat,
+                                        centerLon = targetLon,
+                                        radiusKm = offlineCustomBounds?.approxRadiusKm() ?: parsedRadius,
+                                        minZoom = offlineMinZoom,
+                                        maxZoom = offlineMaxZoom,
+                                        basemap = offlineBasemap,
+                                        customBounds = offlineCustomBounds,
+                                    )
+                                )
+                                offlineNameInput = ""
+                            }
+                        },
+                        enabled = !uiState.offlineMapDownloading && (offlineCustomBounds != null || (parsedLat != null && parsedLon != null)),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(if (uiState.offlineMapDownloading) "下载中..." else "开始下载离线区域")
+                    }
+                    OutlinedButton(onClick = onRefreshOfflineRegions) { Text("刷新") }
+                }
+
+                if (uiState.offlineMapDownloading) {
+                    LinearProgressIndicator(
+                        progress = { (uiState.offlineMapProgressPercent / 100f).coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                if (uiState.offlineMapStatus.isNotBlank()) {
+                    Text(
+                        uiState.offlineMapStatus,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (uiState.offlineMapStatusIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    )
+                }
+                if (uiState.offlineRegions.isNotEmpty()) {
+                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                    uiState.offlineRegions.forEach { region ->
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -495,34 +574,150 @@ fun ProfileScreen(
                                     Text(
                                         if (region.isComplete) "✓ 已完成 · 已自动关联天气" else "下载未完成（${region.completedResources}/${region.requiredResources}）",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (region.isComplete) appSemanticColors().safe else appSemanticColors().warn,
+                                        color = if (region.isComplete) sem.safe else sem.warn,
                                     )
                                 }
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    OutlinedButton(
+                                        modifier = Modifier.weight(1f),
+                                        onClick = { previewingRegion = region },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                    ) {
+                                        Text("预览", style = MaterialTheme.typography.labelMedium)
+                                    }
+                                    OutlinedButton(
+                                        modifier = Modifier.weight(1f),
+                                        onClick = {
+                                            renameRegionInput = region.name
+                                            renamingRegion = region
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                    ) {
+                                        Text("改名", style = MaterialTheme.typography.labelMedium)
+                                    }
+                                    OutlinedButton(
+                                        modifier = Modifier.weight(1f),
+                                        onClick = { onDeleteOfflineRegion(region.id) },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                    ) {
+                                        Text("删除", color = sem.danger, style = MaterialTheme.typography.labelMedium)
+                                    }
+                                }
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                OutlinedButton(
-                                    modifier = Modifier.weight(1f),
-                                    onClick = { previewingRegion = region },
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider(
+                modifier = Modifier.padding(start = 54.dp, end = 14.dp),
+                thickness = 0.5.dp,
+                color = MaterialTheme.colorScheme.outlineVariant,
+            )
+
+            val bleBadgeText = when (bleState.connectionState) {
+                BleHrConnectionState.CONNECTED -> bleState.heartRateBpm?.let { "♥ $it bpm" } ?: stringResource(R.string.ble_hr_connected_badge)
+                else -> bleState.connectionState.label
+            }
+            SettingsDrawerRow(
+                icon = ProfileIconKind.HEART,
+                iconTint = if (bleConnected) sem.danger else MaterialTheme.colorScheme.onSurfaceVariant,
+                title = stringResource(R.string.ble_hr_title),
+                subtitle = if (bleState.connectedDeviceName.isNotBlank()) {
+                    "${bleState.connectedDeviceName} · 标准 GATT 0x180D"
+                } else {
+                    "原生 BluetoothGatt，自动写入 GPX <hr>"
+                },
+                badgeText = bleBadgeText,
+                badgeFg = if (bleConnected) sem.danger else sem.neutral,
+                badgeBg = if (bleConnected) sem.dangerBg else sem.neutralBg,
+                expanded = bleHrDrawerExpanded,
+                onToggle = { bleHrDrawerExpanded = !bleHrDrawerExpanded },
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (bleState.connectionState == BleHrConnectionState.SCANNING) {
+                        OutlinedButton(onClick = onStopBleHrScan, modifier = Modifier.weight(1f)) {
+                            Text(stringResource(R.string.ble_hr_stop_scan))
+                        }
+                    } else {
+                        Button(onClick = onStartBleHrScan, modifier = Modifier.weight(1f)) {
+                            Text(stringResource(R.string.ble_hr_scan))
+                        }
+                    }
+                    if (bleConnected || bleState.connectionState == BleHrConnectionState.CONNECTING) {
+                        OutlinedButton(onClick = onDisconnectBleHrDevice) {
+                            Text(stringResource(R.string.action_disconnect))
+                        }
+                    }
+                }
+                if (bleState.statusMessage.isNotBlank()) {
+                    Text(
+                        bleState.statusMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (bleState.isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (bleConnected && bleState.heartRateBpm != null) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = sem.dangerBg,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "实时心率（${bleState.connectedDeviceName}）",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Text(
+                                "♥ ${bleState.heartRateBpm} bpm",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = sem.danger,
+                            )
+                        }
+                    }
+                }
+                if (bleState.discoveredDevices.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        bleState.discoveredDevices.forEach { dev ->
+                            val isCurrent = dev.address == bleState.connectedDeviceAddress && bleConnected
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Text("预览", style = MaterialTheme.typography.labelMedium)
-                                }
-                                OutlinedButton(
-                                    modifier = Modifier.weight(1f),
-                                    onClick = {
-                                        renameRegionInput = region.name
-                                        renamingRegion = region
-                                    },
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                ) {
-                                    Text("改名", style = MaterialTheme.typography.labelMedium)
-                                }
-                                OutlinedButton(
-                                    modifier = Modifier.weight(1f),
-                                    onClick = { onDeleteOfflineRegion(region.id) },
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                ) {
-                                    Text("删除", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelMedium)
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(dev.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                        Text(
+                                            "${dev.address} · 信号 ${dev.rssi} dBm",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    OutlinedButton(
+                                        onClick = {
+                                            if (isCurrent) onDisconnectBleHrDevice() else onConnectBleHrDevice(dev)
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    ) {
+                                        Text(stringResource(if (isCurrent) R.string.action_disconnect else R.string.action_connect))
+                                    }
                                 }
                             }
                         }
@@ -531,15 +726,307 @@ fun ProfileScreen(
             }
         }
 
-        // DRAWER 2: 应用权限与授权状态
-        CollapsibleSectionCard(
-            title = "应用权限与状态",
-            subtitle = "已授权 $grantedCount / $totalPerms 项权限",
-            badgeText = if (grantedCount == totalPerms && totalPerms > 0) "完备" else "待授权",
-            expanded = permissionsDrawerExpanded,
-            onToggle = { permissionsDrawerExpanded = !permissionsDrawerExpanded },
-        ) {
-            uiState.permissionStatuses.forEach { item ->
+        // GROUP 2: 应急与安全通讯
+        SettingsGroupSection(title = "应急与安全通讯") {
+            SettingsDrawerRow(
+                icon = ProfileIconKind.MAIL,
+                iconTint = MaterialTheme.colorScheme.primary,
+                title = "共享联系人邮箱",
+                subtitle = if (recipients.isEmpty()) "尚未添加紧急联系人邮箱" else "已保存 ${recipients.size} 位紧急联系人",
+                badgeText = if (recipients.isNotEmpty()) "${recipients.size} 位" else null,
+                badgeFg = sem.safe,
+                badgeBg = sem.safeBg,
+                expanded = contactsDrawerExpanded,
+                onToggle = { contactsDrawerExpanded = !contactsDrawerExpanded },
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedTextField(
+                        value = newEmailInput,
+                        onValueChange = {
+                            newEmailInput = it
+                            emailError = ""
+                        },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                        label = { Text("新增邮箱地址") },
+                    )
+                    Button(
+                        onClick = {
+                            val candidate = newEmailInput.trim()
+                            when {
+                                candidate.isBlank() || !Patterns.EMAIL_ADDRESS.matcher(candidate).matches() -> {
+                                    emailError = "邮箱格式不正确"
+                                }
+                                recipients.any { it.equals(candidate, ignoreCase = true) } -> {
+                                    emailError = "该邮箱已存在"
+                                }
+                                else -> {
+                                    onUpdateProfile(uiState.profile.copy(shareRecipientEmails = recipients + candidate))
+                                    newEmailInput = ""
+                                    emailError = ""
+                                }
+                            }
+                        },
+                    ) { Text("添加") }
+                }
+                if (emailError.isNotBlank()) {
+                    Text(emailError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
+                recipients.forEachIndexed { idx, email ->
+                    if (editingIndex == idx) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            OutlinedTextField(
+                                value = editingEmailText,
+                                onValueChange = {
+                                    editingEmailText = it
+                                    emailError = ""
+                                },
+                                modifier = Modifier.weight(1f),
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                                label = { Text("修改邮箱") },
+                            )
+                            OutlinedButton(
+                                onClick = {
+                                    val updated = editingEmailText.trim()
+                                    if (updated.isBlank() || !Patterns.EMAIL_ADDRESS.matcher(updated).matches()) {
+                                        emailError = "邮箱格式不正确"
+                                    } else {
+                                        val next = recipients.toMutableList().apply { this[idx] = updated }
+                                        onUpdateProfile(uiState.profile.copy(shareRecipientEmails = next))
+                                        editingIndex = null
+                                        editingEmailText = ""
+                                        emailError = ""
+                                    }
+                                },
+                            ) { Text("保存") }
+                            OutlinedButton(
+                                onClick = {
+                                    editingIndex = null
+                                    editingEmailText = ""
+                                },
+                            ) { Text("取消") }
+                        }
+                    } else {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(email, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            editingIndex = idx
+                                            editingEmailText = email
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    ) { Text("编辑", style = MaterialTheme.typography.labelMedium) }
+                                    OutlinedButton(
+                                        onClick = {
+                                            val next = recipients.filterIndexed { i, _ -> i != idx }
+                                            onUpdateProfile(uiState.profile.copy(shareRecipientEmails = next))
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    ) { Text("删除", color = sem.danger, style = MaterialTheme.typography.labelMedium) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider(
+                modifier = Modifier.padding(start = 54.dp, end = 14.dp),
+                thickness = 0.5.dp,
+                color = MaterialTheme.colorScheme.outlineVariant,
+            )
+
+            SettingsDrawerRow(
+                icon = ProfileIconKind.LOCK,
+                iconTint = if (smtp.smtpActive) sem.safe else MaterialTheme.colorScheme.onSurfaceVariant,
+                title = "SMTP 邮件服务",
+                subtitle = "Android Keystore AES-256-GCM 本地加密",
+                badgeText = if (smtp.smtpActive) "已启用" else "未启用",
+                badgeFg = if (smtp.smtpActive) sem.safe else sem.neutral,
+                badgeBg = if (smtp.smtpActive) sem.safeBg else sem.neutralBg,
+                expanded = smtpDrawerExpanded,
+                onToggle = { smtpDrawerExpanded = !smtpDrawerExpanded },
+            ) {
+                OutlinedTextField(
+                    value = smtp.smtpHost,
+                    onValueChange = onSmtpHostChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("SMTP 服务器（如 smtp.gmail.com）") },
+                )
+                OutlinedTextField(
+                    value = smtpPortInput,
+                    onValueChange = {
+                        smtpPortInput = it
+                        it.toIntOrNull()?.let(onSmtpPortChange)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    label = { Text("端口（587 STARTTLS / 465 SSL）") },
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("启用 TLS / SSL 加密")
+                    Switch(checked = smtp.smtpUseTls, onCheckedChange = onSmtpUseTlsChange)
+                }
+                OutlinedTextField(
+                    value = smtp.smtpUsername,
+                    onValueChange = onSmtpUsernameChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("登录账号 / 邮箱") },
+                )
+                OutlinedTextField(
+                    value = smtp.smtpPassword,
+                    onValueChange = onSmtpPasswordChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    label = { Text("密码 / 应用专用授权码") },
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("显示密码", style = MaterialTheme.typography.bodySmall)
+                    Switch(checked = passwordVisible, onCheckedChange = { passwordVisible = it })
+                }
+                OutlinedTextField(
+                    value = smtp.smtpFromEmail,
+                    onValueChange = onSmtpFromEmailChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    label = { Text("发件人邮箱") },
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("启用 SMTP 邮件共享")
+                    Switch(
+                        checked = smtp.smtpEnabled,
+                        onCheckedChange = onSmtpEnabledChange,
+                        enabled = smtp.smtpConfigured,
+                    )
+                }
+                Button(
+                    onClick = onSendTestSmtpEmail,
+                    enabled = !uiState.shareEmailSending,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(if (uiState.shareEmailSending) "发送中..." else "发送测试邮件")
+                }
+                if (uiState.shareEmailStatus.isNotBlank()) {
+                    Text(
+                        uiState.shareEmailStatus,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (uiState.shareEmailStatusIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+        }
+
+        // GROUP 3: 系统与个性化
+        SettingsGroupSection(title = "系统与个性化") {
+            val permsAllOk = grantedCount == totalPerms && totalPerms > 0
+            SettingsDrawerRow(
+                icon = ProfileIconKind.SHIELD,
+                iconTint = if (permsAllOk) sem.safe else sem.warn,
+                title = "应用权限与状态",
+                subtitle = "已授权 $grantedCount / $totalPerms 项 · 后台电池${if (uiState.batteryOptimizationIgnored) "不受限制" else "可能受限"}",
+                badgeText = if (permsAllOk) "完备" else "待授权",
+                badgeFg = if (permsAllOk) sem.safe else sem.warn,
+                badgeBg = if (permsAllOk) sem.safeBg else sem.warnBg,
+                expanded = permissionsDrawerExpanded,
+                onToggle = { permissionsDrawerExpanded = !permissionsDrawerExpanded },
+            ) {
+                uiState.permissionStatuses.forEach { item ->
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(item.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = if (item.granted) sem.safeBg else sem.dangerBg,
+                                    ) {
+                                        Text(
+                                            if (item.granted) "已授权" else "未授权",
+                                            color = if (item.granted) sem.safe else sem.danger,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                        )
+                                    }
+                                }
+                                Text(
+                                    item.description,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (!item.granted) {
+                                OutlinedButton(
+                                    onClick = {
+                                        if (item.requestableDirectly) {
+                                            onRequestSinglePermission(item.permission)
+                                        } else {
+                                            onOpenAppSettings()
+                                        }
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                ) {
+                                    Text(
+                                        if (item.requestableDirectly) "申请" else "设置",
+                                        style = MaterialTheme.typography.labelMedium,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(10.dp),
@@ -557,538 +1044,183 @@ fun ProfileScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                Text(item.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                Text("电池后台保活", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                                 Surface(
                                     shape = RoundedCornerShape(6.dp),
-                                    color = if (item.granted) appSemanticColors().safeBg else appSemanticColors().dangerBg,
+                                    color = if (uiState.batteryOptimizationIgnored) sem.safeBg else sem.warnBg,
                                 ) {
                                     Text(
-                                        if (item.granted) "已授权" else "未授权",
-                                        color = if (item.granted) appSemanticColors().safe else appSemanticColors().danger,
+                                        if (uiState.batteryOptimizationIgnored) "不受限制" else "可能被限制",
+                                        color = if (uiState.batteryOptimizationIgnored) sem.safe else sem.warn,
                                         style = MaterialTheme.typography.labelSmall,
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
                                     )
                                 }
                             }
                             Text(
-                                item.description,
+                                "长时徒步请设为“不受限制”，防止锁屏后中断记录",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        if (!item.granted) {
-                            OutlinedButton(
-                                onClick = {
-                                    if (item.requestableDirectly) {
-                                        onRequestSinglePermission(item.permission)
-                                    } else {
-                                        onOpenAppSettings()
-                                    }
-                                },
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            ) {
-                                Text(
-                                    if (item.requestableDirectly) "申请" else "设置",
-                                    style = MaterialTheme.typography.labelMedium,
-                                )
-                            }
+                        OutlinedButton(
+                            onClick = onOpenBatterySettings,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        ) {
+                            Text("去设置", style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }
+                OutlinedButton(onClick = onOpenAppSettings, modifier = Modifier.fillMaxWidth()) {
+                    Text("前往系统应用权限设置")
+                }
             }
-            // Battery optimization check (critical for Samsung One UI background recording!)
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
+
+            HorizontalDivider(
+                modifier = Modifier.padding(start = 54.dp, end = 14.dp),
+                thickness = 0.5.dp,
+                color = MaterialTheme.colorScheme.outlineVariant,
+            )
+
+            SettingsDrawerRow(
+                icon = ProfileIconKind.CONTRAST,
+                iconTint = MaterialTheme.colorScheme.primary,
+                title = stringResource(R.string.settings_appearance_safety_title),
+                subtitle = "${uiState.settings.themeMode.label} · 偏航 ${uiState.offRouteThresholdMeters}m · 刷新 ${uiState.settings.panelRefreshIntervalSeconds}s",
+                expanded = themeDrawerExpanded,
+                onToggle = { themeDrawerExpanded = !themeDrawerExpanded },
             ) {
+                Text("主题模式（高对比度户外配色）", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AppThemeMode.entries.forEach { mode ->
+                        AssistChip(
+                            onClick = { onThemeModeChange(mode) },
+                            label = { Text(mode.label) },
+                            border = if (uiState.settings.themeMode == mode) {
+                                BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                            } else AssistChipDefaults.assistChipBorder(enabled = true),
+                        )
+                    }
+                }
+                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Text("电池后台保活", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = if (uiState.batteryOptimizationIgnored) appSemanticColors().safeBg else appSemanticColors().warnBg,
-                            ) {
-                                Text(
-                                    if (uiState.batteryOptimizationIgnored) "不受限制" else "可能被限制",
-                                    color = if (uiState.batteryOptimizationIgnored) appSemanticColors().safe else appSemanticColors().warn,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
-                                )
-                            }
-                        }
+                    Text(stringResource(R.string.off_route_alert_title))
+                    Switch(
+                        checked = uiState.offRouteAlertEnabled,
+                        onCheckedChange = onOffRouteAlertEnabledChange,
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.voice_milestones_title))
                         Text(
-                            "长时徒步请设为“不受限制”，防止锁屏后中断记录",
+                            stringResource(R.string.voice_milestones_hint),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    OutlinedButton(
-                        onClick = onOpenBatterySettings,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                    ) {
-                        Text("去设置", style = MaterialTheme.typography.labelMedium)
-                    }
-                }
-            }
-            OutlinedButton(onClick = onOpenAppSettings, modifier = Modifier.fillMaxWidth()) {
-                Text("前往系统应用权限设置")
-            }
-        }
-
-        // DRAWER 2B: 蓝牙心率带（标准 GATT 0x180D）
-        val bleState = uiState.bleHeartRate
-        val bleBadgeText = when (bleState.connectionState) {
-            BleHrConnectionState.CONNECTED -> bleState.heartRateBpm?.let { "♥ $it bpm" } ?: stringResource(R.string.ble_hr_connected_badge)
-            else -> bleState.connectionState.label
-        }
-        CollapsibleSectionCard(
-            title = stringResource(R.string.ble_hr_title),
-            subtitle = if (bleState.connectedDeviceName.isNotBlank()) {
-                "${bleState.connectedDeviceName} · 标准 GATT 0x180D"
-            } else {
-                stringResource(R.string.ble_hr_subtitle_default)
-            },
-            badgeText = bleBadgeText,
-            expanded = bleHrDrawerExpanded,
-            onToggle = { bleHrDrawerExpanded = !bleHrDrawerExpanded },
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (bleState.connectionState == BleHrConnectionState.SCANNING) {
-                    OutlinedButton(onClick = onStopBleHrScan, modifier = Modifier.weight(1f)) {
-                        Text(stringResource(R.string.ble_hr_stop_scan))
-                    }
-                } else {
-                    Button(onClick = onStartBleHrScan, modifier = Modifier.weight(1f)) {
-                        Text(stringResource(R.string.ble_hr_scan))
-                    }
-                }
-                if (bleState.connectionState == BleHrConnectionState.CONNECTED ||
-                    bleState.connectionState == BleHrConnectionState.CONNECTING
-                ) {
-                    OutlinedButton(onClick = onDisconnectBleHrDevice) {
-                        Text(stringResource(R.string.action_disconnect))
-                    }
-                }
-            }
-            if (bleState.statusMessage.isNotBlank()) {
-                Text(
-                    bleState.statusMessage,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (bleState.isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (bleState.connectionState == BleHrConnectionState.CONNECTED && bleState.heartRateBpm != null) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = appSemanticColors().dangerBg,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            "实时心率（${bleState.connectedDeviceName}）",
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        Text(
-                            "♥ ${bleState.heartRateBpm} bpm",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = appSemanticColors().danger,
-                        )
-                    }
-                }
-            }
-            if (bleState.discoveredDevices.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    bleState.discoveredDevices.forEach { dev ->
-                        val isCurrent = dev.address == bleState.connectedDeviceAddress &&
-                            bleState.connectionState == BleHrConnectionState.CONNECTED
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            modifier = Modifier.fillMaxWidth(),
+                        OutlinedButton(
+                            onClick = onPreviewVoiceMilestone,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(dev.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                                    Text(
-                                        "${dev.address} · 信号 ${dev.rssi} dBm",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                OutlinedButton(
-                                    onClick = {
-                                        if (isCurrent) onDisconnectBleHrDevice() else onConnectBleHrDevice(dev)
-                                    },
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                ) {
-                                    Text(stringResource(if (isCurrent) R.string.action_disconnect else R.string.action_connect))
-                                }
-                            }
+                            Text(stringResource(R.string.action_audio_test))
                         }
-                    }
-                }
-            }
-        }
-
-        // DRAWER 3: 外观、刷新频率与户外安全
-        CollapsibleSectionCard(
-            title = stringResource(R.string.settings_appearance_safety_title),
-            subtitle = "${uiState.settings.themeMode.label} · 偏航 ${uiState.offRouteThresholdMeters}m · 刷新 ${uiState.settings.panelRefreshIntervalSeconds}s",
-            expanded = themeDrawerExpanded,
-            onToggle = { themeDrawerExpanded = !themeDrawerExpanded },
-        ) {
-            Text("主题模式（高对比度户外配色）", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AppThemeMode.entries.forEach { mode ->
-                    AssistChip(
-                        onClick = { onThemeModeChange(mode) },
-                        label = { Text(mode.label) },
-                        border = if (uiState.settings.themeMode == mode) {
-                            BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
-                        } else AssistChipDefaults.assistChipBorder(enabled = true),
-                    )
-                }
-            }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(stringResource(R.string.off_route_alert_title))
-                Switch(
-                    checked = uiState.offRouteAlertEnabled,
-                    onCheckedChange = onOffRouteAlertEnabledChange,
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(stringResource(R.string.voice_milestones_title))
-                    Text(
-                        stringResource(R.string.voice_milestones_hint),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    OutlinedButton(
-                        onClick = onPreviewVoiceMilestone,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                    ) {
-                        Text(stringResource(R.string.action_audio_test))
-                    }
-                    Switch(
-                        checked = uiState.settings.voiceMilestonesEnabled,
-                        onCheckedChange = onVoiceMilestonesEnabledChange,
-                    )
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = thresholdInput,
-                    onValueChange = {
-                        thresholdInput = it
-                        it.toIntOrNull()?.let(onOffRouteThresholdChange)
-                    },
-                    modifier = Modifier.weight(1f),
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    label = { Text("偏航阈值(10~200m)") },
-                )
-                OutlinedTextField(
-                    value = panelRefreshInput,
-                    onValueChange = {
-                        panelRefreshInput = it
-                        it.toIntOrNull()?.let(onPanelRefreshIntervalChange)
-                    },
-                    modifier = Modifier.weight(1f),
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    label = { Text("定位刷新(秒)") },
-                )
-            }
-        }
-
-        // DRAWER 4: 共享联系人邮箱
-        CollapsibleSectionCard(
-            title = "共享联系人邮箱",
-            subtitle = if (recipients.isEmpty()) "尚未添加联系人" else "已保存 ${recipients.size} 位联系人",
-            expanded = contactsDrawerExpanded,
-            onToggle = { contactsDrawerExpanded = !contactsDrawerExpanded },
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                OutlinedTextField(
-                    value = newEmailInput,
-                    onValueChange = {
-                        newEmailInput = it
-                        emailError = ""
-                    },
-                    modifier = Modifier.weight(1f),
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                    label = { Text("新增邮箱地址") },
-                )
-                Button(
-                    onClick = {
-                        val candidate = newEmailInput.trim()
-                        when {
-                            candidate.isBlank() || !Patterns.EMAIL_ADDRESS.matcher(candidate).matches() -> {
-                                emailError = "邮箱格式不正确"
-                            }
-                            recipients.any { it.equals(candidate, ignoreCase = true) } -> {
-                                emailError = "该邮箱已存在"
-                            }
-                            else -> {
-                                onUpdateProfile(uiState.profile.copy(shareRecipientEmails = recipients + candidate))
-                                newEmailInput = ""
-                                emailError = ""
-                            }
-                        }
-                    },
-                ) { Text("添加") }
-            }
-            if (emailError.isNotBlank()) {
-                Text(emailError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-            }
-            recipients.forEachIndexed { idx, email ->
-                if (editingIndex == idx) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        OutlinedTextField(
-                            value = editingEmailText,
-                            onValueChange = {
-                                editingEmailText = it
-                                emailError = ""
-                            },
-                            modifier = Modifier.weight(1f),
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                            label = { Text("修改邮箱") },
+                        Switch(
+                            checked = uiState.settings.voiceMilestonesEnabled,
+                            onCheckedChange = onVoiceMilestonesEnabledChange,
                         )
-                        OutlinedButton(
-                            onClick = {
-                                val updated = editingEmailText.trim()
-                                if (updated.isBlank() || !Patterns.EMAIL_ADDRESS.matcher(updated).matches()) {
-                                    emailError = "邮箱格式不正确"
-                                } else {
-                                    val next = recipients.toMutableList().apply { this[idx] = updated }
-                                    onUpdateProfile(uiState.profile.copy(shareRecipientEmails = next))
-                                    editingIndex = null
-                                    editingEmailText = ""
-                                    emailError = ""
-                                }
-                            },
-                        ) { Text("保存") }
-                        OutlinedButton(
-                            onClick = {
-                                editingIndex = null
-                                editingEmailText = ""
-                            },
-                        ) { Text("取消") }
                     }
-                } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(email, modifier = Modifier.weight(1f))
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            OutlinedButton(
-                                onClick = {
-                                    editingIndex = idx
-                                    editingEmailText = email
-                                },
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            ) { Text("编辑") }
-                            OutlinedButton(
-                                onClick = {
-                                    val next = recipients.filterIndexed { i, _ -> i != idx }
-                                    onUpdateProfile(uiState.profile.copy(shareRecipientEmails = next))
-                                },
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            ) { Text("删除") }
-                        }
-                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = thresholdInput,
+                        onValueChange = {
+                            thresholdInput = it
+                            it.toIntOrNull()?.let(onOffRouteThresholdChange)
+                        },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        label = { Text("偏航阈值(10~200m)") },
+                    )
+                    OutlinedTextField(
+                        value = panelRefreshInput,
+                        onValueChange = {
+                            panelRefreshInput = it
+                            it.toIntOrNull()?.let(onPanelRefreshIntervalChange)
+                        },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        label = { Text("定位刷新(秒)") },
+                    )
+                }
+            }
+
+            HorizontalDivider(
+                modifier = Modifier.padding(start = 54.dp, end = 14.dp),
+                thickness = 0.5.dp,
+                color = MaterialTheme.colorScheme.outlineVariant,
+            )
+
+            SettingsDrawerRow(
+                icon = ProfileIconKind.BARS,
+                iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                title = "底部导航顺序",
+                subtitle = "按住右侧 ≡ 拖动即可调整标签页顺序",
+                expanded = navOrderDrawerExpanded,
+                onToggle = { navOrderDrawerExpanded = !navOrderDrawerExpanded },
+            ) {
+                DraggableNavOrderList(
+                    order = uiState.settings.bottomNavOrder,
+                    onOrderCommitted = onReorderBottomNav,
+                )
+                OutlinedButton(onClick = onResetBottomNavOrder, modifier = Modifier.fillMaxWidth()) {
+                    Text("重置默认顺序")
                 }
             }
         }
 
-        // DRAWER 5: SMTP 邮件配置
-        CollapsibleSectionCard(
-            title = "SMTP 邮件服务",
-            subtitle = "Android Keystore AES-256-GCM 本地加密",
-            badgeText = if (smtp.smtpActive) "已启用" else null,
-            expanded = smtpDrawerExpanded,
-            onToggle = { smtpDrawerExpanded = !smtpDrawerExpanded },
-        ) {
-            OutlinedTextField(
-                value = smtp.smtpHost,
-                onValueChange = onSmtpHostChange,
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                label = { Text("SMTP 服务器（如 smtp.gmail.com）") },
-            )
-            OutlinedTextField(
-                value = smtpPortInput,
-                onValueChange = {
-                    smtpPortInput = it
-                    it.toIntOrNull()?.let(onSmtpPortChange)
-                },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                label = { Text("端口（587 STARTTLS / 465 SSL）") },
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+        // GROUP 4: 关于
+        SettingsGroupSection(title = "应用信息") {
+            SettingsDrawerRow(
+                icon = ProfileIconKind.INFO,
+                iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                title = "关于 AppGo",
+                subtitle = "v0.4.0 · 开源国际技术栈 · 零广告零追踪",
+                expanded = aboutDrawerExpanded,
+                onToggle = { aboutDrawerExpanded = !aboutDrawerExpanded },
             ) {
-                Text("启用 TLS / SSL 加密")
-                Switch(checked = smtp.smtpUseTls, onCheckedChange = onSmtpUseTlsChange)
-            }
-            OutlinedTextField(
-                value = smtp.smtpUsername,
-                onValueChange = onSmtpUsernameChange,
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                label = { Text("登录账号 / 邮箱") },
-            )
-            OutlinedTextField(
-                value = smtp.smtpPassword,
-                onValueChange = onSmtpPasswordChange,
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                label = { Text("密码 / 应用专用授权码") },
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("显示密码", style = MaterialTheme.typography.bodySmall)
-                Switch(checked = passwordVisible, onCheckedChange = { passwordVisible = it })
-            }
-            OutlinedTextField(
-                value = smtp.smtpFromEmail,
-                onValueChange = onSmtpFromEmailChange,
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                label = { Text("发件人邮箱") },
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("启用 SMTP 邮件共享")
-                Switch(
-                    checked = smtp.smtpEnabled,
-                    onCheckedChange = onSmtpEnabledChange,
-                    enabled = smtp.smtpConfigured,
-                )
-            }
-            Button(
-                onClick = onSendTestSmtpEmail,
-                enabled = !uiState.shareEmailSending,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(if (uiState.shareEmailSending) "发送中..." else "发送测试邮件")
-            }
-            if (uiState.shareEmailStatus.isNotBlank()) {
                 Text(
-                    uiState.shareEmailStatus,
+                    "• 地图渲染：MapLibre Native (OpenGL ES)\n• 户外底图：OpenTopoMap 等高线 / Waymarked Trails 步道 / OSM / OpenFreeMap\n• 气象与地名：Open-Meteo（欧洲开源免费 API，无需 Key）\n• 凭据安全：Android Keystore AES-256-GCM\n• 外设与语音：原生 BluetoothGatt (0x180D) 与 TextToSpeech",
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (uiState.shareEmailStatusIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    "隐私承诺：零广告、零埋点追踪、零中国商业 SDK 依赖。所有轨迹与收藏数据仅存储在你的设备本地。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
                 )
             }
         }
 
-        // DRAWER 6: 底部导航顺序（拖拽排序）
-        CollapsibleSectionCard(
-            title = "底部导航顺序",
-            subtitle = "按住右侧 ≡ 拖动即可调整顺序",
-            expanded = navOrderDrawerExpanded,
-            onToggle = { navOrderDrawerExpanded = !navOrderDrawerExpanded },
-        ) {
-            DraggableNavOrderList(
-                order = uiState.settings.bottomNavOrder,
-                onOrderCommitted = onReorderBottomNav,
-            )
-            OutlinedButton(onClick = onResetBottomNavOrder, modifier = Modifier.fillMaxWidth()) {
-                Text("重置默认顺序")
-            }
-        }
-
-        // DRAWER 7: 关于与开源声明
-        CollapsibleSectionCard(
-            title = "关于 AppGo",
-            subtitle = "v0.4.0 · 开源国际技术栈 · 离线优先",
-            expanded = aboutDrawerExpanded,
-            onToggle = { aboutDrawerExpanded = !aboutDrawerExpanded },
-        ) {
-            Text(
-                "• 地图渲染：MapLibre Native (OpenGL ES)\n• 户外底图：OpenTopoMap 等高线 / Waymarked Trails 步道 / OSM / OpenFreeMap\n• 气象与地名：Open-Meteo（欧洲开源免费 API，无需 Key）\n• 凭据安全：Android Keystore AES-256-GCM\n• 外设与语音：原生 BluetoothGatt (0x180D) 与 TextToSpeech",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                "隐私承诺：零广告、零埋点追踪、零中国商业 SDK 依赖。所有轨迹与收藏数据仅存储在你的设备本地。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary,
-            )
-        }
-
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(10.dp))
     }
 
     renamingRegion?.let { region ->
-        androidx.compose.material3.AlertDialog(
+        AlertDialog(
             onDismissRequest = { renamingRegion = null },
             title = { Text("重命名离线区域") },
             text = {
@@ -1152,6 +1284,263 @@ fun ProfileScreen(
             sizeText = formatBytes(region.sizeBytes),
             onDismiss = { previewingRegion = null },
         )
+    }
+}
+
+@Composable
+private fun SettingsGroupSection(
+    title: String,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 6.dp),
+        )
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        ) {
+            Column(modifier = Modifier.fillMaxWidth(), content = content)
+        }
+    }
+}
+
+@Composable
+private fun SettingsDrawerRow(
+    icon: ProfileIconKind,
+    iconTint: Color,
+    title: String,
+    subtitle: String,
+    badgeText: String? = null,
+    badgeFg: Color = MaterialTheme.colorScheme.onPrimaryContainer,
+    badgeBg: Color = MaterialTheme.colorScheme.primaryContainer,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onToggle)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ProfileIconBadge(icon = icon, tint = iconTint)
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(1.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (!badgeText.isNullOrBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = badgeBg,
+                ) {
+                    Text(
+                        text = badgeText,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
+                        color = badgeFg,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                    )
+                }
+            }
+            Text(
+                text = if (expanded) "▾" else "›",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically(),
+            exit = shrinkVertically(),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                content = content,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ProfileIconBadge(icon: ProfileIconKind, tint: Color) {
+    Box(
+        modifier = Modifier
+            .size(30.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(tint.copy(alpha = 0.14f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(modifier = Modifier.size(16.dp)) {
+            val w = size.width
+            val h = size.height
+            val sw = w * 0.12f
+            val stroke = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            when (icon) {
+                ProfileIconKind.MAP -> {
+                    val p = Path().apply {
+                        moveTo(w * 0.08f, h * 0.25f)
+                        lineTo(w * 0.36f, h * 0.12f)
+                        lineTo(w * 0.64f, h * 0.26f)
+                        lineTo(w * 0.92f, h * 0.12f)
+                        lineTo(w * 0.92f, h * 0.76f)
+                        lineTo(w * 0.64f, h * 0.90f)
+                        lineTo(w * 0.36f, h * 0.76f)
+                        lineTo(w * 0.08f, h * 0.90f)
+                        close()
+                    }
+                    drawPath(p, color = tint, style = stroke)
+                    drawLine(tint, Offset(w * 0.36f, h * 0.12f), Offset(w * 0.36f, h * 0.76f), strokeWidth = sw)
+                    drawLine(tint, Offset(w * 0.64f, h * 0.26f), Offset(w * 0.64f, h * 0.90f), strokeWidth = sw)
+                }
+                ProfileIconKind.HEART -> {
+                    val p = Path().apply {
+                        moveTo(w * 0.50f, h * 0.86f)
+                        cubicTo(w * 0.10f, h * 0.62f, w * 0.06f, h * 0.24f, w * 0.32f, h * 0.18f)
+                        cubicTo(w * 0.42f, h * 0.16f, w * 0.48f, h * 0.24f, w * 0.50f, h * 0.30f)
+                        cubicTo(w * 0.52f, h * 0.24f, w * 0.58f, h * 0.16f, w * 0.68f, h * 0.18f)
+                        cubicTo(w * 0.94f, h * 0.24f, w * 0.90f, h * 0.62f, w * 0.50f, h * 0.86f)
+                        close()
+                    }
+                    drawPath(p, color = tint, style = stroke)
+                }
+                ProfileIconKind.MAIL -> {
+                    drawRoundRect(
+                        color = tint,
+                        topLeft = Offset(w * 0.08f, h * 0.20f),
+                        size = Size(w * 0.84f, h * 0.60f),
+                        cornerRadius = CornerRadius(w * 0.10f, w * 0.10f),
+                        style = stroke,
+                    )
+                    val p = Path().apply {
+                        moveTo(w * 0.10f, h * 0.24f)
+                        lineTo(w * 0.50f, h * 0.56f)
+                        lineTo(w * 0.90f, h * 0.24f)
+                    }
+                    drawPath(p, color = tint, style = stroke)
+                }
+                ProfileIconKind.LOCK -> {
+                    drawRoundRect(
+                        color = tint,
+                        topLeft = Offset(w * 0.18f, h * 0.46f),
+                        size = Size(w * 0.64f, h * 0.44f),
+                        cornerRadius = CornerRadius(w * 0.10f, w * 0.10f),
+                        style = stroke,
+                    )
+                    val p = Path().apply {
+                        moveTo(w * 0.32f, h * 0.46f)
+                        lineTo(w * 0.32f, h * 0.30f)
+                        cubicTo(w * 0.32f, h * 0.10f, w * 0.68f, h * 0.10f, w * 0.68f, h * 0.30f)
+                        lineTo(w * 0.68f, h * 0.46f)
+                    }
+                    drawPath(p, color = tint, style = stroke)
+                }
+                ProfileIconKind.SHIELD -> {
+                    val p = Path().apply {
+                        moveTo(w * 0.50f, h * 0.08f)
+                        lineTo(w * 0.86f, h * 0.22f)
+                        lineTo(w * 0.86f, h * 0.50f)
+                        cubicTo(w * 0.86f, h * 0.72f, w * 0.68f, h * 0.86f, w * 0.50f, h * 0.94f)
+                        cubicTo(w * 0.32f, h * 0.86f, w * 0.14f, h * 0.72f, w * 0.14f, h * 0.50f)
+                        lineTo(w * 0.14f, h * 0.22f)
+                        close()
+                    }
+                    drawPath(p, color = tint, style = stroke)
+                }
+                ProfileIconKind.CONTRAST -> {
+                    drawCircle(color = tint, radius = w * 0.40f, style = stroke)
+                    drawArc(
+                        color = tint,
+                        startAngle = 90f,
+                        sweepAngle = 180f,
+                        useCenter = true,
+                        topLeft = Offset(w * 0.14f, h * 0.14f),
+                        size = Size(w * 0.72f, h * 0.72f),
+                    )
+                }
+                ProfileIconKind.BARS -> {
+                    drawLine(tint, Offset(w * 0.14f, h * 0.26f), Offset(w * 0.86f, h * 0.26f), strokeWidth = sw, cap = StrokeCap.Round)
+                    drawLine(tint, Offset(w * 0.14f, h * 0.50f), Offset(w * 0.86f, h * 0.50f), strokeWidth = sw, cap = StrokeCap.Round)
+                    drawLine(tint, Offset(w * 0.14f, h * 0.74f), Offset(w * 0.86f, h * 0.74f), strokeWidth = sw, cap = StrokeCap.Round)
+                }
+                ProfileIconKind.INFO -> {
+                    drawCircle(color = tint, radius = w * 0.40f, style = stroke)
+                    drawLine(tint, Offset(w * 0.50f, h * 0.46f), Offset(w * 0.50f, h * 0.72f), strokeWidth = sw, cap = StrokeCap.Round)
+                    drawCircle(color = tint, radius = sw * 0.7f, center = Offset(w * 0.50f, h * 0.29f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OverviewMetricTile(
+    modifier: Modifier = Modifier,
+    label: String,
+    value: String,
+    accentColor: Color,
+    active: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(12.dp),
+        color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+        border = if (active) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 9.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = accentColor,
+                maxLines = 1,
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
     }
 }
 
@@ -1270,21 +1659,4 @@ private fun formatBytes(bytes: Long): String = when {
     bytes >= 1024 * 1024 -> "${"%.1f".format(bytes / (1024.0 * 1024.0))} MB"
     bytes >= 1024 -> "${"%.0f".format(bytes / 1024.0)} KB"
     else -> "$bytes B"
-}
-
-@Composable
-private fun SummaryBadgeCell(modifier: Modifier = Modifier, label: String, value: String) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        }
-    }
 }

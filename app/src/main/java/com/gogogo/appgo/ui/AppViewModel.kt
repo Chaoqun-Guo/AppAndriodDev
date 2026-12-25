@@ -1806,8 +1806,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                             gpsLogStatusIsError = false,
                             gpsLogCurrentFile = if (it.gpsLogCurrentFile == oldName) newName else it.gpsLogCurrentFile,
                             gpsLogSelectedFile = if (it.gpsLogSelectedFile == oldName) newName else it.gpsLogSelectedFile,
+                            referenceRouteFileName = if (it.referenceRouteFileName == oldName) newName else it.referenceRouteFileName,
+                            gpsLogDetail = if (it.gpsLogDetail?.fileName == oldName) {
+                                it.gpsLogDetail?.copy(fileName = newName)
+                            } else it.gpsLogDetail,
                         )
                     }
+                    syncOffRouteSettingsToSession()
                     refreshGpsLogFiles()
                 }
                 .onFailure { throwable ->
@@ -1829,13 +1834,29 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             gpsLogRepository.deleteFile(fileName)
                 .onSuccess {
                     locationCachePrefs.edit().remove(fileName).apply()
+                    val wasCurrent = _uiState.value.gpsLogCurrentFile == fileName
+                    val wasRef = _uiState.value.referenceRouteFileName == fileName
+                    if (wasCurrent) {
+                        GpsRecordingSession.resetStatus()
+                    }
                     _uiState.update {
                         it.copy(
                             gpsLogStatus = "删除成功: $fileName",
                             gpsLogStatusIsError = false,
-                            gpsLogCurrentFile = if (it.gpsLogCurrentFile == fileName) null else it.gpsLogCurrentFile,
+                            gpsLogCurrentFile = if (wasCurrent) null else it.gpsLogCurrentFile,
+                            gpsLogPointCount = if (wasCurrent) 0 else it.gpsLogPointCount,
+                            gpsLogLivePoints = if (wasCurrent) emptyList() else it.gpsLogLivePoints,
+                            gpsLogLiveWaypoints = if (wasCurrent) emptyList() else it.gpsLogLiveWaypoints,
+                            gpsRecordStep = if (wasCurrent) GpsRecordStep.SELECT_MODE else it.gpsRecordStep,
                             gpsLogSelectedFile = if (it.gpsLogSelectedFile == fileName) null else it.gpsLogSelectedFile,
+                            gpsLogDetail = if (it.gpsLogDetail?.fileName == fileName) null else it.gpsLogDetail,
+                            referenceRouteFileName = if (wasRef) null else it.referenceRouteFileName,
+                            referenceRoutePoints = if (wasRef) emptyList() else it.referenceRoutePoints,
+                            trackBackActive = if (wasRef) false else it.trackBackActive,
                         )
+                    }
+                    if (wasRef) {
+                        syncOffRouteSettingsToSession()
                     }
                     refreshGpsLogFiles()
                 }
