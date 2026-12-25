@@ -153,4 +153,51 @@ object TerrariumElevationTileCache {
 
     fun countCachedTiles(context: Context): Int =
         rootDir(context).walkTopDown().count { it.isFile && it.name.endsWith(".png") }
+
+    /**
+     * Computes the Z[zoom] Terrarium tile coordinates covering [bounds] (capped at [maxTiles]).
+     */
+    fun tilesForBounds(
+        bounds: OfflineBounds,
+        zoom: Int = DEFAULT_ZOOM,
+        maxTiles: Int = 25,
+    ): List<SlippyTileCoord> {
+        val nw = TerrariumDemDecoder.latLonToTilePixel(bounds.north, bounds.west, zoom)
+        val se = TerrariumDemDecoder.latLonToTilePixel(bounds.south, bounds.east, zoom)
+        val minX = minOf(nw.x, se.x)
+        val maxX = maxOf(nw.x, se.x)
+        val minY = minOf(nw.y, se.y)
+        val maxY = maxOf(nw.y, se.y)
+        val out = ArrayList<SlippyTileCoord>()
+        for (x in minX..maxX) {
+            for (y in minY..maxY) {
+                if (out.size >= maxTiles) return out
+                out.add(SlippyTileCoord(zoom = zoom, x = x, y = y, pixelX = 0, pixelY = 0))
+            }
+        }
+        return out
+    }
+
+    /**
+     * Prefetches missing AWS Open Data Terrarium Z12 DEM PNG tiles for an offline region
+     * so ~24m/px elevation lookups & drawn-route profiles work 100% offline immediately.
+     */
+    suspend fun prefetchBounds(
+        context: Context,
+        bounds: OfflineBounds,
+        zoom: Int = DEFAULT_ZOOM,
+        maxTiles: Int = 25,
+    ): Int = withContext(Dispatchers.IO) {
+        val targets = tilesForBounds(bounds, zoom = zoom, maxTiles = maxTiles)
+        var fetchedCount = 0
+        targets.forEach { coord ->
+            val f = tileFile(context, coord.zoom, coord.x, coord.y)
+            if (f.exists() && f.length() > 100L) {
+                fetchedCount++
+            } else if (downloadAndStoreTile(context, coord) != null) {
+                fetchedCount++
+            }
+        }
+        fetchedCount
+    }
 }

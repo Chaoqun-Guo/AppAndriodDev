@@ -114,6 +114,15 @@ class OfflineMapCoordinator(
                 offlineMapStatusIsError = false,
             )
         }
+        val targetBounds = safeRequest.customBounds
+            ?: com.gogogo.appgo.data.OfflineMapEstimator.boundsFromCenterRadius(
+                safeRequest.centerLat, safeRequest.centerLon, safeRequest.radiusKm,
+            )
+        if (safeRequest.prefetchTerrariumDem) {
+            scope.launch {
+                com.gogogo.appgo.data.TerrariumElevationTileCache.prefetchBounds(app, targetBounds)
+            }
+        }
         offlineMapManager.downloadRegion(
             request = safeRequest,
             onCreated = { id ->

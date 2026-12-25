@@ -281,6 +281,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             syncOffRouteSettings = ::syncOffRouteSettingsToSession,
         )
     }
+    private val settingsCoordinator by lazy {
+        com.gogogo.appgo.ui.coordinator.SettingsCoordinator(
+            prefs = prefs,
+            uiState = _uiState,
+        )
+    }
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
 
     private var sensorStatusJob: Job? = null
@@ -844,22 +850,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteOfflineRegion(regionId: Long) = offlineMapCoordinator.deleteRegion(regionId)
 
-    fun reorderBottomNav(newOrder: List<String>) {
-        val normalized = normalizeBottomNavOrder(newOrder)
-        _uiState.update { it.copy(settings = it.settings.copy(bottomNavOrder = normalized)) }
-        persistSettings()
-    }
+    fun reorderBottomNav(newOrder: List<String>) = settingsCoordinator.reorderBottomNav(newOrder)
 
-    fun updateProfile(profile: UserProfile) {
-        val normalized = profile.copy(
-            shareRecipientEmails = profile.shareRecipientEmails
-                .map { it.trim() }
-                .filter { it.isNotBlank() }
-                .distinct(),
-        )
-        _uiState.update { it.copy(profile = normalized) }
-        persistProfile()
-    }
+    fun updateProfile(profile: UserProfile) = settingsCoordinator.updateProfile(profile)
 
     fun saveCustomGpxPreset(preset: SavedGpxPreset) {
         val current = _uiState.value.savedGpxPresets.filterNot { it.name.equals(preset.name, ignoreCase = true) }
@@ -1327,12 +1320,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         updateAzimuthDisplay()
     }
 
-    fun resetBottomNavOrder() {
-        _uiState.update {
-            it.copy(settings = it.settings.copy(bottomNavOrder = listOf("PANEL", "WEATHER", "HOME", "RECORD", "PROFILE")))
-        }
-        persistSettings()
-    }
+    fun resetBottomNavOrder() = settingsCoordinator.resetBottomNavOrder()
 
     fun updateSmtpHost(value: String) = safetyCommsCoordinator.updateSmtpHost(value)
 
@@ -1361,120 +1349,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         networkMonitor.stop()
     }
 
-    private fun loadSettings() {
-        val themeMode = runCatching {
-            AppThemeMode.valueOf(
-                prefs.getString("app_theme_mode", AppThemeMode.SYSTEM.name) ?: AppThemeMode.SYSTEM.name
-            )
-        }.getOrElse { AppThemeMode.SYSTEM }
-        val offRouteAlertEnabled = prefs.getBoolean("off_route_alert_enabled", true)
-        val offRouteThresholdMeters = prefs.getInt("off_route_threshold_meters", 20).coerceIn(10, 200)
-        val voiceMilestonesEnabled = prefs.getBoolean("voice_milestones_enabled", false)
-        val metricsRaw = prefs.getString("visible_metrics", null)
-        val metrics = metricsRaw
-            ?.split(",")
-            ?.mapNotNull { name -> RecordingMetric.entries.find { it.name == name } }
-            ?.toSet()
-            ?.takeIf { it.isNotEmpty() }
-            ?: AppSettings().visibleMetrics
+    private fun loadSettings() = settingsCoordinator.loadSettings()
 
-        val mapApiKey = SecureSecretStore.decrypt(prefs.getString("map_api_key", "") ?: "")
-        val mapUseSystemService = prefs.getBoolean("map_use_system_service", true)
-        val mapEnabled = prefs.getBoolean("map_enabled", false) && mapApiKey.isNotBlank()
-        val weatherApiKey = SecureSecretStore.decrypt(prefs.getString("weather_api_key", "") ?: "")
-        val weatherEnabled = prefs.getBoolean("weather_enabled", false) && weatherApiKey.isNotBlank()
-        val shareApiKey = SecureSecretStore.decrypt(prefs.getString("share_api_key", "") ?: "")
-        val shareEnabled = prefs.getBoolean("share_enabled", false) && shareApiKey.isNotBlank()
-        val smtpHost = prefs.getString("smtp_host", "") ?: ""
-        val smtpPort = prefs.getInt("smtp_port", 587).coerceIn(1, 65535)
-        val smtpUsername = prefs.getString("smtp_username", "") ?: ""
-        val smtpPassword = SecureSecretStore.decrypt(prefs.getString("smtp_password", "") ?: "")
-        val smtpFromEmail = prefs.getString("smtp_from_email", "") ?: ""
-        val smtpUseTls = prefs.getBoolean("smtp_use_tls", true)
-        val smtpEnabled = prefs.getBoolean("smtp_enabled", false)
-        val panelRefreshIntervalSeconds = prefs.getInt("panel_refresh_interval_sec", 2).coerceIn(1, 30)
-        val compassAutoCalibrationEnabled = prefs.getBoolean("compass_auto_calibration_enabled", true)
-        val bottomNavOrder = normalizeBottomNavOrder(
-            prefs.getString("bottom_nav_order", null)
-                ?.split(",")
-                ?.map { it.trim().uppercase(Locale.ROOT) }
-                ?: emptyList()
-        )
-        val compassCalibrationOffsetDegrees = prefs.getFloat("compass_calibration_offset_deg", 0f)
+    private fun loadProfile() = settingsCoordinator.loadProfile()
 
-        _uiState.update {
-            it.copy(
-                offRouteAlertEnabled = offRouteAlertEnabled,
-                offRouteThresholdMeters = offRouteThresholdMeters,
-                settings = AppSettings(
-                    themeMode = themeMode,
-                    offRouteAlertEnabled = offRouteAlertEnabled,
-                    offRouteThresholdMeters = offRouteThresholdMeters,
-                    voiceMilestonesEnabled = voiceMilestonesEnabled,
-                    visibleMetrics = metrics,
-                    panelRefreshIntervalSeconds = panelRefreshIntervalSeconds,
-                    compassAutoCalibrationEnabled = compassAutoCalibrationEnabled,
-                    compassCalibrationOffsetDegrees = compassCalibrationOffsetDegrees,
-                    bottomNavOrder = bottomNavOrder,
-                    serviceIntegration = ServiceIntegrationConfig(
-                        mapUseSystemService = mapUseSystemService,
-                        mapApiKey = mapApiKey,
-                        mapEnabled = mapEnabled,
-                        weatherApiKey = weatherApiKey,
-                        weatherEnabled = weatherEnabled,
-                        shareApiKey = shareApiKey,
-                        shareEnabled = shareEnabled,
-                        smtpHost = smtpHost,
-                        smtpPort = smtpPort,
-                        smtpUsername = smtpUsername,
-                        smtpPassword = smtpPassword,
-                        smtpFromEmail = smtpFromEmail,
-                        smtpUseTls = smtpUseTls,
-                        smtpEnabled = smtpEnabled,
-                    ),
-                ),
-            )
-        }
-    }
+    private fun persistSettings() = settingsCoordinator.persistSettings()
 
-    private fun loadProfile() {
-        val recipients = prefs.getString("profile_share_recipients", null)
-            ?.split(";")
-            ?.map { it.trim() }
-            ?.filter { it.isNotBlank() }
-            ?.distinct()
-            ?: emptyList()
-        _uiState.update { it.copy(profile = it.profile.copy(shareRecipientEmails = recipients)) }
-    }
-
-    private fun persistSettings() {
-        val settings = _uiState.value.settings
-        prefs.edit()
-            .putString("app_theme_mode", settings.themeMode.name)
-            .putBoolean("off_route_alert_enabled", settings.offRouteAlertEnabled)
-            .putInt("off_route_threshold_meters", settings.offRouteThresholdMeters)
-            .putBoolean("voice_milestones_enabled", settings.voiceMilestonesEnabled)
-            .putString("visible_metrics", settings.visibleMetrics.joinToString(",") { it.name })
-            .putInt("panel_refresh_interval_sec", settings.panelRefreshIntervalSeconds)
-            .putBoolean("compass_auto_calibration_enabled", settings.compassAutoCalibrationEnabled)
-            .putFloat("compass_calibration_offset_deg", settings.compassCalibrationOffsetDegrees)
-            .putString("bottom_nav_order", normalizeBottomNavOrder(settings.bottomNavOrder).joinToString(","))
-            .putString("smtp_host", settings.serviceIntegration.smtpHost)
-            .putInt("smtp_port", settings.serviceIntegration.smtpPort)
-            .putString("smtp_username", settings.serviceIntegration.smtpUsername)
-            .putString("smtp_password", SecureSecretStore.encrypt(settings.serviceIntegration.smtpPassword))
-            .putString("smtp_from_email", settings.serviceIntegration.smtpFromEmail)
-            .putBoolean("smtp_use_tls", settings.serviceIntegration.smtpUseTls)
-            .putBoolean("smtp_enabled", settings.serviceIntegration.smtpEnabled)
-            .apply()
-    }
-
-    private fun persistProfile() {
-        val profile = _uiState.value.profile
-        prefs.edit()
-            .putString("profile_share_recipients", profile.shareRecipientEmails.joinToString(";"))
-            .apply()
-    }
+    private fun persistProfile() = settingsCoordinator.persistProfile()
 
     private fun evaluateWaypointProximity(location: Location) {
         val state = _uiState.value
@@ -1839,19 +1720,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         var delta = (to - from + 540f) % 360f - 180f
         if (!delta.isFinite()) delta = 0f
         return delta
-    }
-
-    private fun normalizeBottomNavOrder(raw: List<String>): List<String> {
-        val default = listOf("PANEL", "WEATHER", "HOME", "RECORD", "PROFILE")
-        if (raw.isEmpty()) return default
-        val filtered = raw.filter { it in default }.distinct().toMutableList()
-        // If upgrading from 4-tab order, insert WEATHER right after PANEL for clean discovery
-        if ("WEATHER" !in filtered) {
-            val panelIdx = filtered.indexOf("PANEL")
-            if (panelIdx >= 0) filtered.add(panelIdx + 1, "WEATHER") else filtered.add(0, "WEATHER")
-        }
-        default.forEach { if (!filtered.contains(it)) filtered.add(it) }
-        return filtered.take(default.size)
     }
 
     private fun maybeResolveAddress(location: Location) {

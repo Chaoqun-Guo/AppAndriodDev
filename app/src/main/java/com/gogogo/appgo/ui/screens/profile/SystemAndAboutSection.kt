@@ -130,14 +130,13 @@ internal fun SystemSettingsSection(
                             )
                         }
                         if (!item.granted) {
-                            OutlinedButton(
+                            CompactOutlinedButton(
                                 onClick = {
                                     if (item.requestableDirectly) onRequestSinglePermission(item.permission)
                                     else onOpenAppSettings()
                                 },
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                             ) {
-                                Text(if (item.requestableDirectly) "申请" else "设置", style = MaterialTheme.typography.labelMedium)
+                                Text(if (item.requestableDirectly) "申请" else "设置", style = MaterialTheme.typography.labelLarge)
                             }
                         }
                     }
@@ -179,14 +178,13 @@ internal fun SystemSettingsSection(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    OutlinedButton(
-                        onClick = onOpenBatterySettings,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                    ) { Text("去设置", style = MaterialTheme.typography.labelMedium) }
+                    CompactOutlinedButton(onClick = onOpenBatterySettings) {
+                        Text("去设置", style = MaterialTheme.typography.labelLarge)
+                    }
                 }
             }
-            OutlinedButton(onClick = onOpenAppSettings, modifier = Modifier.fillMaxWidth()) {
-                Text("前往系统应用权限设置")
+            CompactOutlinedButton(onClick = onOpenAppSettings, modifier = Modifier.fillMaxWidth()) {
+                Text("前往系统应用权限设置", style = MaterialTheme.typography.labelLarge)
             }
         }
 
@@ -238,10 +236,9 @@ internal fun SystemSettingsSection(
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedButton(
-                        onClick = onPreviewVoiceMilestone,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                    ) { Text(stringResource(R.string.action_audio_test)) }
+                    CompactOutlinedButton(onClick = onPreviewVoiceMilestone) {
+                        Text(stringResource(R.string.action_audio_test), style = MaterialTheme.typography.labelLarge)
+                    }
                     Switch(checked = uiState.settings.voiceMilestonesEnabled, onCheckedChange = onVoiceMilestonesEnabledChange)
                 }
             }
@@ -286,8 +283,8 @@ internal fun SystemSettingsSection(
             onToggle = { navOrderDrawerExpanded = !navOrderDrawerExpanded },
         ) {
             DraggableNavOrderList(order = uiState.settings.bottomNavOrder, onOrderCommitted = onReorderBottomNav)
-            OutlinedButton(onClick = onResetBottomNavOrder, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.profile_nav_order_reset))
+            CompactOutlinedButton(onClick = onResetBottomNavOrder, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.profile_nav_order_reset), style = MaterialTheme.typography.labelLarge)
             }
         }
 
@@ -306,17 +303,17 @@ internal fun SystemSettingsSection(
             onToggle = { backupDrawerExpanded = !backupDrawerExpanded },
         ) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
+                CompactActionButton(
                     modifier = Modifier.weight(1f),
                     onClick = {
                         val dateTag = java.time.LocalDate.now().toString().replace("-", "")
                         exportBackupLauncher.launch("AppGo_backup_$dateTag.zip")
                     },
-                ) { Text(stringResource(R.string.profile_backup_export)) }
-                OutlinedButton(
+                ) { Text(stringResource(R.string.profile_backup_export), style = MaterialTheme.typography.labelLarge) }
+                CompactOutlinedButton(
                     modifier = Modifier.weight(1f),
                     onClick = { restoreBackupLauncher.launch(arrayOf("application/zip", "application/octet-stream")) },
-                ) { Text(stringResource(R.string.profile_backup_restore)) }
+                ) { Text(stringResource(R.string.profile_backup_restore), style = MaterialTheme.typography.labelLarge) }
             }
             if (uiState.backupStatus.isNotBlank()) {
                 Text(

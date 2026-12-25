@@ -1,5 +1,8 @@
 package com.gogogo.appgo.ui.screens.profile
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -16,13 +19,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -74,6 +76,10 @@ internal fun OfflineMapSection(
     val scope = rememberCoroutineScope()
     val totalOfflineBytes = uiState.offlineRegions.sumOf { it.sizeBytes }
 
+    // Progressive disclosure: both the download form and each region's actions default to collapsed
+    var newDownloadExpanded by rememberSaveable { mutableStateOf(false) }
+    var expandedRegionIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+
     var placeSearchQuery by remember { mutableStateOf("") }
     var placeSearchResults by remember { mutableStateOf<List<WeatherLocationResult>>(emptyList()) }
     var placeSearching by remember { mutableStateOf(false) }
@@ -85,6 +91,7 @@ internal fun OfflineMapSection(
     var offlineBasemap by rememberSaveable { mutableStateOf(OfflineBasemapOption.OPENTOPO_HIKING) }
     var offlineMinZoom by rememberSaveable { mutableIntStateOf(10) }
     var offlineMaxZoom by rememberSaveable { mutableIntStateOf(15) }
+    var prefetchTerrariumDem by rememberSaveable { mutableStateOf(true) }
     var offlineLatInput by rememberSaveable { mutableStateOf("") }
     var offlineLonInput by rememberSaveable { mutableStateOf("") }
     var offlineCustomBounds by remember { mutableStateOf<OfflineBounds?>(null) }
@@ -144,445 +151,577 @@ internal fun OfflineMapSection(
                 if (next) onRefreshOfflineRegions()
             },
         ) {
-            val parsedRadius = offlineRadiusInput.toIntOrNull()?.coerceIn(1, 50) ?: 5
-            val parsedLat = offlineLatInput.toDoubleOrNull() ?: uiState.currentLatitude
-            val parsedLon = offlineLonInput.toDoubleOrNull() ?: uiState.currentLongitude
-            val estimate = if (offlineCustomBounds != null) {
-                OfflineMapEstimator.estimateBounds(offlineCustomBounds!!, offlineMinZoom, offlineMaxZoom, offlineBasemap)
-            } else if (parsedLat != null && parsedLon != null) {
-                OfflineMapEstimator.estimate(parsedLat, parsedLon, parsedRadius, offlineMinZoom, offlineMaxZoom, offlineBasemap)
-            } else null
-
+            // Compact action toolbar (form stays collapsed until requested!)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                OutlinedTextField(
-                    value = placeSearchQuery,
-                    onValueChange = {
-                        placeSearchQuery = it
-                        placeSearchError = ""
-                    },
-                    modifier = Modifier.weight(1f),
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { runPlaceSearch() }),
-                    label = { Text(stringResource(R.string.profile_offline_search_label)) },
-                    placeholder = { Text("例如: 泰山 / 香山 / Zermatt") },
-                )
-                Button(
-                    onClick = { runPlaceSearch() },
-                    enabled = !placeSearching,
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
-                ) {
-                    Text(if (placeSearching) "…" else stringResource(R.string.profile_offline_search_action))
-                }
-            }
-            if (placeSearchError.isNotBlank()) {
-                Text(placeSearchError, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
-            }
-            if (placeSearchResults.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    placeSearchResults.take(5).forEach { loc ->
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable {
-                                    offlineNameInput = loc.name
-                                    offlineLatInput = "%.5f".format(loc.latitude)
-                                    offlineLonInput = "%.5f".format(loc.longitude)
-                                    offlineCustomBounds = null
-                                    pickedPlaceLabel = listOfNotNull(
-                                        loc.name,
-                                        loc.displaySubtitle.takeIf { it.isNotBlank() },
-                                        loc.elevationMeters?.let { "海拔 ${it.toInt()}m" },
-                                    ).joinToString(" · ")
-                                    placeSearchResults = emptyList()
-                                },
-                            shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(loc.name, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
-                                    Text(
-                                        listOfNotNull(
-                                            loc.displaySubtitle.takeIf { it.isNotBlank() },
-                                            loc.elevationMeters?.let { "海拔 ${it.toInt()}m" },
-                                        ).joinToString(" · "),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                Text("选定", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                }
-            }
-            if (pickedPlaceLabel.isNotBlank()) {
-                Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.primaryContainer) {
-                    Text(
-                        "📍 已定位搜索目标：$pickedPlaceLabel",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                    )
-                }
-            }
-
-            OutlinedTextField(
-                value = offlineNameInput,
-                onValueChange = { offlineNameInput = it },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                label = { Text("区域名称（可选）") },
-                placeholder = { Text("例如: 海淀周边 / 香山徒步") },
-            )
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { mapPickerVisible = true }, modifier = Modifier.weight(1f)) {
-                    Text("在地图上选点 / 框选区域")
-                }
-                if (offlineCustomBounds != null) {
-                    OutlinedButton(onClick = { offlineCustomBounds = null }) { Text("清除") }
-                }
-            }
-
-            offlineCustomBounds?.let { cb ->
-                Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.primaryContainer) {
-                    Text(
-                        "已框选自定义矩形：中心 ${"%.4f".format(cb.centerLat)}, ${"%.4f".format(cb.centerLon)}（约 ${cb.approxRadiusKm()}km）",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                OfflineBasemapOption.entries.forEach { option ->
-                    AssistChip(
-                        onClick = {
-                            offlineBasemap = option
-                            if (offlineMaxZoom > option.maxSupportedZoom) offlineMaxZoom = option.maxSupportedZoom
-                            if (offlineMinZoom > offlineMaxZoom) offlineMinZoom = offlineMaxZoom
-                        },
-                        label = { Text(option.label) },
-                        border = if (offlineBasemap == option) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
-                        else AssistChipDefaults.assistChipBorder(enabled = true),
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("半径", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                listOf(3, 5, 10, 20, 30).forEach { r ->
-                    AssistChip(
-                        onClick = {
-                            offlineRadiusInput = r.toString()
-                            offlineCustomBounds = null
-                        },
-                        label = { Text("${r}km") },
-                        border = if (offlineCustomBounds == null && parsedRadius == r) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
-                        else AssistChipDefaults.assistChipBorder(enabled = true),
-                    )
-                }
-            }
-
-            OutlinedButton(onClick = { offlineParamsExpanded = !offlineParamsExpanded }, modifier = Modifier.fillMaxWidth()) {
-                Text(if (offlineParamsExpanded) "收起自定义参数 ▾" else "自定义坐标 / 缩放级别 / 半径 ▸")
-            }
-
-            if (offlineParamsExpanded) {
-                Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
-                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(
-                                value = offlineLatInput,
-                                onValueChange = { offlineLatInput = it },
-                                modifier = Modifier.weight(1f),
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                label = { Text("中心纬度") },
-                            )
-                            OutlinedTextField(
-                                value = offlineLonInput,
-                                onValueChange = { offlineLonInput = it },
-                                modifier = Modifier.weight(1f),
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                label = { Text("中心经度") },
-                            )
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            OutlinedTextField(
-                                value = offlineRadiusInput,
-                                onValueChange = { offlineRadiusInput = it },
-                                modifier = Modifier.weight(1f),
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                label = { Text("半径(1~50km)") },
-                            )
-                            OutlinedButton(
-                                onClick = {
-                                    offlineLatInput = uiState.currentLatitude?.let { "%.5f".format(it) } ?: ""
-                                    offlineLonInput = uiState.currentLongitude?.let { "%.5f".format(it) } ?: ""
-                                },
-                            ) { Text("用当前位置") }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text("最小缩放 Z$offlineMinZoom", style = MaterialTheme.typography.bodySmall)
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                OutlinedButton(
-                                    onClick = { offlineMinZoom = (offlineMinZoom - 1).coerceAtLeast(6) },
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
-                                ) { Text("-") }
-                                OutlinedButton(
-                                    onClick = { offlineMinZoom = (offlineMinZoom + 1).coerceAtMost(offlineMaxZoom) },
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
-                                ) { Text("+") }
-                            }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text("最大缩放 Z$offlineMaxZoom（上限 Z${offlineBasemap.maxSupportedZoom}）", style = MaterialTheme.typography.bodySmall)
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                OutlinedButton(
-                                    onClick = { offlineMaxZoom = (offlineMaxZoom - 1).coerceAtLeast(offlineMinZoom) },
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
-                                ) { Text("-") }
-                                OutlinedButton(
-                                    onClick = { offlineMaxZoom = (offlineMaxZoom + 1).coerceAtMost(offlineBasemap.maxSupportedZoom) },
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
-                                ) { Text("+") }
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (estimate != null) {
-                Text(
-                    "预计下载：约 ${estimate.tileCount} 瓦片 · 约 ${"%.1f".format(estimate.estimatedMb)} MB" +
-                        if (estimate.tileCount > 2500) "（范围较大，建议缩小半径或最大缩放）" else "",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (estimate.tileCount > 2500) sem.warn else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("精度", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                listOf(
-                    Triple("省流量", 9, 13),
-                    Triple("均衡", 10, 15),
-                    Triple("高清", 12, 16.coerceAtMost(offlineBasemap.maxSupportedZoom)),
-                    Triple("超清", 13, 17.coerceAtMost(offlineBasemap.maxSupportedZoom)),
-                ).forEach { (label, zMin, zMax) ->
-                    val active = offlineMinZoom == zMin && offlineMaxZoom == zMax
-                    AssistChip(
-                        onClick = {
-                            offlineMinZoom = zMin
-                            offlineMaxZoom = zMax
-                        },
-                        label = { Text("$label Z$zMin-$zMax") },
-                        border = if (active) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
-                        else AssistChipDefaults.assistChipBorder(enabled = true),
-                    )
-                }
-            }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = {
-                        val targetLat = offlineCustomBounds?.centerLat ?: parsedLat
-                        val targetLon = offlineCustomBounds?.centerLon ?: parsedLon
-                        if (targetLat != null && targetLon != null) {
-                            onDownloadOfflineRegion(
-                                OfflineDownloadRequest(
-                                    name = offlineNameInput,
-                                    centerLat = targetLat,
-                                    centerLon = targetLon,
-                                    radiusKm = offlineCustomBounds?.approxRadiusKm() ?: parsedRadius,
-                                    minZoom = offlineMinZoom,
-                                    maxZoom = offlineMaxZoom,
-                                    basemap = offlineBasemap,
-                                    customBounds = offlineCustomBounds,
-                                )
-                            )
-                            offlineNameInput = ""
-                        }
-                    },
-                    enabled = (offlineCustomBounds != null || (parsedLat != null && parsedLon != null)) &&
-                        uiState.offlineActiveDownloads.size < OfflineMapManager.MAX_CONCURRENT_DOWNLOADS,
+                CompactActionButton(
+                    onClick = { newDownloadExpanded = !newDownloadExpanded },
                     modifier = Modifier.weight(1f),
                 ) {
-                    val activeN = uiState.offlineActiveDownloads.size
-                    Text(if (activeN > 0) "继续新增下载（$activeN/${OfflineMapManager.MAX_CONCURRENT_DOWNLOADS}）" else "开始下载离线区域")
+                    Text(
+                        if (newDownloadExpanded) "收起新建设置 ▴" else "＋ 新建离线地图下载",
+                        style = MaterialTheme.typography.labelLarge,
+                    )
                 }
                 if (uiState.offlineActiveDownloads.isNotEmpty()) {
-                    OutlinedButton(onClick = onPauseOfflineDownload) {
-                        Text(stringResource(R.string.profile_offline_pause_all), color = sem.warn)
+                    CompactOutlinedButton(onClick = onPauseOfflineDownload) {
+                        Text(
+                            stringResource(R.string.profile_offline_pause_all),
+                            color = sem.warn,
+                            style = MaterialTheme.typography.labelLarge,
+                        )
                     }
                 } else {
-                    OutlinedButton(onClick = onRefreshOfflineRegions) { Text(stringResource(R.string.action_refresh)) }
+                    CompactOutlinedButton(onClick = onRefreshOfflineRegions) {
+                        Text(
+                            stringResource(R.string.action_refresh),
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
                 }
             }
 
-            if (uiState.offlineMapDownloading) {
-                LinearProgressIndicator(
-                    progress = { (uiState.offlineMapProgressPercent / 100f).coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
             if (uiState.offlineMapStatus.isNotBlank()) {
                 Text(
                     uiState.offlineMapStatus,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.labelSmall,
                     color = if (uiState.offlineMapStatusIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                 )
             }
 
-            if (uiState.offlineRegions.isNotEmpty()) {
-                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
-                uiState.offlineRegions.forEach { region ->
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
+            // Collapsible "New Offline Map Download" Form (default collapsed!)
+            AnimatedVisibility(
+                visible = newDownloadExpanded,
+                enter = expandVertically(),
+                exit = shrinkVertically(),
+            ) {
+                val parsedRadius = offlineRadiusInput.toIntOrNull()?.coerceIn(1, 50) ?: 5
+                val parsedLat = offlineLatInput.toDoubleOrNull() ?: uiState.currentLatitude
+                val parsedLon = offlineLonInput.toDoubleOrNull() ?: uiState.currentLongitude
+                val estimate = if (offlineCustomBounds != null) {
+                    OfflineMapEstimator.estimateBounds(offlineCustomBounds!!, offlineMinZoom, offlineMaxZoom, offlineBasemap)
+                } else if (parsedLat != null && parsedLon != null) {
+                    OfflineMapEstimator.estimate(parsedLat, parsedLon, parsedRadius, offlineMinZoom, offlineMaxZoom, offlineBasemap)
+                } else null
+
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        // Place / Mountain name search
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Text(region.name, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
-                                    val isContour = region.styleId.contains("opentopo")
-                                    val hasTrails = region.styleId.contains("hiking")
-                                    if (isContour) {
-                                        Surface(shape = RoundedCornerShape(4.dp), color = MaterialTheme.colorScheme.primaryContainer) {
-                                            Text(
-                                                if (hasTrails) "等高线+步道" else "等高线",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                                            )
+                            OutlinedTextField(
+                                value = placeSearchQuery,
+                                onValueChange = {
+                                    placeSearchQuery = it
+                                    placeSearchError = ""
+                                },
+                                modifier = Modifier.weight(1f),
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                keyboardActions = KeyboardActions(onSearch = { runPlaceSearch() }),
+                                label = { Text(stringResource(R.string.profile_offline_search_label)) },
+                                placeholder = { Text("泰山 / 香山 / Zermatt") },
+                            )
+                            CompactActionButton(
+                                onClick = { runPlaceSearch() },
+                                enabled = !placeSearching,
+                            ) {
+                                Text(
+                                    if (placeSearching) "…" else stringResource(R.string.profile_offline_search_action),
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                            }
+                        }
+                        if (placeSearchError.isNotBlank()) {
+                            Text(placeSearchError, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                        }
+                        if (placeSearchResults.isNotEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                placeSearchResults.take(5).forEach { loc ->
+                                    Surface(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable {
+                                                offlineNameInput = loc.name
+                                                offlineLatInput = "%.5f".format(loc.latitude)
+                                                offlineLonInput = "%.5f".format(loc.longitude)
+                                                offlineCustomBounds = null
+                                                pickedPlaceLabel = listOfNotNull(
+                                                    loc.name,
+                                                    loc.displaySubtitle.takeIf { it.isNotBlank() },
+                                                    loc.elevationMeters?.let { "海拔 ${it.toInt()}m" },
+                                                ).joinToString(" · ")
+                                                placeSearchResults = emptyList()
+                                            },
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainer,
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(loc.name, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                                                Text(
+                                                    listOfNotNull(
+                                                        loc.displaySubtitle.takeIf { it.isNotBlank() },
+                                                        loc.elevationMeters?.let { "海拔 ${it.toInt()}m" },
+                                                    ).joinToString(" · "),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                            Text("选定", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                                         }
                                     }
                                 }
-                                val eleSummary = uiState.offlineRegionElevations[region.id]
+                            }
+                        }
+                        if (pickedPlaceLabel.isNotBlank()) {
+                            Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.primaryContainer) {
                                 Text(
-                                    "${region.styleLabel} · 约 ${"%.0f".format(region.bounds.approxAreaKm2())}km² · Z${region.minZoom}~Z${region.maxZoom} · ${formatBytes(region.sizeBytes)}",
+                                    "已定位：$pickedPlaceLabel",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
+
+                        OutlinedTextField(
+                            value = offlineNameInput,
+                            onValueChange = { offlineNameInput = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            label = { Text("区域名称（可选）") },
+                            placeholder = { Text("例如: 香山徒步") },
+                        )
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            CompactOutlinedButton(
+                                onClick = { mapPickerVisible = true },
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text("地图选点 / 框选区域", style = MaterialTheme.typography.labelLarge)
+                            }
+                            if (offlineCustomBounds != null) {
+                                CompactOutlinedButton(onClick = { offlineCustomBounds = null }) {
+                                    Text("清除", style = MaterialTheme.typography.labelLarge)
+                                }
+                            }
+                        }
+
+                        offlineCustomBounds?.let { cb ->
+                            Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                                Text(
+                                    "自定义矩形：${"%.4f".format(cb.centerLat)}, ${"%.4f".format(cb.centerLon)}（约 ${cb.approxRadiusKm()}km）",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            OfflineBasemapOption.entries.forEach { option ->
+                                AssistChip(
+                                    onClick = {
+                                        offlineBasemap = option
+                                        if (offlineMaxZoom > option.maxSupportedZoom) offlineMaxZoom = option.maxSupportedZoom
+                                        if (offlineMinZoom > offlineMaxZoom) offlineMinZoom = offlineMaxZoom
+                                    },
+                                    label = { Text(option.label) },
+                                    border = if (offlineBasemap == option) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                                    else AssistChipDefaults.assistChipBorder(enabled = true),
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("半径", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            listOf(3, 5, 10, 20, 30).forEach { r ->
+                                AssistChip(
+                                    onClick = {
+                                        offlineRadiusInput = r.toString()
+                                        offlineCustomBounds = null
+                                    },
+                                    label = { Text("${r}km") },
+                                    border = if (offlineCustomBounds == null && parsedRadius == r) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                                    else AssistChipDefaults.assistChipBorder(enabled = true),
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("精度", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            listOf(
+                                Triple("省流量", 9, 13),
+                                Triple("均衡", 10, 15),
+                                Triple("高清", 12, 16.coerceAtMost(offlineBasemap.maxSupportedZoom)),
+                                Triple("超清", 13, 17.coerceAtMost(offlineBasemap.maxSupportedZoom)),
+                            ).forEach { (label, zMin, zMax) ->
+                                val active = offlineMinZoom == zMin && offlineMaxZoom == zMax
+                                AssistChip(
+                                    onClick = {
+                                        offlineMinZoom = zMin
+                                        offlineMaxZoom = zMax
+                                    },
+                                    label = { Text("$label Z$zMin-$zMax") },
+                                    border = if (active) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                                    else AssistChipDefaults.assistChipBorder(enabled = true),
+                                )
+                            }
+                        }
+
+                        // Terrarium Z12 DEM prefetch toggle
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("同步预缓存高精高程 (Terrarium Z12)", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                                Text(
+                                    "约 24m 像素精度，断网即可点查山脊/山谷海拔",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
-                                if (eleSummary != null) {
-                                    Text(
-                                        "▲ 海拔 ${eleSummary.minMeters}~${eleSummary.maxMeters}m · 高差 ${eleSummary.reliefMeters}m · 中心 ${eleSummary.centerMeters ?: "--"}m（已缓存等高线与趋势）",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = sem.safe,
-                                        fontWeight = FontWeight.Medium,
+                            }
+                            Switch(checked = prefetchTerrariumDem, onCheckedChange = { prefetchTerrariumDem = it })
+                        }
+
+                        CompactOutlinedButton(
+                            onClick = { offlineParamsExpanded = !offlineParamsExpanded },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                if (offlineParamsExpanded) "收起高级参数 ▾" else "高级：自定义坐标与缩放 ▸",
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                        }
+
+                        AnimatedVisibility(visible = offlineParamsExpanded) {
+                            Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+                                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedTextField(
+                                            value = offlineLatInput,
+                                            onValueChange = { offlineLatInput = it },
+                                            modifier = Modifier.weight(1f),
+                                            singleLine = true,
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                            label = { Text("中心纬度") },
+                                        )
+                                        OutlinedTextField(
+                                            value = offlineLonInput,
+                                            onValueChange = { offlineLonInput = it },
+                                            modifier = Modifier.weight(1f),
+                                            singleLine = true,
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                            label = { Text("中心经度") },
+                                        )
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        OutlinedTextField(
+                                            value = offlineRadiusInput,
+                                            onValueChange = { offlineRadiusInput = it },
+                                            modifier = Modifier.weight(1f),
+                                            singleLine = true,
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                            label = { Text("半径(1~50km)") },
+                                        )
+                                        CompactOutlinedButton(
+                                            onClick = {
+                                                offlineLatInput = uiState.currentLatitude?.let { "%.5f".format(it) } ?: ""
+                                                offlineLonInput = uiState.currentLongitude?.let { "%.5f".format(it) } ?: ""
+                                            },
+                                        ) { Text("当前位置", style = MaterialTheme.typography.labelMedium) }
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text("最小缩放 Z$offlineMinZoom", style = MaterialTheme.typography.bodySmall)
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            CompactOutlinedButton(onClick = { offlineMinZoom = (offlineMinZoom - 1).coerceAtLeast(6) }) { Text("−") }
+                                            CompactOutlinedButton(onClick = { offlineMinZoom = (offlineMinZoom + 1).coerceAtMost(offlineMaxZoom) }) { Text("+") }
+                                        }
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text("最大缩放 Z$offlineMaxZoom / Z${offlineBasemap.maxSupportedZoom}", style = MaterialTheme.typography.bodySmall)
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            CompactOutlinedButton(onClick = { offlineMaxZoom = (offlineMaxZoom - 1).coerceAtLeast(offlineMinZoom) }) { Text("−") }
+                                            CompactOutlinedButton(onClick = { offlineMaxZoom = (offlineMaxZoom + 1).coerceAtMost(offlineBasemap.maxSupportedZoom) }) { Text("+") }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (estimate != null) {
+                            Text(
+                                "预计约 ${estimate.tileCount} 瓦片 · ${"%.1f".format(estimate.estimatedMb)} MB" +
+                                    if (estimate.tileCount > 2500) "（范围较大，建议缩小）" else "",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (estimate.tileCount > 2500) sem.warn else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+
+                        CompactActionButton(
+                            onClick = {
+                                val targetLat = offlineCustomBounds?.centerLat ?: parsedLat
+                                val targetLon = offlineCustomBounds?.centerLon ?: parsedLon
+                                if (targetLat != null && targetLon != null) {
+                                    onDownloadOfflineRegion(
+                                        OfflineDownloadRequest(
+                                            name = offlineNameInput,
+                                            centerLat = targetLat,
+                                            centerLon = targetLon,
+                                            radiusKm = offlineCustomBounds?.approxRadiusKm() ?: parsedRadius,
+                                            minZoom = offlineMinZoom,
+                                            maxZoom = offlineMaxZoom,
+                                            basemap = offlineBasemap,
+                                            customBounds = offlineCustomBounds,
+                                            prefetchTerrariumDem = prefetchTerrariumDem,
+                                        )
                                     )
-                                } else {
+                                    offlineNameInput = ""
+                                    newDownloadExpanded = false
+                                }
+                            },
+                            enabled = (offlineCustomBounds != null || (parsedLat != null && parsedLon != null)) &&
+                                uiState.offlineActiveDownloads.size < OfflineMapManager.MAX_CONCURRENT_DOWNLOADS,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            val activeN = uiState.offlineActiveDownloads.size
+                            Text(
+                                if (activeN > 0) "开始下载（并发 $activeN/${OfflineMapManager.MAX_CONCURRENT_DOWNLOADS}）"
+                                else "开始下载离线区域",
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Downloaded Offline Region Cards (each card collapsed by default!)
+            if (uiState.offlineRegions.isNotEmpty()) {
+                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    uiState.offlineRegions.forEach { region ->
+                        val isCardExpanded = expandedRegionIds.contains(region.id)
+                        val activeTask = uiState.offlineActiveDownloads[region.id]
+                        val eleSummary = uiState.offlineRegionElevations[region.id]
+                        val statusText = when {
+                            activeTask != null -> "${activeTask.percent}%"
+                            region.isComplete -> "已完成"
+                            else -> "未完成"
+                        }
+                        val statusFg = when {
+                            activeTask != null -> sem.cool
+                            region.isComplete -> sem.safe
+                            else -> sem.warn
+                        }
+                        val statusBg = when {
+                            activeTask != null -> sem.coolBg
+                            region.isComplete -> sem.safeBg
+                            else -> sem.warnBg
+                        }
+
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp)),
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                        ) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                // Compact header row — tap to toggle actions
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            expandedRegionIds = if (isCardExpanded) expandedRegionIds - region.id
+                                            else expandedRegionIds + region.id
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            Text(region.name, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+                                            if (eleSummary != null) {
+                                                Text(
+                                                    "${eleSummary.minMeters}~${eleSummary.maxMeters}m",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = sem.safe,
+                                                    fontWeight = FontWeight.Medium,
+                                                )
+                                            }
+                                        }
+                                        Text(
+                                            "${region.styleLabel} · Z${region.minZoom}~Z${region.maxZoom} · ${formatBytes(region.sizeBytes)}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    Surface(shape = RoundedCornerShape(6.dp), color = statusBg) {
+                                        Text(
+                                            statusText,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Medium,
+                                            color = statusFg,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        )
+                                    }
                                     Text(
-                                        "点「预览」可查看并缓存 DEM 等高线与高度趋势",
-                                        style = MaterialTheme.typography.labelSmall,
+                                        if (isCardExpanded) "▾" else "›",
+                                        style = MaterialTheme.typography.titleMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
-                                val activeTask = uiState.offlineActiveDownloads[region.id]
+
+                                // Live thin progress bar visible even when collapsed
                                 if (activeTask != null) {
                                     LinearProgressIndicator(
                                         progress = { (activeTask.percent / 100f).coerceIn(0f, 1f) },
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
-                                    Text(
-                                        "下载中 ${activeTask.percent}%（${activeTask.completed}/${activeTask.required}）· 可并行操作其他区域",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                } else {
-                                    Text(
-                                        if (region.isComplete) "✓ 已完成 · 已自动关联天气" else "下载未完成（${region.completedResources}/${region.requiredResources}）",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (region.isComplete) sem.safe else sem.warn,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 2.dp),
                                     )
                                 }
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                val isRegionActive = uiState.offlineActiveDownloads.containsKey(region.id)
-                                if (isRegionActive) {
-                                    OutlinedButton(
-                                        modifier = Modifier.weight(1f),
-                                        onClick = { onPauseOfflineRegion(region.id) },
-                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                    ) { Text(stringResource(R.string.profile_offline_pause), color = sem.warn, style = MaterialTheme.typography.labelMedium) }
-                                } else if (!region.isComplete) {
-                                    Button(
-                                        modifier = Modifier.weight(1f),
-                                        enabled = uiState.offlineActiveDownloads.size < OfflineMapManager.MAX_CONCURRENT_DOWNLOADS,
-                                        onClick = { onResumeOfflineRegion(region.id) },
-                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                    ) { Text(stringResource(R.string.profile_offline_resume), style = MaterialTheme.typography.labelMedium) }
+
+                                // Collapsible Actions Row (default collapsed!)
+                                AnimatedVisibility(
+                                    visible = isCardExpanded,
+                                    enter = expandVertically(),
+                                    exit = shrinkVertically(),
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Text(
+                                            buildString {
+                                                append("约 ${"%.0f".format(region.bounds.approxAreaKm2())}km²")
+                                                if (eleSummary != null) {
+                                                    append(" · 高差 ${eleSummary.reliefMeters}m · 中心 ${eleSummary.centerMeters ?: "--"}m")
+                                                }
+                                                if (activeTask != null) {
+                                                    append(" · 下载中 ${activeTask.completed}/${activeTask.required}")
+                                                } else if (!region.isComplete) {
+                                                    append(" · 未完成 (${region.completedResources}/${region.requiredResources})")
+                                                } else {
+                                                    append(" · 已关联天气")
+                                                }
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            val isRegionActive = uiState.offlineActiveDownloads.containsKey(region.id)
+                                            if (isRegionActive) {
+                                                CompactOutlinedButton(
+                                                    modifier = Modifier.weight(1f),
+                                                    onClick = { onPauseOfflineRegion(region.id) },
+                                                ) {
+                                                    Text(
+                                                        stringResource(R.string.profile_offline_pause),
+                                                        color = sem.warn,
+                                                        style = MaterialTheme.typography.labelLarge,
+                                                    )
+                                                }
+                                            } else if (!region.isComplete) {
+                                                CompactActionButton(
+                                                    modifier = Modifier.weight(1f),
+                                                    enabled = uiState.offlineActiveDownloads.size < OfflineMapManager.MAX_CONCURRENT_DOWNLOADS,
+                                                    onClick = { onResumeOfflineRegion(region.id) },
+                                                ) {
+                                                    Text(
+                                                        stringResource(R.string.profile_offline_resume),
+                                                        style = MaterialTheme.typography.labelLarge,
+                                                    )
+                                                }
+                                            }
+                                            CompactOutlinedButton(
+                                                modifier = Modifier.weight(1f),
+                                                onClick = { previewingRegion = region },
+                                            ) {
+                                                Text(stringResource(R.string.action_preview), style = MaterialTheme.typography.labelLarge)
+                                            }
+                                            CompactOutlinedButton(
+                                                modifier = Modifier.weight(1f),
+                                                onClick = {
+                                                    renameRegionInput = region.name
+                                                    renamingRegion = region
+                                                },
+                                            ) {
+                                                Text(stringResource(R.string.action_rename), style = MaterialTheme.typography.labelLarge)
+                                            }
+                                            CompactOutlinedButton(
+                                                modifier = Modifier.weight(1f),
+                                                onClick = { onDeleteOfflineRegion(region.id) },
+                                            ) {
+                                                Text(
+                                                    stringResource(R.string.action_delete),
+                                                    color = sem.danger,
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
-                                OutlinedButton(
-                                    modifier = Modifier.weight(1f),
-                                    onClick = { previewingRegion = region },
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                ) { Text(stringResource(R.string.action_preview), style = MaterialTheme.typography.labelMedium) }
-                                OutlinedButton(
-                                    modifier = Modifier.weight(1f),
-                                    onClick = {
-                                        renameRegionInput = region.name
-                                        renamingRegion = region
-                                    },
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                ) { Text(stringResource(R.string.action_rename), style = MaterialTheme.typography.labelMedium) }
-                                OutlinedButton(
-                                    modifier = Modifier.weight(1f),
-                                    onClick = { onDeleteOfflineRegion(region.id) },
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                ) { Text(stringResource(R.string.action_delete), color = sem.danger, style = MaterialTheme.typography.labelMedium) }
                             }
                         }
                     }
@@ -605,17 +744,19 @@ internal fun OfflineMapSection(
                 )
             },
             confirmButton = {
-                Button(
+                CompactActionButton(
                     enabled = renameRegionInput.isNotBlank(),
                     onClick = {
                         val nextName = renameRegionInput.trim()
                         renamingRegion = null
                         onRenameOfflineRegion(region.id, nextName)
                     },
-                ) { Text("确认") }
+                ) { Text(stringResource(R.string.action_confirm), style = MaterialTheme.typography.labelLarge) }
             },
             dismissButton = {
-                OutlinedButton(onClick = { renamingRegion = null }) { Text("取消") }
+                CompactOutlinedButton(onClick = { renamingRegion = null }) {
+                    Text(stringResource(R.string.action_cancel), style = MaterialTheme.typography.labelLarge)
+                }
             },
         )
     }

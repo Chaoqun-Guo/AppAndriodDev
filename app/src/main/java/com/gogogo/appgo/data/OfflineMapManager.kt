@@ -108,6 +108,7 @@ data class OfflineDownloadRequest(
     val maxZoom: Int,
     val basemap: OfflineBasemapOption,
     val customBounds: OfflineBounds? = null,
+    val prefetchTerrariumDem: Boolean = true,
 )
 
 data class OfflineTileEstimate(

@@ -75,17 +75,17 @@ internal fun AccessoriesSection(
             )
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (bleState.connectionState == BleHrConnectionState.SCANNING) {
-                    OutlinedButton(onClick = onStopBleHrScan, modifier = Modifier.weight(1f)) {
-                        Text(stringResource(R.string.ble_hr_stop_scan))
+                    CompactOutlinedButton(onClick = onStopBleHrScan, modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.ble_hr_stop_scan), style = MaterialTheme.typography.labelLarge)
                     }
                 } else {
-                    Button(onClick = onStartBleHrScan, modifier = Modifier.weight(1f)) {
-                        Text(stringResource(R.string.ble_hr_scan))
+                    CompactActionButton(onClick = onStartBleHrScan, modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.ble_hr_scan), style = MaterialTheme.typography.labelLarge)
                     }
                 }
                 if (bleConnected || bleState.connectionState == BleHrConnectionState.CONNECTING) {
-                    OutlinedButton(onClick = onDisconnectBleHrDevice) {
-                        Text(stringResource(R.string.action_disconnect))
+                    CompactOutlinedButton(onClick = onDisconnectBleHrDevice) {
+                        Text(stringResource(R.string.action_disconnect), style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }
@@ -139,11 +139,10 @@ internal fun AccessoriesSection(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
-                                OutlinedButton(
+                                CompactOutlinedButton(
                                     onClick = { if (isCurrent) onDisconnectBleHrDevice() else onConnectBleHrDevice(dev) },
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                 ) {
-                                    Text(stringResource(if (isCurrent) R.string.action_disconnect else R.string.action_connect))
+                                    Text(stringResource(if (isCurrent) R.string.action_disconnect else R.string.action_connect), style = MaterialTheme.typography.labelLarge)
                                 }
                             }
                         }
@@ -227,7 +226,7 @@ internal fun EmergencyCommsSection(
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                                 label = { Text("新增邮箱地址") },
                             )
-                            Button(
+                            CompactActionButton(
                                 onClick = {
                                     val candidate = newEmailInput.trim()
                                     when {
@@ -244,7 +243,7 @@ internal fun EmergencyCommsSection(
                                         }
                                     }
                                 },
-                            ) { Text("添加") }
+                            ) { Text("添加", style = MaterialTheme.typography.labelLarge) }
                         }
                         if (emailError.isNotBlank()) {
                             Text(emailError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
@@ -303,20 +302,18 @@ internal fun EmergencyCommsSection(
                                     ) {
                                         Text(email, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            OutlinedButton(
+                                            CompactOutlinedButton(
                                                 onClick = {
                                                     editingIndex = idx
                                                     editingEmailText = email
                                                 },
-                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                            ) { Text("编辑", style = MaterialTheme.typography.labelMedium) }
-                                            OutlinedButton(
+                                            ) { Text("编辑", style = MaterialTheme.typography.labelLarge) }
+                                            CompactOutlinedButton(
                                                 onClick = {
                                                     val next = recipients.filterIndexed { i, _ -> i != idx }
                                                     onUpdateProfile(uiState.profile.copy(shareRecipientEmails = next))
                                                 },
-                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                            ) { Text("删除", color = sem.danger, style = MaterialTheme.typography.labelMedium) }
+                                            ) { Text("删除", color = sem.danger, style = MaterialTheme.typography.labelLarge) }
                                         }
                                     }
                                 }
@@ -411,12 +408,12 @@ internal fun EmergencyCommsSection(
                                 enabled = smtp.smtpConfigured,
                             )
                         }
-                        Button(
+                        CompactActionButton(
                             onClick = onSendTestSmtpEmail,
                             enabled = !uiState.shareEmailSending,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Text(if (uiState.shareEmailSending) "发送中..." else "发送测试邮件")
+                            Text(if (uiState.shareEmailSending) "发送中..." else "发送测试邮件", style = MaterialTheme.typography.labelLarge)
                         }
                         if (uiState.shareEmailStatus.isNotBlank()) {
                             Text(
