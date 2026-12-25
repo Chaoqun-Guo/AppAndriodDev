@@ -84,12 +84,23 @@ object AppMotion {
     val EmphasizedAccelerate = CubicBezierEasing(0.3f, 0.0f, 0.8f, 0.15f)
     val StandardEasing = CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f)
 
-    /** Shared tab/screen transition combining subtle horizontal shift and fade. */
-    fun tabTransition(forward: Boolean): ContentTransform {
-        val dir = if (forward) 1 else -1
-        return (fadeIn(tween(DurationMediumMs, easing = EmphasizedDecelerate)) +
-            slideInHorizontally(tween(DurationMediumMs, easing = EmphasizedDecelerate)) { it / 16 * dir }) togetherWith
-            (fadeOut(tween(DurationFastMs, easing = EmphasizedAccelerate)) +
-                slideOutHorizontally(tween(DurationFastMs, easing = EmphasizedAccelerate)) { -it / 20 * dir })
-    }
+    /**
+     * Material 3 Fade-Through transition for bottom-navigation tabs.
+     * Design intent: outgoing screen finishes fading out (70ms) BEFORE incoming screen
+     * begins fading in (delay 70ms, duration 150ms) — eliminating overlapping alpha ghosting
+     * and MapLibre SurfaceView/TextureView bleed on OLED Dark displays.
+     */
+    fun tabTransition(@Suppress("UNUSED_PARAMETER") forward: Boolean): ContentTransform =
+        fadeIn(
+            animationSpec = tween(
+                durationMillis = DurationFastMs,
+                delayMillis = 70,
+                easing = EmphasizedDecelerate,
+            ),
+        ) togetherWith fadeOut(
+            animationSpec = tween(
+                durationMillis = 70,
+                easing = EmphasizedAccelerate,
+            ),
+        )
 }
