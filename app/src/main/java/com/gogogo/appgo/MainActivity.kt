@@ -199,6 +199,8 @@ fun AppGoApp(viewModel: AppViewModel = viewModel()) {
                     onAddWaypoint = viewModel::addGpsWaypoint,
                     onEnablePowerSaving = viewModel::enablePowerSavingSampling,
                     onFinishRecording = viewModel::finishGpsRecording,
+                    onSaveCustomPreset = viewModel::saveCustomGpxPreset,
+                    onDeleteCustomPreset = viewModel::deleteCustomGpxPreset,
                 )
 
                 AppDestination.RECORD -> RecordingScreen(

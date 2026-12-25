@@ -3,6 +3,7 @@ package com.gogogo.appgo.domain.navigation
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.roundToInt
 
 enum class GpxNameTemplate(val label: String) {
     DATE("日期"),
@@ -12,14 +13,46 @@ enum class GpxNameTemplate(val label: String) {
 }
 
 /**
- * Pure Kotlin helper for generating outdoor GPX file name presets
- * such as "20261225_徒步", "20261225_1354_徒步", "中国_北京_徒步", or "20261225_北京_徒步".
+ * Modular token types that users can freely combine in any order to build GPX filenames,
+ * e.g. [DATE, TIME, LOCATION, CUSTOM("西山环线"), ACTIVITY].
+ */
+enum class GpxNameTokenType(val label: String, val key: String) {
+    DATE("日期", "DATE"),
+    TIME("时间", "TIME"),
+    LOCATION("地点", "LOC"),
+    ACTIVITY("活动", "ACT"),
+    ALTITUDE("海拔", "ALT"),
+    CUSTOM("自定义", "CUSTOM");
+
+    companion object {
+        fun fromKey(key: String): GpxNameTokenType? =
+            entries.firstOrNull { it.key.equals(key.trim(), ignoreCase = true) }
+    }
+}
+
+data class GpxNameToken(
+    val type: GpxNameTokenType,
+    val customText: String = "",
+) {
+    fun displayLabel(): String =
+        if (type == GpxNameTokenType.CUSTOM) customText.ifBlank { "自定义" } else type.label
+}
+
+data class SavedGpxPreset(
+    val name: String,
+    val tokens: List<GpxNameToken>,
+)
+
+/**
+ * Pure Kotlin helper for composing modular outdoor GPX file names and persisting
+ * user-defined custom token templates & reusable literal strings.
  */
 object GpxNamePreset {
 
     val ACTIVITY_TAGS = listOf("徒步", "跑步", "骑行", "越野", "攀登", "露营")
 
     private val DATE_FMT = DateTimeFormatter.ofPattern("yyyyMMdd", Locale.US)
+    private val TIME_FMT = DateTimeFormatter.ofPattern("HHmm", Locale.US)
     private val DATE_TIME_FMT = DateTimeFormatter.ofPattern("yyyyMMdd_HHmm", Locale.US)
 
     fun build(
@@ -49,20 +82,77 @@ object GpxNamePreset {
     }
 
     /**
-     * Best-effort extraction of (country, provinceOrCity) from Geocoder address strings
-     * in either Chinese ("中国北京市海淀区...") or comma/space-separated international formats
-     * ("Zermatt, Valais, Switzerland").
+     * Composes a GPX filename stem from an arbitrary user-ordered list of [tokens].
      */
+    fun buildFromTokens(
+        tokens: List<GpxNameToken>,
+        dateTime: LocalDateTime,
+        addressText: String,
+        activityTag: String,
+        altitudeMeters: Double? = null,
+        fallbackLat: Double? = null,
+        fallbackLon: Double? = null,
+        separator: String = "_",
+    ): String {
+        val (_, city) = extractLocationParts(addressText, fallbackLat, fallbackLon)
+        val parts = tokens.mapNotNull { token ->
+            when (token.type) {
+                GpxNameTokenType.DATE -> dateTime.format(DATE_FMT)
+                GpxNameTokenType.TIME -> dateTime.format(TIME_FMT)
+                GpxNameTokenType.LOCATION -> city.ifBlank { null }
+                GpxNameTokenType.ACTIVITY -> sanitize(activityTag).ifBlank { null }
+                GpxNameTokenType.ALTITUDE -> altitudeMeters?.takeIf { it.isFinite() }?.let { "${it.roundToInt()}m" }
+                GpxNameTokenType.CUSTOM -> sanitize(token.customText).ifBlank { null }
+            }
+        }
+        return if (parts.isEmpty()) {
+            "${dateTime.format(DATE_FMT)}_${sanitize(activityTag).ifBlank { "轨迹" }}"
+        } else {
+            parts.joinToString(separator)
+        }
+    }
+
+    /** Compact serialization for storing custom presets in SharedPreferences (no external JSON dep). */
+    fun encodePresets(presets: List<SavedGpxPreset>): String =
+        presets.joinToString(";;") { preset ->
+            val safeName = preset.name.replace(Regex("[;:|,]"), " ").trim()
+            val encodedTokens = preset.tokens.joinToString(",") { tok ->
+                if (tok.type == GpxNameTokenType.CUSTOM) {
+                    "CUSTOM:${tok.customText.replace(Regex("[;:|,]"), "_").trim()}"
+                } else {
+                    tok.type.key
+                }
+            }
+            "$safeName|$encodedTokens"
+        }
+
+    fun decodePresets(raw: String?): List<SavedGpxPreset> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return raw.split(";;").mapNotNull { entry ->
+            val sep = entry.indexOf('|')
+            if (sep <= 0) return@mapNotNull null
+            val name = entry.substring(0, sep).trim()
+            val tokensRaw = entry.substring(sep + 1)
+            val tokens = tokensRaw.split(",").mapNotNull { piece ->
+                if (piece.startsWith("CUSTOM:")) {
+                    val txt = piece.removePrefix("CUSTOM:").trim()
+                    if (txt.isNotEmpty()) GpxNameToken(GpxNameTokenType.CUSTOM, txt) else null
+                } else {
+                    GpxNameTokenType.fromKey(piece)?.let { GpxNameToken(it) }
+                }
+            }
+            if (name.isNotBlank() && tokens.isNotEmpty()) SavedGpxPreset(name, tokens) else null
+        }
+    }
+
     fun extractLocationParts(
         rawAddress: String,
         fallbackLat: Double? = null,
         fallbackLon: Double? = null,
     ): Pair<String, String> {
         val text = rawAddress.trim()
-        // Ignore raw coordinate fallback labels like "经纬度 39.90000, 116.40000"
         val isCoordLabel = text.startsWith("经纬度") || text.isBlank()
         if (!isCoordLabel) {
-            // Chinese compact address pattern: e.g. 中国北京市海淀区 / 中国广东省深圳市南山区
             val zhCountry = if (text.startsWith("中国")) "中国" else ""
             val rest = text.removePrefix("中国").trimStart(',', ' ', '，')
             if (zhCountry.isNotEmpty() || text.any { it in '\u4e00'..'\u9fa5' }) {
@@ -77,7 +167,6 @@ object GpxNamePreset {
                 return sanitize(zhCountry) to sanitize(city)
             }
 
-            // Comma-separated international format: "City, Region, Country"
             val parts = text.split(',', '，').map { it.trim() }.filter { it.isNotBlank() }
             if (parts.size >= 2) {
                 val country = sanitize(parts.last())

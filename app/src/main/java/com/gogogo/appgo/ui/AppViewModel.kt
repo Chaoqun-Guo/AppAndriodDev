@@ -42,9 +42,12 @@ import com.gogogo.appgo.data.OfflineMapRegionItem
 import com.gogogo.appgo.data.SecureSecretStore
 import com.gogogo.appgo.data.TrackPosterRenderer
 import com.gogogo.appgo.data.WeatherCacheStore
+import com.gogogo.appgo.domain.navigation.AltitudeSmoother
+import com.gogogo.appgo.domain.navigation.GpxNamePreset
 import com.gogogo.appgo.domain.navigation.OffRouteDetector
 import com.gogogo.appgo.domain.navigation.RouteProgress
 import com.gogogo.appgo.domain.navigation.RouteProgressCalculator
+import com.gogogo.appgo.domain.navigation.SavedGpxPreset
 import com.gogogo.appgo.domain.navigation.TrackCleaner
 import com.gogogo.appgo.domain.navigation.TrackEditor
 import com.gogogo.appgo.domain.navigation.WaypointProximityDetector
@@ -194,6 +197,7 @@ data class AppUiState(
     val barometricTrend: BarometricTrend = BarometricTrend(),
     val backupStatus: String = "",
     val backupStatusIsError: Boolean = false,
+    val savedGpxPresets: List<SavedGpxPreset> = emptyList(),
 )
 
 data class AppPermissionStatus(
@@ -246,6 +250,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private var alertedWaypointKeys: Set<String> = emptySet()
     private var lastAltitudeSensorMillis = 0L
     private var latestPressureHpa: Float? = null
+    private val altitudeSmoother = AltitudeSmoother(windowSize = 5, emaAlpha = 0.22, maxSingleStepMeters = 25.0)
     private var baroSamples: List<BaroSample> = emptyList()
     private var barometricAltitudeOffsetMeters: Double? = null
     private var latestSeaLevelPressureHpa: Float? = null
@@ -294,7 +299,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             val fallbackGpsAlt = if (isGpsProvider && location.hasAltitude() && location.altitude.isFinite()) {
                 location.altitude
             } else null
-            val resolvedAlt = calibratedBaroAlt ?: fallbackGpsAlt ?: rawBaroAlt
+            val rawResolvedAlt = calibratedBaroAlt ?: fallbackGpsAlt ?: rawBaroAlt
+            val resolvedAlt = rawResolvedAlt?.let { altitudeSmoother.push(it) } ?: altitudeSmoother.current()
             val barometerFresh = pressureSensor != null && (now - lastAltitudeSensorMillis) <= 10_000L
             _uiState.update { state ->
                 state.copy(
@@ -397,11 +403,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             val rawAlt = SensorManager.getAltitude(SensorManager.PRESSURE_STANDARD_ATMOSPHERE, pressure).toDouble()
             val mslPressure = latestSeaLevelPressureHpa
             val offset = barometricAltitudeOffsetMeters
-            val (altitude, label) = when {
-                offset != null -> (rawAlt + offset) to "气压(GPS校准)"
+            val rawAltitude = when {
+                offset != null -> rawAlt + offset
                 mslPressure != null && mslPressure in 900f..1100f ->
-                    SensorManager.getAltitude(mslPressure, pressure).toDouble() to "气压(气象校准)"
-                else -> rawAlt to "气压计(未校准)"
+                    SensorManager.getAltitude(mslPressure, pressure).toDouble()
+                else -> rawAlt
+            }
+            val label = when {
+                offset != null -> "气压(GPS校准)"
+                mslPressure != null && mslPressure in 900f..1100f -> "气压(气象校准)"
+                else -> "气压计(未校准)"
+            }
+            val altitude = altitudeSmoother.push(rawAltitude)
+            GpsRecordingSession.update {
+                it.copy(seaLevelPressureHpa = mslPressure, barometricOffsetMeters = offset)
             }
             _uiState.update {
                 it.copy(
@@ -421,8 +436,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         loadSettings()
         loadProfile()
         baroSamples = BarometricTrendAnalyzer.decode(prefs.getString("baro_history_samples", null))
+        val savedPresets = GpxNamePreset.decodePresets(prefs.getString("saved_gpx_presets", null))
         val initialTrend = BarometricTrendAnalyzer.analyze(baroSamples)
-        _uiState.update { it.copy(hasLocationPermission = hasLocationPermission(), barometricTrend = initialTrend) }
+        _uiState.update {
+            it.copy(
+                hasLocationPermission = hasLocationPermission(),
+                barometricTrend = initialTrend,
+                savedGpxPresets = savedPresets,
+            )
+        }
         refreshGpsLogFiles()
         refreshPermissionStatuses()
         loadFavoriteWeatherLocations()
@@ -1274,6 +1296,19 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         )
         _uiState.update { it.copy(profile = normalized) }
         persistProfile()
+    }
+
+    fun saveCustomGpxPreset(preset: SavedGpxPreset) {
+        val current = _uiState.value.savedGpxPresets.filterNot { it.name.equals(preset.name, ignoreCase = true) }
+        val updated = current + preset
+        prefs.edit().putString("saved_gpx_presets", GpxNamePreset.encodePresets(updated)).apply()
+        _uiState.update { it.copy(savedGpxPresets = updated) }
+    }
+
+    fun deleteCustomGpxPreset(name: String) {
+        val updated = _uiState.value.savedGpxPresets.filterNot { it.name == name }
+        prefs.edit().putString("saved_gpx_presets", GpxNamePreset.encodePresets(updated)).apply()
+        _uiState.update { it.copy(savedGpxPresets = updated) }
     }
 
     fun updateGpsLogFileName(value: String) {

@@ -18,6 +18,7 @@ import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.os.BatteryManager
+import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
 import android.os.Looper
@@ -26,6 +27,7 @@ import androidx.core.content.ContextCompat
 import com.gogogo.appgo.MainActivity
 import com.gogogo.appgo.R
 import com.gogogo.appgo.data.GpsLogRepositoryProvider
+import com.gogogo.appgo.domain.navigation.AltitudeSmoother
 import com.gogogo.appgo.domain.navigation.GpsFilterResult
 import com.gogogo.appgo.domain.navigation.GpsQualityFilter
 import com.gogogo.appgo.domain.navigation.OffRouteDetector
@@ -64,6 +66,9 @@ class GpsRecordingService : Service() {
     private var lastOffRouteNotifyMillis: Long = 0L
     @Volatile
     private var lowBatteryNotified: Boolean = false
+    private val altitudeSmoother = AltitudeSmoother(windowSize = 5, emaAlpha = 0.22, maxSingleStepMeters = 25.0)
+    @Volatile
+    private var baroOffsetMeters: Double? = null
 
     private var currentFileName: String? = null
     private var periodSeconds: Int = 60
@@ -72,6 +77,23 @@ class GpsRecordingService : Service() {
     private val locationListener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
             latestLocation = location
+            // Slowly calibrate baro offset ONLY from reliable GPS vertical fixes (never NETWORK_PROVIDER!)
+            val rawBaroAlt = latestPressureHpa?.let {
+                SensorManager.getAltitude(SensorManager.PRESSURE_STANDARD_ATMOSPHERE, it).toDouble()
+            }
+            val trusted = AltitudeSmoother.shouldTrustAltitudeFix(
+                isGpsProvider = location.provider == LocationManager.GPS_PROVIDER,
+                hasAltitude = location.hasAltitude(),
+                altitudeMeters = location.altitude,
+                accuracyMeters = if (location.hasAccuracy()) location.accuracy else null,
+                verticalAccuracyMeters = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && location.hasVerticalAccuracy()) {
+                    location.verticalAccuracyMeters
+                } else null,
+            )
+            if (trusted && rawBaroAlt != null) {
+                val target = location.altitude - rawBaroAlt
+                baroOffsetMeters = baroOffsetMeters?.let { prev -> prev + (target - prev) * 0.15 } ?: target
+            }
             evaluateBackgroundOffRoute(location)
         }
 
@@ -249,6 +271,8 @@ class GpsRecordingService : Service() {
             var cumulativeGainMeters = 0.0
             var eleAnchor: Double? = null
             var lastAnnouncedKm = 0
+            altitudeSmoother.reset()
+            baroOffsetMeters = GpsRecordingSession.state.value.barometricOffsetMeters
             val sessionStartMillis = System.currentTimeMillis()
             while (true) {
                 checkBatteryLevel()
@@ -256,13 +280,29 @@ class GpsRecordingService : Service() {
                 if (loc != null) {
                     val now = System.currentTimeMillis()
                     val pressureFresh = pressureSensor != null && (now - lastPressureMillis) <= 10_000L
-                    val altitude = when {
-                        loc.hasAltitude() -> loc.altitude
-                        pressureFresh -> latestPressureHpa?.let {
-                            SensorManager.getAltitude(SensorManager.PRESSURE_STANDARD_ATMOSPHERE, it).toDouble()
-                        }
+                    val msl = GpsRecordingSession.state.value.seaLevelPressureHpa
+                    val rawBaroAlt = if (pressureFresh) latestPressureHpa?.let {
+                        SensorManager.getAltitude(SensorManager.PRESSURE_STANDARD_ATMOSPHERE, it).toDouble()
+                    } else null
+                    val trustedGpsAlt = if (AltitudeSmoother.shouldTrustAltitudeFix(
+                            isGpsProvider = loc.provider == LocationManager.GPS_PROVIDER,
+                            hasAltitude = loc.hasAltitude(),
+                            altitudeMeters = loc.altitude,
+                            accuracyMeters = if (loc.hasAccuracy()) loc.accuracy else null,
+                            verticalAccuracyMeters = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && loc.hasVerticalAccuracy()) {
+                                loc.verticalAccuracyMeters
+                            } else null,
+                        )
+                    ) loc.altitude else null
+                    val rawCandidateAlt = when {
+                        rawBaroAlt != null && baroOffsetMeters != null -> rawBaroAlt + baroOffsetMeters!!
+                        pressureFresh && latestPressureHpa != null && msl != null && msl in 900f..1100f ->
+                            SensorManager.getAltitude(msl, latestPressureHpa!!).toDouble()
+                        trustedGpsAlt != null -> trustedGpsAlt
+                        rawBaroAlt != null -> rawBaroAlt
                         else -> null
                     }
+                    val altitude = rawCandidateAlt?.let { altitudeSmoother.push(it) } ?: altitudeSmoother.current()
                     val point = GpsTrackPoint(
                         latitude = loc.latitude,
                         longitude = loc.longitude,
@@ -301,7 +341,7 @@ class GpsRecordingService : Service() {
                                             eleAnchor = ele
                                         } else {
                                             val dEle = ele - anchor
-                                            if (kotlin.math.abs(dEle) >= 2.0) {
+                                            if (kotlin.math.abs(dEle) >= 3.0) {
                                                 if (dEle > 0.0) cumulativeGainMeters += dEle
                                                 eleAnchor = ele
                                             }

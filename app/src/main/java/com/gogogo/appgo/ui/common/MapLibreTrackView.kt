@@ -2,6 +2,19 @@ package com.gogogo.appgo.ui.common
 
 import android.annotation.SuppressLint
 import android.view.MotionEvent
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -9,13 +22,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.gogogo.appgo.data.OfflineMapManager
+import com.gogogo.appgo.domain.replay.ReplayDomain
 import com.gogogo.appgo.model.GpsTrackPoint
 import com.gogogo.appgo.model.GpsWaypoint
 import org.maplibre.android.MapLibre
@@ -82,6 +101,10 @@ private const val WPT_SOURCE_ID = "appgo-gpx-wpt-source"
 private const val WPT_LAYER_ID = "appgo-gpx-wpt-layer"
 private const val HIGHLIGHT_SOURCE_ID = "appgo-gpx-highlight-source"
 private const val HIGHLIGHT_LAYER_ID = "appgo-gpx-highlight-layer"
+private const val MEASURE_LINE_SOURCE_ID = "appgo-gpx-measure-line-source"
+private const val MEASURE_LINE_LAYER_ID = "appgo-gpx-measure-line-layer"
+private const val MEASURE_PTS_SOURCE_ID = "appgo-gpx-measure-pts-source"
+private const val MEASURE_PTS_LAYER_ID = "appgo-gpx-measure-pts-layer"
 
 private const val OPENFREEMAP_LIBERTY_STYLE_URL = "https://tiles.openfreemap.org/styles/liberty"
 
@@ -137,9 +160,12 @@ fun MapLibreTrackView(
     currentLocation: Pair<Double, Double>? = null,
     autoFollowCamera: Boolean = true,
     recenterTrigger: Int = 0,
+    showControls: Boolean = false,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    var drawMode by remember { mutableStateOf(false) }
+    var drawnPoints by remember { mutableStateOf<List<Pair<Double, Double>>>(emptyList()) }
 
     val mapView = remember(context) {
         MapLibre.getInstance(context.applicationContext)
@@ -224,6 +250,37 @@ fun MapLibreTrackView(
         }
     }
 
+    // Listen for map taps when draw/measure mode is enabled
+    DisposableEffect(mapInstance, drawMode) {
+        val map = mapInstance ?: return@DisposableEffect onDispose {}
+        val clickListener = MapLibreMap.OnMapClickListener { latLng ->
+            if (drawMode) {
+                drawnPoints = drawnPoints + (latLng.latitude to latLng.longitude)
+                true
+            } else {
+                false
+            }
+        }
+        map.addOnMapClickListener(clickListener)
+        onDispose { map.removeOnMapClickListener(clickListener) }
+    }
+
+    // Update drawn/measured line overlay smoothly
+    LaunchedEffect(loadedStyle, drawnPoints) {
+        val style = loadedStyle ?: return@LaunchedEffect
+        val lineGeo = drawnPoints.map { Point.fromLngLat(it.second, it.first) }
+        style.getSourceAs<GeoJsonSource>(MEASURE_LINE_SOURCE_ID)?.setGeoJson(
+            if (lineGeo.size >= 2) {
+                FeatureCollection.fromFeature(Feature.fromGeometry(LineString.fromLngLats(lineGeo)))
+            } else {
+                FeatureCollection.fromFeatures(emptyArray())
+            }
+        )
+        style.getSourceAs<GeoJsonSource>(MEASURE_PTS_SOURCE_ID)?.setGeoJson(
+            FeatureCollection.fromFeatures(lineGeo.map { Feature.fromGeometry(it) })
+        )
+    }
+
     // Update GeoJSON sources smoothly in-place whenever track points or current location change.
     LaunchedEffect(loadedStyle, points, referencePoints, waypoints, highlightPoint, currentLocation) {
         val style = loadedStyle ?: return@LaunchedEffect
@@ -244,10 +301,139 @@ fun MapLibreTrackView(
         }
     }
 
-    AndroidView(
-        factory = { mapView },
-        modifier = modifier,
-    )
+    val drawnDistanceMeters = remember(drawnPoints) {
+        if (drawnPoints.size < 2) 0.0
+        else (1 until drawnPoints.size).sumOf { i ->
+            ReplayDomain.haversineMeters(
+                drawnPoints[i - 1].first,
+                drawnPoints[i - 1].second,
+                drawnPoints[i].first,
+                drawnPoints[i].second,
+            )
+        }
+    }
+
+    Box(modifier = modifier) {
+        AndroidView(
+            factory = { mapView },
+            modifier = Modifier.fillMaxSize(),
+        )
+        if (showControls) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                MapControlCircleButton(label = "+") {
+                    mapInstance?.animateCamera(CameraUpdateFactory.zoomIn())
+                }
+                MapControlCircleButton(label = "−") {
+                    mapInstance?.animateCamera(CameraUpdateFactory.zoomOut())
+                }
+                MapControlCircleButton(label = "⌖") {
+                    val map = mapInstance ?: return@MapControlCircleButton
+                    if (currentLocation != null) {
+                        map.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(currentLocation.first, currentLocation.second), 15.5))
+                    } else {
+                        fitCamera(map, points, referencePoints, currentLocation)
+                    }
+                }
+                MapControlCircleButton(
+                    label = "✎",
+                    active = drawMode,
+                ) {
+                    drawMode = !drawMode
+                }
+            }
+            if (drawMode || drawnPoints.isNotEmpty()) {
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.94f),
+                    shadowElevation = 3.dp,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val distLabel = if (drawnDistanceMeters >= 1000.0) {
+                            "${"%.2f".format(drawnDistanceMeters / 1000.0)} km"
+                        } else {
+                            "${drawnDistanceMeters.toInt()} m"
+                        }
+                        Text(
+                            text = if (drawnPoints.isEmpty()) "点击地图划线测距" else "${drawnPoints.size}点 · $distLabel",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        if (drawnPoints.isNotEmpty()) {
+                            Text(
+                                "撤销",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { drawnPoints = drawnPoints.dropLast(1) }
+                                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                            )
+                            Text(
+                                "清空",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { drawnPoints = emptyList() }
+                                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                            )
+                        }
+                        Text(
+                            if (drawMode) "完成" else "续画",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable { drawMode = !drawMode }
+                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MapControlCircleButton(
+    label: String,
+    active: Boolean = false,
+    onClick: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier
+            .size(34.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        shape = CircleShape,
+        color = if (active) MaterialTheme.colorScheme.primary
+        else MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.92f),
+        shadowElevation = 2.dp,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = if (active) MaterialTheme.colorScheme.onPrimary
+                else MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
 }
 
 private fun ensureOverlayLayers(style: Style) {
@@ -347,6 +533,35 @@ private fun ensureOverlayLayers(style: Style) {
                 circleColor("#FFD600"),
                 circleStrokeColor("#161D17"),
                 circleStrokeWidth(2.5f),
+            )
+        )
+    }
+
+    if (style.getSource(MEASURE_LINE_SOURCE_ID) == null) {
+        style.addSource(GeoJsonSource(MEASURE_LINE_SOURCE_ID, FeatureCollection.fromFeatures(emptyArray())))
+    }
+    if (style.getLayer(MEASURE_LINE_LAYER_ID) == null) {
+        style.addLayer(
+            LineLayer(MEASURE_LINE_LAYER_ID, MEASURE_LINE_SOURCE_ID).withProperties(
+                lineColor("#FFB300"),
+                lineWidth(3.5f),
+                lineDasharray(arrayOf(2.0f, 1.2f)),
+                lineCap(Property.LINE_CAP_ROUND),
+                lineJoin(Property.LINE_JOIN_ROUND),
+            )
+        )
+    }
+
+    if (style.getSource(MEASURE_PTS_SOURCE_ID) == null) {
+        style.addSource(GeoJsonSource(MEASURE_PTS_SOURCE_ID, FeatureCollection.fromFeatures(emptyArray())))
+    }
+    if (style.getLayer(MEASURE_PTS_LAYER_ID) == null) {
+        style.addLayer(
+            CircleLayer(MEASURE_PTS_LAYER_ID, MEASURE_PTS_SOURCE_ID).withProperties(
+                circleRadius(5.5f),
+                circleColor("#FFB300"),
+                circleStrokeColor("#161D17"),
+                circleStrokeWidth(1.5f),
             )
         )
     }

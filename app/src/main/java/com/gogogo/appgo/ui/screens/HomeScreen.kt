@@ -28,7 +28,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -64,6 +66,9 @@ import com.gogogo.appgo.data.GpxAnalytics
 import com.gogogo.appgo.data.GpxParser
 import com.gogogo.appgo.domain.navigation.GpxNamePreset
 import com.gogogo.appgo.domain.navigation.GpxNameTemplate
+import com.gogogo.appgo.domain.navigation.GpxNameToken
+import com.gogogo.appgo.domain.navigation.GpxNameTokenType
+import com.gogogo.appgo.domain.navigation.SavedGpxPreset
 import com.gogogo.appgo.model.GpsLogMode
 import com.gogogo.appgo.model.GpsRecordStep
 import com.gogogo.appgo.model.WaypointCategory
@@ -102,14 +107,49 @@ fun HomeScreen(
     onAddWaypoint: (WaypointCategory, String, String, String?) -> Unit,
     onEnablePowerSaving: () -> Unit,
     onFinishRecording: () -> Unit,
+    onSaveCustomPreset: (SavedGpxPreset) -> Unit = {},
+    onDeleteCustomPreset: (String) -> Unit = {},
 ) {
     var periodInput by remember(uiState.gpsLogPeriodSeconds) { mutableStateOf(uiState.gpsLogPeriodSeconds.toString()) }
     var frequencyInput by remember(uiState.gpsLogFrequencyPerPeriod) { mutableStateOf(uiState.gpsLogFrequencyPerPeriod.toString()) }
     var timeDrawerExpanded by rememberSaveable { mutableStateOf(false) }
+    var builderExpanded by rememberSaveable { mutableStateOf(false) }
+    var setupMapExpanded by rememberSaveable { mutableStateOf(false) }
+    var setupBasemap by rememberSaveable { mutableStateOf(TrackMapBasemap.OPENTOPO_HIKING) }
+    var setupRecenterTrigger by remember { mutableIntStateOf(0) }
     var customSamplingExpanded by rememberSaveable { mutableStateOf(false) }
     var refDrawerExpanded by rememberSaveable { mutableStateOf(false) }
     var selectedTemplate by rememberSaveable { mutableStateOf(GpxNameTemplate.DATE) }
     var selectedActivity by rememberSaveable { mutableStateOf(GpxNamePreset.ACTIVITY_TAGS.first()) }
+    var customTokens by remember {
+        mutableStateOf(
+            listOf(
+                GpxNameToken(GpxNameTokenType.DATE),
+                GpxNameToken(GpxNameTokenType.LOCATION),
+                GpxNameToken(GpxNameTokenType.ACTIVITY),
+            )
+        )
+    }
+    var customLiteralDialogVisible by remember { mutableStateOf(false) }
+    var customLiteralInput by remember { mutableStateOf("") }
+    var savePresetDialogVisible by remember { mutableStateOf(false) }
+    var savePresetNameInput by remember { mutableStateOf("") }
+
+    fun applyTokens(tokens: List<GpxNameToken>, activity: String = selectedActivity) {
+        val now = LocalDateTime.now()
+        onDateTimeChange(now)
+        onFileNameChange(
+            GpxNamePreset.buildFromTokens(
+                tokens = tokens,
+                dateTime = now,
+                addressText = uiState.currentAddressText,
+                activityTag = activity,
+                altitudeMeters = if (uiState.hasAltitudeData) uiState.currentAltitude else null,
+                fallbackLat = uiState.currentLatitude,
+                fallbackLon = uiState.currentLongitude,
+            )
+        )
+    }
 
     when (uiState.gpsRecordStep) {
         GpsRecordStep.SELECT_MODE -> {
@@ -140,20 +180,35 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(stringResource(R.string.nav_record), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = if (uiState.hasLocationFix) MaterialTheme.colorScheme.primaryContainer
-                        else MaterialTheme.colorScheme.surfaceContainerHigh,
-                    ) {
-                        Text(
-                            text = if (uiState.hasLocationFix) {
-                                "GPS 已锁定" + (uiState.locationAccuracyMeters?.let { " ±${it.roundToInt()}m" } ?: "")
-                            } else "等待定位",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (uiState.hasLocationFix) MaterialTheme.colorScheme.onPrimaryContainer
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                        )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (uiState.hasAltitudeData) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            ) {
+                                Text(
+                                    text = "${uiState.currentAltitude.roundToInt()}m · ${uiState.altitudeSourceLabel}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (uiState.hasLocationFix) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        ) {
+                            Text(
+                                text = if (uiState.hasLocationFix) {
+                                    "GPS ±${uiState.locationAccuracyMeters?.roundToInt() ?: "--"}m"
+                                } else "等待定位",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (uiState.hasLocationFix) MaterialTheme.colorScheme.onPrimaryContainer
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            )
+                        }
                     }
                 }
 
@@ -294,6 +349,152 @@ fun HomeScreen(
                                         BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
                                     } else AssistChipDefaults.assistChipBorder(enabled = true),
                                 )
+                            }
+                        }
+
+                        // User-saved custom presets (one-tap reuse)
+                        if (uiState.savedGpxPresets.isNotEmpty()) {
+                            Text("我的预置模板（点击套用）", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                uiState.savedGpxPresets.forEach { preset ->
+                                    AssistChip(
+                                        onClick = {
+                                            customTokens = preset.tokens
+                                            applyTokens(preset.tokens)
+                                        },
+                                        label = { Text("★ ${preset.name}") },
+                                        border = AssistChipDefaults.assistChipBorder(enabled = true),
+                                    )
+                                }
+                            }
+                        }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                        // Modular custom token builder drawer (Date + Time + Location + Altitude + Activity + Custom String)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { builderExpanded = !builderExpanded }
+                                .padding(vertical = 2.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "自定义元模块组合（${customTokens.joinToString(" + ") { it.displayLabel() }}）",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                            )
+                            Text(
+                                if (builderExpanded) "收起 ▾" else "编辑 ▸",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        AnimatedVisibility(visible = builderExpanded) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text("已选组合（点击移除）：", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        customTokens.forEachIndexed { idx, tok ->
+                                            AssistChip(
+                                                onClick = {
+                                                    val next = customTokens.filterIndexed { i, _ -> i != idx }
+                                                    customTokens = next
+                                                    applyTokens(next)
+                                                },
+                                                label = { Text("${tok.displayLabel()} ×") },
+                                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                                            )
+                                        }
+                                    }
+                                    Text("添加元模块：", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        listOf(
+                                            GpxNameTokenType.DATE,
+                                            GpxNameTokenType.TIME,
+                                            GpxNameTokenType.LOCATION,
+                                            GpxNameTokenType.ACTIVITY,
+                                            GpxNameTokenType.ALTITUDE,
+                                        ).forEach { type ->
+                                            AssistChip(
+                                                onClick = {
+                                                    val next = customTokens + GpxNameToken(type)
+                                                    customTokens = next
+                                                    applyTokens(next)
+                                                },
+                                                label = { Text("+ ${type.label}") },
+                                                border = AssistChipDefaults.assistChipBorder(enabled = true),
+                                            )
+                                        }
+                                        AssistChip(
+                                            onClick = {
+                                                customLiteralInput = ""
+                                                customLiteralDialogVisible = true
+                                            },
+                                            label = { Text("+ 自定义词") },
+                                            border = AssistChipDefaults.assistChipBorder(enabled = true),
+                                        )
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Button(
+                                            modifier = Modifier.weight(1f),
+                                            enabled = customTokens.isNotEmpty(),
+                                            onClick = { applyTokens(customTokens) },
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                        ) { Text("套用组合") }
+                                        OutlinedButton(
+                                            modifier = Modifier.weight(1f),
+                                            enabled = customTokens.isNotEmpty(),
+                                            onClick = {
+                                                savePresetNameInput = ""
+                                                savePresetDialogVisible = true
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                        ) { Text("存为预置") }
+                                    }
+                                    if (uiState.savedGpxPresets.isNotEmpty()) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .horizontalScroll(rememberScrollState()),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            uiState.savedGpxPresets.forEach { preset ->
+                                                AssistChip(
+                                                    onClick = { onDeleteCustomPreset(preset.name) },
+                                                    label = { Text("删 ${preset.name} ×") },
+                                                    border = AssistChipDefaults.assistChipBorder(enabled = true),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
 
@@ -483,6 +684,50 @@ fun HomeScreen(
                         onClear = onClearReferenceRoute,
                     )
                 }
+
+                // Pre-trip interactive contour map & route-drawing/measure drawer
+                CollapsibleSectionCard(
+                    title = "等高线地图与划线测距",
+                    subtitle = "${setupBasemap.label} · 缩放 / 定位 / 划线测距",
+                    expanded = setupMapExpanded,
+                    onToggle = { setupMapExpanded = !setupMapExpanded },
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        TrackMapBasemap.entries
+                            .filter { it != TrackMapBasemap.OFFLINE_CANVAS }
+                            .forEach { basemap ->
+                                AssistChip(
+                                    onClick = { setupBasemap = basemap },
+                                    label = { Text(basemap.label) },
+                                    border = if (setupBasemap == basemap) {
+                                        BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                                    } else AssistChipDefaults.assistChipBorder(enabled = true),
+                                )
+                            }
+                    }
+                    val curLatLon = if (uiState.currentLatitude != null && uiState.currentLongitude != null) {
+                        uiState.currentLatitude to uiState.currentLongitude
+                    } else null
+                    MapLibreTrackView(
+                        points = uiState.gpsLogLivePoints,
+                        basemap = setupBasemap,
+                        referencePoints = uiState.referenceRoutePoints,
+                        waypoints = uiState.gpsLogLiveWaypoints,
+                        currentLocation = curLatLon,
+                        autoFollowCamera = false,
+                        recenterTrigger = setupRecenterTrigger,
+                        showControls = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(270.dp)
+                            .clip(RoundedCornerShape(12.dp)),
+                    )
+                }
             }
         }
 
@@ -611,6 +856,70 @@ fun HomeScreen(
             )
         }
     }
+    if (customLiteralDialogVisible) {
+        AlertDialog(
+            onDismissRequest = { customLiteralDialogVisible = false },
+            title = { Text("添加自定义命名字符串") },
+            text = {
+                OutlinedTextField(
+                    value = customLiteralInput,
+                    onValueChange = { customLiteralInput = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("例如: 西山环线 / 团队A / 测试") },
+                )
+            },
+            confirmButton = {
+                Button(
+                    enabled = customLiteralInput.isNotBlank(),
+                    onClick = {
+                        val next = customTokens + GpxNameToken(GpxNameTokenType.CUSTOM, customLiteralInput.trim())
+                        customTokens = next
+                        applyTokens(next)
+                        customLiteralDialogVisible = false
+                    },
+                ) { Text("添加") }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { customLiteralDialogVisible = false }) { Text("取消") }
+            },
+        )
+    }
+
+    if (savePresetDialogVisible) {
+        AlertDialog(
+            onDismissRequest = { savePresetDialogVisible = false },
+            title = { Text("保存为我的预置模板") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        "组合：${customTokens.joinToString(" + ") { it.displayLabel() }}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = savePresetNameInput,
+                        onValueChange = { savePresetNameInput = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text("预置名称（如：周末拉练）") },
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = savePresetNameInput.isNotBlank(),
+                    onClick = {
+                        onSaveCustomPreset(SavedGpxPreset(savePresetNameInput.trim(), customTokens))
+                        savePresetDialogVisible = false
+                    },
+                ) { Text("保存") }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { savePresetDialogVisible = false }) { Text("取消") }
+            },
+        )
+    }
 }
 
 @Composable
@@ -724,12 +1033,12 @@ private fun RecordRunningLayout(
     onFinish: () -> Unit,
     onBack: () -> Unit,
 ) {
-    var mapExpanded by rememberSaveable { mutableStateOf(false) }
+    var mapExpanded by rememberSaveable { mutableStateOf(true) }
     var refExpanded by rememberSaveable { mutableStateOf(false) }
     var addWaypointVisible by remember { mutableStateOf(false) }
     var keepScreenOn by rememberSaveable { mutableStateOf(false) }
     var touchLocked by rememberSaveable { mutableStateOf(false) }
-    var selectedBasemap by rememberSaveable { mutableStateOf(TrackMapBasemap.OPENTOPO) }
+    var selectedBasemap by rememberSaveable { mutableStateOf(TrackMapBasemap.OPENTOPO_HIKING) }
     var recenterTrigger by remember { mutableIntStateOf(0) }
 
     val view = LocalView.current
@@ -905,7 +1214,7 @@ private fun RecordRunningLayout(
                     )
                     LiveStatCell(
                         Modifier.weight(1f),
-                        "海拔",
+                        "海拔(${uiState.altitudeSourceLabel.take(4)})",
                         if (uiState.hasAltitudeData) "${"%.1f".format(uiState.currentAltitude)} m" else "--",
                     )
                     LiveStatCell(Modifier.weight(1f), "速度", "${"%.2f".format(uiState.currentSpeedMps)} m/s")
@@ -949,10 +1258,10 @@ private fun RecordRunningLayout(
             )
         }
 
-        // DRAWER: Live Map (default collapsed to save battery)
+        // DRAWER: Live Map (default expanded with contours + hiking trails + tactical controls!)
         CollapsibleSectionCard(
-            title = "实时轨迹地图",
-            subtitle = if (mapExpanded) selectedBasemap.label else "默认折叠以节省户外电量",
+            title = "实时等高线地图与划线测距",
+            subtitle = if (mapExpanded) "${selectedBasemap.label} · 右侧按钮可缩放/定位/划线" else "点击展开实时等高线地图",
             expanded = mapExpanded,
             onToggle = { mapExpanded = !mapExpanded },
         ) {
@@ -983,9 +1292,10 @@ private fun RecordRunningLayout(
                 currentLocation = currentLatLon,
                 autoFollowCamera = false,
                 recenterTrigger = recenterTrigger,
+                showControls = true,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(260.dp)
+                    .height(280.dp)
                     .clip(RoundedCornerShape(12.dp)),
             )
             Text(

@@ -99,7 +99,7 @@ fun DataPanelScreen(
     var calibrationExpanded by rememberSaveable { mutableStateOf(false) }
     var locationDetailsExpanded by rememberSaveable { mutableStateOf(false) }
     var mapDialogVisible by rememberSaveable { mutableStateOf(false) }
-    var mapBasemap by rememberSaveable { mutableStateOf(TrackMapBasemap.OPENTOPO) }
+    var mapBasemap by rememberSaveable { mutableStateOf(TrackMapBasemap.OPENTOPO_HIKING) }
     var copiedNotice by remember { mutableStateOf("") }
 
     // Outdoor compass bearing lock & clinometer tare
@@ -792,6 +792,7 @@ fun DataPanelScreen(
                         currentLocation = currentLatLon,
                         autoFollowCamera = false,
                         recenterTrigger = recenterTrigger,
+                        showControls = true,
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)

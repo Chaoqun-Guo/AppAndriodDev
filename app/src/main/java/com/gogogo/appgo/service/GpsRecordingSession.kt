@@ -29,6 +29,8 @@ data class GpsRecordingSessionState(
     val lowBatteryWarning: Boolean = false,
     val voiceMilestonesEnabled: Boolean = false,
     val currentHeartRateBpm: Int? = null,
+    val seaLevelPressureHpa: Float? = null,
+    val barometricOffsetMeters: Double? = null,
 )
 
 /**

@@ -2,6 +2,9 @@ package com.gogogo.appgo
 
 import com.gogogo.appgo.domain.navigation.GpxNamePreset
 import com.gogogo.appgo.domain.navigation.GpxNameTemplate
+import com.gogogo.appgo.domain.navigation.GpxNameToken
+import com.gogogo.appgo.domain.navigation.GpxNameTokenType
+import com.gogogo.appgo.domain.navigation.SavedGpxPreset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -50,5 +53,45 @@ class GpxNamePresetTest {
             fallbackLon = 116.40,
         )
         assertTrue("Expected coordinate fallback, got $result", result.contains("39p90") && result.endsWith("_徒步"))
+    }
+
+    @Test
+    fun buildFromTokens_composesCustomOrderWithAltitudeAndLiteral() {
+        val tokens = listOf(
+            GpxNameToken(GpxNameTokenType.DATE),
+            GpxNameToken(GpxNameTokenType.TIME),
+            GpxNameToken(GpxNameTokenType.CUSTOM, "西山大环线"),
+            GpxNameToken(GpxNameTokenType.LOCATION),
+            GpxNameToken(GpxNameTokenType.ALTITUDE),
+            GpxNameToken(GpxNameTokenType.ACTIVITY),
+        )
+        val built = GpxNamePreset.buildFromTokens(
+            tokens = tokens,
+            dateTime = sampleTime,
+            addressText = "中国北京市海淀区",
+            activityTag = "越野",
+            altitudeMeters = 456.7,
+        )
+        assertEquals("20261225_1354_西山大环线_北京_457m_越野", built)
+    }
+
+    @Test
+    fun encodeDecodePresets_roundTripsCustomPresets() {
+        val list = listOf(
+            SavedGpxPreset(
+                name = "周末拉练",
+                tokens = listOf(
+                    GpxNameToken(GpxNameTokenType.DATE),
+                    GpxNameToken(GpxNameTokenType.CUSTOM, "香山线"),
+                    GpxNameToken(GpxNameTokenType.ACTIVITY),
+                ),
+            ),
+        )
+        val encoded = GpxNamePreset.encodePresets(list)
+        val decoded = GpxNamePreset.decodePresets(encoded)
+        assertEquals(1, decoded.size)
+        assertEquals("周末拉练", decoded[0].name)
+        assertEquals(3, decoded[0].tokens.size)
+        assertEquals("香山线", decoded[0].tokens[1].customText)
     }
 }

@@ -802,7 +802,7 @@ private fun GpxTrackDetailView(
     var confirmCleanVisible by remember { mutableStateOf(false) }
     var trimDialogVisible by remember { mutableStateOf(false) }
     var trimRange by remember(detail.fileName) { mutableStateOf(0f..1f) }
-    var selectedBasemap by rememberSaveable { mutableStateOf(TrackMapBasemap.OPENTOPO) }
+    var selectedBasemap by rememberSaveable { mutableStateOf(TrackMapBasemap.OPENTOPO_HIKING) }
     var moreStatsExpanded by rememberSaveable { mutableStateOf(false) }
     var elevationExpanded by rememberSaveable { mutableStateOf(false) }
     var splitsExpanded by rememberSaveable { mutableStateOf(false) }
@@ -895,6 +895,7 @@ private fun GpxTrackDetailView(
                         basemap = selectedBasemap,
                         waypoints = detail.waypoints,
                         highlightPoint = highlightEntry?.point,
+                        showControls = true,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(280.dp)
