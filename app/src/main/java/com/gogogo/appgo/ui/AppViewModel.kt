@@ -42,6 +42,8 @@ import com.gogogo.appgo.data.SecureSecretStore
 import com.gogogo.appgo.data.TrackPosterRenderer
 import com.gogogo.appgo.data.WeatherCacheStore
 import com.gogogo.appgo.domain.navigation.OffRouteDetector
+import com.gogogo.appgo.domain.navigation.RouteProgress
+import com.gogogo.appgo.domain.navigation.RouteProgressCalculator
 import com.gogogo.appgo.domain.navigation.TrackCleaner
 import com.gogogo.appgo.domain.navigation.TrackEditor
 import com.gogogo.appgo.domain.navigation.WaypointProximityDetector
@@ -171,6 +173,7 @@ data class AppUiState(
     val nearbyWaypointHint: String = "",
     val offRouteThresholdMeters: Int = 20,
     val offRouteDistanceMeters: Double? = null,
+    val routeProgress: RouteProgress? = null,
     val isOffRoute: Boolean = false,
     val offRouteAlertEnabled: Boolean = true,
     val batteryPercent: Int? = null,
@@ -1791,6 +1794,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 referenceRouteWaypoints = emptyList(),
                 nearbyWaypointHint = "",
                 offRouteDistanceMeters = null,
+                routeProgress = null,
                 isOffRoute = false,
                 trackBackActive = false,
                 trackBackGuidance = null,
@@ -1893,9 +1897,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             thresholdMeters = state.offRouteThresholdMeters.toDouble(),
         ) ?: return
 
+        val progress = RouteProgressCalculator.compute(
+            currentLat = location.latitude,
+            currentLon = location.longitude,
+            referencePoints = refPoints,
+        )
+
         _uiState.update {
             it.copy(
                 offRouteDistanceMeters = evaluation.distanceMeters,
+                routeProgress = progress,
                 isOffRoute = evaluation.isOffRoute,
             )
         }
@@ -2001,6 +2012,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                             gpsLogDetail = if (it.gpsLogDetail?.fileName == fileName) null else it.gpsLogDetail,
                             referenceRouteFileName = if (wasRef) null else it.referenceRouteFileName,
                             referenceRoutePoints = if (wasRef) emptyList() else it.referenceRoutePoints,
+                            referenceRouteWaypoints = if (wasRef) emptyList() else it.referenceRouteWaypoints,
+                            routeProgress = if (wasRef) null else it.routeProgress,
                             trackBackActive = if (wasRef) false else it.trackBackActive,
                         )
                     }

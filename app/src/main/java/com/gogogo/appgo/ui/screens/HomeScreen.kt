@@ -34,6 +34,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -59,6 +60,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.gogogo.appgo.R
+import com.gogogo.appgo.data.GpxAnalytics
 import com.gogogo.appgo.data.GpxParser
 import com.gogogo.appgo.domain.navigation.GpxNamePreset
 import com.gogogo.appgo.domain.navigation.GpxNameTemplate
@@ -659,6 +661,10 @@ private fun ReferenceRouteDrawer(
         if (tb != null) {
             append(" · 返航 ${formatDistance(tb.distanceToStartMeters)} ${azimuthDirection(tb.bearingToStartDegrees)}")
         }
+        val prog = uiState.routeProgress
+        if (prog != null) {
+            append(" · 剩 ${formatDistance(prog.remainingDistanceMeters)}")
+        }
     }
     CollapsibleSectionCard(
         title = "导航参考：${uiState.referenceRouteFileName ?: ""}",
@@ -667,6 +673,25 @@ private fun ReferenceRouteDrawer(
         expanded = expanded,
         onToggle = onToggle,
     ) {
+        uiState.routeProgress?.let { prog ->
+            val pct = (prog.progressFraction * 100f).toInt().coerceIn(0, 100)
+            val etaText = prog.estimatedRemainingSeconds?.let { GpxAnalytics.formatCompactDuration(it) } ?: "--"
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                LinearProgressIndicator(
+                    progress = { prog.progressFraction.coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    LiveStatCell(Modifier.weight(1f), "进度", "$pct%")
+                    LiveStatCell(Modifier.weight(1f), "剩余距离", formatDistance(prog.remainingDistanceMeters))
+                    LiveStatCell(Modifier.weight(1f), "剩余爬升", "${prog.remainingElevationGainMeters.toInt()} m")
+                    LiveStatCell(Modifier.weight(1f), "预估剩余", etaText)
+                }
+            }
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
