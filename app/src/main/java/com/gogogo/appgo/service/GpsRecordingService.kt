@@ -31,6 +31,7 @@ import com.gogogo.appgo.domain.navigation.GpsQualityFilter
 import com.gogogo.appgo.domain.navigation.OffRouteDetector
 import com.gogogo.appgo.domain.replay.ReplayDomain
 import com.gogogo.appgo.model.GpsTrackPoint
+import com.gogogo.appgo.widget.AppGoWidgetProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -184,6 +185,8 @@ class GpsRecordingService : Service() {
         if (GpsRecordingSession.state.value.isRunning) {
             GpsRecordingSession.update { it.copy(isRunning = false) }
         }
+        AppGoWidgetProvider.refreshAll(this)
+        RecordTileService.requestRefresh(this)
         super.onDestroy()
     }
 
@@ -234,6 +237,8 @@ class GpsRecordingService : Service() {
                 isError = false,
             )
         }
+        AppGoWidgetProvider.refreshAll(this)
+        RecordTileService.requestRefresh(this)
 
         recordJob?.cancel()
         recordJob = serviceScope.launch {
@@ -336,6 +341,8 @@ class GpsRecordingService : Service() {
                                         )
                                     }
                                     updateOngoingNotification(fileName, count, "已记录 $count 点")
+                                    AppGoWidgetProvider.refreshAll(this@GpsRecordingService)
+                                    RecordTileService.requestRefresh(this@GpsRecordingService)
                                 }
                                 .onFailure { err ->
                                     val msg = "写入失败: ${err.message ?: "GPX 异常"}"
