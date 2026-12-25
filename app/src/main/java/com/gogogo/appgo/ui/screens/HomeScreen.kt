@@ -689,7 +689,7 @@ fun HomeScreen(
 
                 // Pre-trip interactive contour map & route-drawing/measure drawer
                 CollapsibleSectionCard(
-                    title = "等高线地图与划线测距",
+                    title = androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.record_map_drawer_title),
                     subtitle = "${setupBasemap.label} · 缩放 / 定位 / 划线测距",
                     expanded = setupMapExpanded,
                     onToggle = { setupMapExpanded = !setupMapExpanded },
@@ -1033,7 +1033,12 @@ private fun ReferenceRouteDrawer(
                 enabled = uiState.offlineActiveDownloads.size < com.gogogo.appgo.data.OfflineMapManager.MAX_CONCURRENT_DOWNLOADS,
                 onClick = onDownloadCorridor,
             ) {
-                Text("沿路线一键缓存离线地图（约 ${"%.1f".format(corridorEstimate.estimatedMb)} MB · 含等高线）")
+                Text(
+                    androidx.compose.ui.res.stringResource(
+                        com.gogogo.appgo.R.string.record_corridor_cache_btn,
+                        "%.1f".format(corridorEstimate.estimatedMb),
+                    )
+                )
             }
             if (uiState.offlineMapStatus.isNotBlank()) {
                 Text(

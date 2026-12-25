@@ -269,6 +269,18 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             onBackupRestored = ::refreshGpsLogFiles,
         )
     }
+    private val trackHistoryCoordinator by lazy {
+        com.gogogo.appgo.ui.coordinator.TrackHistoryCoordinator(
+            app = getApplication(),
+            scope = viewModelScope,
+            gpsLogRepository = gpsLogRepository,
+            locationCachePrefs = locationCachePrefs,
+            uiState = _uiState,
+            resolveAddressText = ::resolveAddressText,
+            stopAutoRecordingIfActive = ::stopAutoGpsRecording,
+            syncOffRouteSettings = ::syncOffRouteSettingsToSession,
+        )
+    }
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
 
     private var sensorStatusJob: Job? = null
@@ -1051,302 +1063,21 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun restoreBackupFromUri(uri: Uri) = safetyCommsCoordinator.restoreBackupFromUri(uri)
 
-    fun refreshGpsLogFiles() {
-        viewModelScope.launch {
-            val rawFiles = gpsLogRepository.listFiles()
-            val filesWithCache = rawFiles.map { item ->
-                val cached = locationCachePrefs.getString(item.name, null)
-                val fallback = if (item.startLatitude != null && item.startLongitude != null) {
-                    "${"%.4f".format(Locale.US, item.startLatitude)}, ${"%.4f".format(Locale.US, item.startLongitude)}"
-                } else {
-                    ""
-                }
-                item.copy(locationLabel = cached?.takeIf { it.isNotBlank() } ?: fallback)
-            }
-            _uiState.update { state ->
-                val selected = when {
-                    state.gpsLogSelectedFile != null && filesWithCache.any { it.name == state.gpsLogSelectedFile } -> state.gpsLogSelectedFile
-                    else -> filesWithCache.firstOrNull()?.name
-                }
-                val active = state.gpsLogCurrentFile?.takeIf { cur -> filesWithCache.any { it.name == cur } }
-                state.copy(
-                    gpsLogFiles = filesWithCache,
-                    gpsLogSelectedFile = selected,
-                    gpsLogCurrentFile = active,
-                )
-            }
-            resolveMissingGpxLocations(rawFiles)
-            computeGpxFileSummaries(rawFiles)
-        }
-    }
+    fun refreshGpsLogFiles() = trackHistoryCoordinator.refreshFiles()
 
-    private fun computeGpxFileSummaries(files: List<GpsLogFileItem>) {
-        if (files.isEmpty()) return
-        viewModelScope.launch(Dispatchers.IO) {
-            val summaries = mutableMapOf<String, Triple<Double, Double, Long>>()
-            files.forEach { item ->
-                gpsLogRepository.readFileDetail(item.name).onSuccess { detail ->
-                    summaries[item.name] = Triple(
-                        detail.totalDistanceMeters,
-                        detail.elevationGainMeters,
-                        detail.durationSeconds,
-                    )
-                }
-            }
-            if (summaries.isNotEmpty()) {
-                _uiState.update { state ->
-                    state.copy(
-                        gpsLogFiles = state.gpsLogFiles.map { f ->
-                            val s = summaries[f.name]
-                            if (s != null) {
-                                f.copy(
-                                    totalDistanceMeters = s.first,
-                                    totalElevationGainMeters = s.second,
-                                    durationSeconds = s.third,
-                                )
-                            } else f
-                        }
-                    )
-                }
-            }
-        }
-    }
+    fun selectGpsLogFile(fileName: String) = trackHistoryCoordinator.selectFile(fileName)
 
-    private fun resolveMissingGpxLocations(files: List<GpsLogFileItem>) {
-        val pending = files.filter { item ->
-            item.startLatitude != null &&
-                item.startLongitude != null &&
-                locationCachePrefs.getString(item.name, null).isNullOrBlank()
-        }
-        if (pending.isEmpty()) return
+    fun openGpsLogDetail(fileName: String) = trackHistoryCoordinator.openDetail(fileName)
 
-        viewModelScope.launch(Dispatchers.IO) {
-            pending.forEach { item ->
-                val lat = item.startLatitude ?: return@forEach
-                val lon = item.startLongitude ?: return@forEach
-                val tempLocation = Location("gpx-start").apply {
-                    latitude = lat
-                    longitude = lon
-                }
-                val resolved = runCatching { resolveAddressText(tempLocation) }.getOrDefault("")
-                if (resolved.isNotBlank()) {
-                    locationCachePrefs.edit().putString(item.name, resolved).apply()
-                    _uiState.update { state ->
-                        state.copy(
-                            gpsLogFiles = state.gpsLogFiles.map { f ->
-                                if (f.name == item.name) f.copy(locationLabel = resolved) else f
-                            }
-                        )
-                    }
-                }
-            }
-        }
-    }
+    fun cleanGpxTrack(fileName: String) = trackHistoryCoordinator.cleanTrack(fileName)
 
-    fun selectGpsLogFile(fileName: String) {
-        viewModelScope.launch {
-            val count = gpsLogRepository.countTrackPoints(fileName)
-            _uiState.update {
-                it.copy(
-                    gpsLogSelectedFile = fileName,
-                    gpsLogStatus = "已选中 $fileName（$count 个轨迹点）",
-                    gpsLogStatusIsError = false,
-                )
-            }
-        }
-    }
+    fun trimGpsLogTrack(fileName: String, startFraction: Float, endFraction: Float) = trackHistoryCoordinator.trimTrack(fileName, startFraction, endFraction)
 
-    fun openGpsLogDetail(fileName: String) {
-        _uiState.update {
-            it.copy(
-                gpsLogSelectedFile = fileName,
-                gpsLogDetailLoading = true,
-            )
-        }
-        viewModelScope.launch {
-            gpsLogRepository.readFileDetail(fileName)
-                .onSuccess { detail ->
-                    _uiState.update {
-                        it.copy(
-                            gpsLogDetail = detail,
-                            gpsLogDetailLoading = false,
-                            gpsLogStatus = "已加载轨迹预览：$fileName（${detail.points.size} 点）",
-                            gpsLogStatusIsError = false,
-                        )
-                    }
-                }
-                .onFailure { err ->
-                    _uiState.update {
-                        it.copy(
-                            gpsLogDetailLoading = false,
-                            gpsLogStatus = "解析 GPX 失败: ${err.message ?: "格式异常"}",
-                            gpsLogStatusIsError = true,
-                        )
-                    }
-                }
-        }
-    }
+    fun mergeGpsLogTracks(fileNames: List<String>, mergedNameInput: String) = trackHistoryCoordinator.mergeTracks(fileNames, mergedNameInput)
 
-    fun cleanGpxTrack(fileName: String) {
-        val currentDetail = _uiState.value.gpsLogDetail ?: return
-        if (currentDetail.fileName != fileName) return
-        val cleanResult = TrackCleaner.clean(currentDetail.points)
-        if (cleanResult.totalRemoved == 0) {
-            _uiState.update {
-                it.copy(gpsLogStatus = "轨迹质量良好，未检测到漂移飞点或重复点", gpsLogStatusIsError = false)
-            }
-            return
-        }
-        viewModelScope.launch {
-            gpsLogRepository.rewriteCleanedTrack(
-                fileName = fileName,
-                trackName = currentDetail.trackName,
-                points = cleanResult.cleanedPoints,
-                waypoints = currentDetail.waypoints,
-            ).onSuccess { remaining ->
-                _uiState.update {
-                    it.copy(
-                        gpsLogStatus = "已清理 ${cleanResult.removedSpikes} 个飞点、${cleanResult.removedDuplicates} 个重复点（保留 $remaining 点）",
-                        gpsLogStatusIsError = false,
-                    )
-                }
-                openGpsLogDetail(fileName)
-                refreshGpsLogFiles()
-            }.onFailure { err ->
-                _uiState.update {
-                    it.copy(
-                        gpsLogStatus = "清理失败: ${err.message ?: "写入异常"}",
-                        gpsLogStatusIsError = true,
-                    )
-                }
-            }
-        }
-    }
+    fun shareTrackPoster(detail: GpxTrackDetail) = trackHistoryCoordinator.sharePoster(detail)
 
-    fun trimGpsLogTrack(fileName: String, startFraction: Float, endFraction: Float) {
-        val currentDetail = _uiState.value.gpsLogDetail ?: return
-        if (currentDetail.fileName != fileName) return
-        val edited = TrackEditor.trim(
-            points = currentDetail.points,
-            waypoints = currentDetail.waypoints,
-            startFraction = startFraction,
-            endFraction = endFraction,
-        )
-        if (edited.points.size < 2) {
-            _uiState.update { it.copy(gpsLogStatus = "裁剪后轨迹点不足，请扩大范围", gpsLogStatusIsError = true) }
-            return
-        }
-        val baseName = fileName.removeSuffix(".gpx") + "_裁剪"
-        viewModelScope.launch {
-            gpsLogRepository.saveTrackAsNewFile(
-                desiredName = baseName,
-                trackName = "${currentDetail.trackName} (裁剪)",
-                points = edited.points,
-                waypoints = edited.waypoints,
-            ).onSuccess { newName ->
-                _uiState.update {
-                    it.copy(
-                        gpsLogStatus = "已保存裁剪副本：$newName（${edited.points.size} 点）",
-                        gpsLogStatusIsError = false,
-                    )
-                }
-                refreshGpsLogFiles()
-                openGpsLogDetail(newName)
-            }.onFailure { err ->
-                _uiState.update {
-                    it.copy(
-                        gpsLogStatus = "裁剪保存失败: ${err.message ?: "写入异常"}",
-                        gpsLogStatusIsError = true,
-                    )
-                }
-            }
-        }
-    }
-
-    fun mergeGpsLogTracks(fileNames: List<String>, mergedNameInput: String) {
-        if (fileNames.size < 2) {
-            _uiState.update { it.copy(gpsLogStatus = "请至少选择 2 条轨迹进行合并", gpsLogStatusIsError = true) }
-            return
-        }
-        viewModelScope.launch {
-            val loaded = mutableListOf<Pair<List<GpsTrackPoint>, List<GpsWaypoint>>>()
-            fileNames.forEach { name ->
-                gpsLogRepository.readFileDetail(name).onSuccess { detail ->
-                    loaded.add(detail.points to detail.waypoints)
-                }
-            }
-            val merged = TrackEditor.merge(loaded)
-            if (merged.points.isEmpty()) {
-                _uiState.update { it.copy(gpsLogStatus = "所选轨迹无有效坐标点，无法合并", gpsLogStatusIsError = true) }
-                return@launch
-            }
-            val defaultName = "合并_${java.time.LocalDate.now().toString().replace("-", "")}"
-            val desired = mergedNameInput.trim().ifBlank { defaultName }
-            gpsLogRepository.saveTrackAsNewFile(
-                desiredName = desired,
-                trackName = desired,
-                points = merged.points,
-                waypoints = merged.waypoints,
-            ).onSuccess { newName ->
-                _uiState.update {
-                    it.copy(
-                        gpsLogStatus = "已合并 ${loaded.size} 条轨迹 -> $newName（${merged.points.size} 点，${merged.waypoints.size} 航点）",
-                        gpsLogStatusIsError = false,
-                    )
-                }
-                refreshGpsLogFiles()
-            }.onFailure { err ->
-                _uiState.update {
-                    it.copy(
-                        gpsLogStatus = "合并失败: ${err.message ?: "写入异常"}",
-                        gpsLogStatusIsError = true,
-                    )
-                }
-            }
-        }
-    }
-
-    fun shareTrackPoster(detail: GpxTrackDetail) {
-        viewModelScope.launch(Dispatchers.IO) {
-            runCatching {
-                val locLabel = locationCachePrefs.getString(detail.fileName, "").orEmpty()
-                val pngFile = TrackPosterRenderer.renderPosterPng(getApplication(), detail, locLabel)
-                val ctx = getApplication<Application>()
-                val authority = "${ctx.packageName}.fileprovider"
-                val uri = FileProvider.getUriForFile(ctx, authority, pngFile)
-                val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                    type = "image/png"
-                    putExtra(Intent.EXTRA_STREAM, uri)
-                    putExtra(Intent.EXTRA_SUBJECT, "${detail.trackName} · AppGo")
-                    clipData = ClipData.newRawUri(pngFile.name, uri)
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-                val chooser = Intent.createChooser(sendIntent, "分享轨迹海报").apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-                ctx.startActivity(chooser)
-                pngFile.name
-            }.onSuccess { posterName ->
-                _uiState.update {
-                    it.copy(
-                        gpsLogStatus = "已生成离线轨迹海报：$posterName",
-                        gpsLogStatusIsError = false,
-                    )
-                }
-            }.onFailure { err ->
-                _uiState.update {
-                    it.copy(
-                        gpsLogStatus = "生成海报失败: ${err.message ?: "未知错误"}",
-                        gpsLogStatusIsError = true,
-                    )
-                }
-            }
-        }
-    }
-
-    fun closeGpsLogDetail() {
-        _uiState.update { it.copy(gpsLogDetail = null, gpsLogDetailLoading = false) }
-    }
+    fun closeGpsLogDetail() = trackHistoryCoordinator.closeDetail()
 
     fun setReferenceRoute(fileName: String) {
         viewModelScope.launch {
@@ -1545,255 +1276,19 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun renameGpsLogFile(oldName: String, newNameInput: String) {
-        viewModelScope.launch {
-            gpsLogRepository.renameFile(oldName, newNameInput)
-                .onSuccess { newName ->
-                    val cached = locationCachePrefs.getString(oldName, null)
-                    if (cached != null) {
-                        locationCachePrefs.edit().remove(oldName).putString(newName, cached).apply()
-                    }
-                    _uiState.update {
-                        it.copy(
-                            gpsLogStatus = if (newName == oldName) "文件名未变化" else "重命名成功: $oldName -> $newName",
-                            gpsLogStatusIsError = false,
-                            gpsLogCurrentFile = if (it.gpsLogCurrentFile == oldName) newName else it.gpsLogCurrentFile,
-                            gpsLogSelectedFile = if (it.gpsLogSelectedFile == oldName) newName else it.gpsLogSelectedFile,
-                            referenceRouteFileName = if (it.referenceRouteFileName == oldName) newName else it.referenceRouteFileName,
-                            gpsLogDetail = if (it.gpsLogDetail?.fileName == oldName) {
-                                it.gpsLogDetail?.copy(fileName = newName)
-                            } else it.gpsLogDetail,
-                        )
-                    }
-                    syncOffRouteSettingsToSession()
-                    refreshGpsLogFiles()
-                }
-                .onFailure { throwable ->
-                    _uiState.update {
-                        it.copy(
-                            gpsLogStatus = "重命名失败: ${throwable.message ?: "未知错误"}",
-                            gpsLogStatusIsError = true,
-                        )
-                    }
-                }
-        }
-    }
+    fun renameGpsLogFile(oldName: String, newNameInput: String) = trackHistoryCoordinator.renameFile(oldName, newNameInput)
 
-    fun deleteGpsLogFile(fileName: String) {
-        if (_uiState.value.gpsLogCurrentFile == fileName && _uiState.value.gpsLogAutoRunning) {
-            stopAutoGpsRecording()
-        }
-        viewModelScope.launch {
-            gpsLogRepository.deleteFile(fileName)
-                .onSuccess {
-                    locationCachePrefs.edit().remove(fileName).apply()
-                    val wasCurrent = _uiState.value.gpsLogCurrentFile == fileName
-                    val wasRef = _uiState.value.referenceRouteFileName == fileName
-                    if (wasCurrent) {
-                        GpsRecordingSession.resetStatus()
-                    }
-                    _uiState.update {
-                        it.copy(
-                            gpsLogStatus = "删除成功: $fileName",
-                            gpsLogStatusIsError = false,
-                            gpsLogCurrentFile = if (wasCurrent) null else it.gpsLogCurrentFile,
-                            gpsLogPointCount = if (wasCurrent) 0 else it.gpsLogPointCount,
-                            gpsLogLivePoints = if (wasCurrent) emptyList() else it.gpsLogLivePoints,
-                            gpsLogLiveWaypoints = if (wasCurrent) emptyList() else it.gpsLogLiveWaypoints,
-                            gpsRecordStep = if (wasCurrent) GpsRecordStep.SELECT_MODE else it.gpsRecordStep,
-                            gpsLogSelectedFile = if (it.gpsLogSelectedFile == fileName) null else it.gpsLogSelectedFile,
-                            gpsLogDetail = if (it.gpsLogDetail?.fileName == fileName) null else it.gpsLogDetail,
-                            referenceRouteFileName = if (wasRef) null else it.referenceRouteFileName,
-                            referenceRoutePoints = if (wasRef) emptyList() else it.referenceRoutePoints,
-                            referenceRouteWaypoints = if (wasRef) emptyList() else it.referenceRouteWaypoints,
-                            routeProgress = if (wasRef) null else it.routeProgress,
-                            trackBackActive = if (wasRef) false else it.trackBackActive,
-                        )
-                    }
-                    if (wasRef) {
-                        syncOffRouteSettingsToSession()
-                    }
-                    refreshGpsLogFiles()
-                }
-                .onFailure { throwable ->
-                    _uiState.update {
-                        it.copy(
-                            gpsLogStatus = "删除失败: ${throwable.message ?: "未知错误"}",
-                            gpsLogStatusIsError = true,
-                        )
-                    }
-                }
-        }
-    }
+    fun deleteGpsLogFile(fileName: String) = trackHistoryCoordinator.deleteFile(fileName)
 
-    fun shareGpsLogFile(fileName: String) {
-        viewModelScope.launch {
-            gpsLogRepository.resolveShareFile(fileName)
-                .onSuccess { file ->
-                    val ctx = getApplication<Application>()
-                    runCatching {
-                        val authority = "${ctx.packageName}.fileprovider"
-                        val uri = FileProvider.getUriForFile(ctx, authority, file)
-                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                            type = "application/gpx+xml"
-                            putExtra(Intent.EXTRA_STREAM, uri)
-                            putExtra(Intent.EXTRA_SUBJECT, file.name)
-                            clipData = ClipData.newRawUri(file.name, uri)
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        }
-                        val chooser = Intent.createChooser(sendIntent, "分享 GPX 轨迹").apply {
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        }
-                        ctx.startActivity(chooser)
-                    }.onFailure { err ->
-                        _uiState.update {
-                            it.copy(
-                                gpsLogStatus = "分享失败: ${err.message ?: "无法打开分享面板"}",
-                                gpsLogStatusIsError = true,
-                            )
-                        }
-                    }
-                }
-                .onFailure { err ->
-                    _uiState.update {
-                        it.copy(
-                            gpsLogStatus = "分享失败: ${err.message ?: "文件不存在"}",
-                            gpsLogStatusIsError = true,
-                        )
-                    }
-                }
-        }
-    }
+    fun shareGpsLogFile(fileName: String) = trackHistoryCoordinator.shareFile(fileName)
 
-    fun exportGpsLogFile(fileName: String) {
-        viewModelScope.launch {
-            gpsLogRepository.exportToInternal(fileName)
-                .onSuccess { target ->
-                    _uiState.update {
-                        it.copy(
-                            gpsLogStatus = "已导出至应用目录: ${target.absolutePath}",
-                            gpsLogStatusIsError = false,
-                        )
-                    }
-                }
-                .onFailure { throwable ->
-                    _uiState.update {
-                        it.copy(
-                            gpsLogStatus = "导出失败: ${throwable.message ?: "未知错误"}",
-                            gpsLogStatusIsError = true,
-                        )
-                    }
-                }
-        }
-    }
+    fun exportGpsLogFile(fileName: String) = trackHistoryCoordinator.exportFile(fileName)
 
-    fun exportGpsLogFileToUri(fileName: String, uri: Uri) {
-        viewModelScope.launch {
-            val resolver = getApplication<Application>().contentResolver
-            val streamResult = withContext(Dispatchers.IO) {
-                runCatching {
-                    resolver.openOutputStream(uri) ?: error("无法打开导出目标")
-                }
-            }
-            streamResult.fold(
-                onSuccess = { out ->
-                    gpsLogRepository.exportToStream(fileName, out)
-                        .onSuccess {
-                            _uiState.update {
-                                it.copy(
-                                    gpsLogStatus = "导出成功: $fileName",
-                                    gpsLogStatusIsError = false,
-                                )
-                            }
-                        }
-                        .onFailure { err ->
-                            _uiState.update {
-                                it.copy(
-                                    gpsLogStatus = "导出失败: ${err.message ?: "未知错误"}",
-                                    gpsLogStatusIsError = true,
-                                )
-                            }
-                        }
-                },
-                onFailure = { err ->
-                    _uiState.update {
-                        it.copy(
-                            gpsLogStatus = "导出失败: ${err.message ?: "无法写入所选位置"}",
-                            gpsLogStatusIsError = true,
-                        )
-                    }
-                },
-            )
-        }
-    }
+    fun exportGpsLogFileToUri(fileName: String, uri: Uri) = trackHistoryCoordinator.exportFileToUri(fileName, uri)
 
-    fun importGpsLogFileFromUri(uri: Uri, convertGcj02ToWgs84: Boolean = false) {
-        viewModelScope.launch {
-            val resolver = getApplication<Application>().contentResolver
-            val name = withContext(Dispatchers.IO) { queryDisplayName(uri) ?: "imported.gpx" }
-            val streamResult = withContext(Dispatchers.IO) {
-                runCatching { resolver.openInputStream(uri) ?: error("无法读取所选文件") }
-            }
-            streamResult.fold(
-                onSuccess = { input ->
-                    gpsLogRepository.importFromStream(name, input, convertGcj02ToWgs84)
-                        .onSuccess { result ->
-                            val convTag = if (result.convertedFromGcj02) " · 已转 WGS-84" else ""
-                            _uiState.update {
-                                it.copy(
-                                    gpsLogStatus = "导入成功 (${result.importFormat.label}${convTag}): ${result.fileItem.name}（${result.pointCount} 个轨迹点）",
-                                    gpsLogStatusIsError = false,
-                                    gpsLogSelectedFile = result.fileItem.name,
-                                )
-                            }
-                            refreshGpsLogFiles()
-                        }
-                        .onFailure { err ->
-                            _uiState.update {
-                                it.copy(
-                                    gpsLogStatus = "导入失败: ${err.message ?: "未知错误"}",
-                                    gpsLogStatusIsError = true,
-                                )
-                            }
-                        }
-                },
-                onFailure = { err ->
-                    _uiState.update {
-                        it.copy(
-                            gpsLogStatus = "导入失败: ${err.message ?: "未知错误"}",
-                            gpsLogStatusIsError = true,
-                        )
-                    }
-                },
-            )
-        }
-    }
+    fun importGpsLogFileFromUri(uri: Uri, convertGcj02ToWgs84: Boolean = false) = trackHistoryCoordinator.importFileFromUri(uri, convertGcj02ToWgs84)
 
-    fun importGpsLogFile(convertGcj02ToWgs84: Boolean = false) {
-        val path = _uiState.value.gpsLogImportPath
-        viewModelScope.launch {
-            gpsLogRepository.importFromPath(path, convertGcj02ToWgs84)
-                .onSuccess { result ->
-                    val convTag = if (result.convertedFromGcj02) " · 已转 WGS-84" else ""
-                    _uiState.update {
-                        it.copy(
-                            gpsLogStatus = "导入成功 (${result.importFormat.label}${convTag}): ${result.fileItem.name}（${result.pointCount} 个轨迹点）",
-                            gpsLogStatusIsError = false,
-                            gpsLogSelectedFile = result.fileItem.name,
-                        )
-                    }
-                    refreshGpsLogFiles()
-                }
-                .onFailure { throwable ->
-                    _uiState.update {
-                        it.copy(
-                            gpsLogStatus = "导入失败: ${throwable.message ?: "未知错误"}",
-                            gpsLogStatusIsError = true,
-                        )
-                    }
-                }
-        }
-    }
+    fun importGpsLogFile(convertGcj02ToWgs84: Boolean = false) = trackHistoryCoordinator.importFileFromPath(convertGcj02ToWgs84)
 
     fun setPanelRefreshIntervalSeconds(seconds: Int) {
         _uiState.update {
@@ -2140,18 +1635,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
             }
-    }
-
-    private fun queryDisplayName(uri: Uri): String? {
-        val resolver = getApplication<Application>().contentResolver
-        return runCatching {
-            resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                    if (idx >= 0) cursor.getString(idx) else null
-                } else null
-            }
-        }.getOrNull()
     }
 
     private fun startSensorStatusMonitor() {

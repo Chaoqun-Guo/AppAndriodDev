@@ -92,4 +92,20 @@
     <string name="profile_backup_restore">恢复备份</string>
     <string name="profile_nav_order_title">底部导航顺序</string>
     <string name="profile_nav_order_reset">重置默认顺序</string>
+
+    <!-- Wave 2 i18n: Screen headers & primary CTAs -->
+    <string name="panel_title">数据面板</string>
+    <string name="panel_baro_trend_title">气压走势（近 3 小时）</string>
+    <string name="panel_compass_title">指南针与坡度仪</string>
+    <string name="weather_title">天气</string>
+    <string name="weather_search_btn">查询</string>
+    <string name="record_start_auto_btn">开始自动轨迹记录（后台保活）</string>
+    <string name="record_manual_btn">手动打点记录</string>
+    <string name="record_map_drawer_title">等高线地图与划线测距</string>
+    <string name="record_corridor_cache_btn">沿路线一键缓存离线地图（约 %1$s MB · 含等高线）</string>
+    <string name="history_title">历史记录</string>
+    <string name="history_merge_btn">合并轨迹</string>
+    <string name="history_trim_btn">裁剪轨迹</string>
+    <string name="history_poster_btn">生成轨迹海报</string>
+    <string name="history_clean_btn">清理飞点</string>
 </resources>

@@ -92,4 +92,20 @@
     <string name="profile_backup_restore">Restore</string>
     <string name="profile_nav_order_title">Bottom Navigation Order</string>
     <string name="profile_nav_order_reset">Reset Default Order</string>
+
+    <!-- Wave 2 i18n: Screen headers & primary CTAs -->
+    <string name="panel_title">Dashboard</string>
+    <string name="panel_baro_trend_title">Barometer Trend (3h)</string>
+    <string name="panel_compass_title">Compass &amp; Clinometer</string>
+    <string name="weather_title">Weather</string>
+    <string name="weather_search_btn">Search</string>
+    <string name="record_start_auto_btn">Start Auto Recording</string>
+    <string name="record_manual_btn">Manual Waypoint Log</string>
+    <string name="record_map_drawer_title">Contour Map &amp; Measure</string>
+    <string name="record_corridor_cache_btn">Cache Route Corridor (~%1$s MB · Contours)</string>
+    <string name="history_title">History</string>
+    <string name="history_merge_btn">Merge</string>
+    <string name="history_trim_btn">Trim</string>
+    <string name="history_poster_btn">Poster</string>
+    <string name="history_clean_btn">Clean Spikes</string>
 </resources>
