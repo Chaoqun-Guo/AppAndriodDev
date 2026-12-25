@@ -39,9 +39,11 @@ import com.gogogo.appgo.data.OfflineDownloadRequest
 import com.gogogo.appgo.data.OfflineMapManager
 import com.gogogo.appgo.data.OfflineMapRegionItem
 import com.gogogo.appgo.data.SecureSecretStore
+import com.gogogo.appgo.data.TrackPosterRenderer
 import com.gogogo.appgo.data.WeatherCacheStore
 import com.gogogo.appgo.domain.navigation.OffRouteDetector
 import com.gogogo.appgo.domain.navigation.TrackCleaner
+import com.gogogo.appgo.domain.navigation.TrackEditor
 import com.gogogo.appgo.domain.navigation.WaypointProximityDetector
 import com.gogogo.appgo.domain.replay.ReplayDomain
 import com.gogogo.appgo.domain.safety.BaroSample
@@ -1618,6 +1620,127 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update {
                     it.copy(
                         gpsLogStatus = "清理失败: ${err.message ?: "写入异常"}",
+                        gpsLogStatusIsError = true,
+                    )
+                }
+            }
+        }
+    }
+
+    fun trimGpsLogTrack(fileName: String, startFraction: Float, endFraction: Float) {
+        val currentDetail = _uiState.value.gpsLogDetail ?: return
+        if (currentDetail.fileName != fileName) return
+        val edited = TrackEditor.trim(
+            points = currentDetail.points,
+            waypoints = currentDetail.waypoints,
+            startFraction = startFraction,
+            endFraction = endFraction,
+        )
+        if (edited.points.size < 2) {
+            _uiState.update { it.copy(gpsLogStatus = "裁剪后轨迹点不足，请扩大范围", gpsLogStatusIsError = true) }
+            return
+        }
+        val baseName = fileName.removeSuffix(".gpx") + "_裁剪"
+        viewModelScope.launch {
+            gpsLogRepository.saveTrackAsNewFile(
+                desiredName = baseName,
+                trackName = "${currentDetail.trackName} (裁剪)",
+                points = edited.points,
+                waypoints = edited.waypoints,
+            ).onSuccess { newName ->
+                _uiState.update {
+                    it.copy(
+                        gpsLogStatus = "已保存裁剪副本：$newName（${edited.points.size} 点）",
+                        gpsLogStatusIsError = false,
+                    )
+                }
+                refreshGpsLogFiles()
+                openGpsLogDetail(newName)
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        gpsLogStatus = "裁剪保存失败: ${err.message ?: "写入异常"}",
+                        gpsLogStatusIsError = true,
+                    )
+                }
+            }
+        }
+    }
+
+    fun mergeGpsLogTracks(fileNames: List<String>, mergedNameInput: String) {
+        if (fileNames.size < 2) {
+            _uiState.update { it.copy(gpsLogStatus = "请至少选择 2 条轨迹进行合并", gpsLogStatusIsError = true) }
+            return
+        }
+        viewModelScope.launch {
+            val loaded = mutableListOf<Pair<List<GpsTrackPoint>, List<GpsWaypoint>>>()
+            fileNames.forEach { name ->
+                gpsLogRepository.readFileDetail(name).onSuccess { detail ->
+                    loaded.add(detail.points to detail.waypoints)
+                }
+            }
+            val merged = TrackEditor.merge(loaded)
+            if (merged.points.isEmpty()) {
+                _uiState.update { it.copy(gpsLogStatus = "所选轨迹无有效坐标点，无法合并", gpsLogStatusIsError = true) }
+                return@launch
+            }
+            val defaultName = "合并_${java.time.LocalDate.now().toString().replace("-", "")}"
+            val desired = mergedNameInput.trim().ifBlank { defaultName }
+            gpsLogRepository.saveTrackAsNewFile(
+                desiredName = desired,
+                trackName = desired,
+                points = merged.points,
+                waypoints = merged.waypoints,
+            ).onSuccess { newName ->
+                _uiState.update {
+                    it.copy(
+                        gpsLogStatus = "已合并 ${loaded.size} 条轨迹 -> $newName（${merged.points.size} 点，${merged.waypoints.size} 航点）",
+                        gpsLogStatusIsError = false,
+                    )
+                }
+                refreshGpsLogFiles()
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        gpsLogStatus = "合并失败: ${err.message ?: "写入异常"}",
+                        gpsLogStatusIsError = true,
+                    )
+                }
+            }
+        }
+    }
+
+    fun shareTrackPoster(detail: GpxTrackDetail) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val locLabel = locationCachePrefs.getString(detail.fileName, "").orEmpty()
+                val pngFile = TrackPosterRenderer.renderPosterPng(getApplication(), detail, locLabel)
+                val ctx = getApplication<Application>()
+                val authority = "${ctx.packageName}.fileprovider"
+                val uri = FileProvider.getUriForFile(ctx, authority, pngFile)
+                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "image/png"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    putExtra(Intent.EXTRA_SUBJECT, "${detail.trackName} · AppGo")
+                    clipData = ClipData.newRawUri(pngFile.name, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                val chooser = Intent.createChooser(sendIntent, "分享轨迹海报").apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                ctx.startActivity(chooser)
+                pngFile.name
+            }.onSuccess { posterName ->
+                _uiState.update {
+                    it.copy(
+                        gpsLogStatus = "已生成离线轨迹海报：$posterName",
+                        gpsLogStatusIsError = false,
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        gpsLogStatus = "生成海报失败: ${err.message ?: "未知错误"}",
                         gpsLogStatusIsError = true,
                     )
                 }

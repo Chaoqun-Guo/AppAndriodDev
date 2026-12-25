@@ -239,6 +239,42 @@ class GpsLogRepository(
         }
     }
 
+    suspend fun saveTrackAsNewFile(
+        desiredName: String,
+        trackName: String,
+        points: List<GpsTrackPoint>,
+        waypoints: List<GpsWaypoint>,
+    ): Result<String> = withContext(Dispatchers.IO) {
+        fileMutex.withLock {
+            runCatching {
+                logsDir.mkdirs()
+                val baseName = normalizeGpxFileName(desiredName).removeSuffix(".gpx").ifBlank { "merged_track" }
+                val candidate = uniqueFileName("$baseName.gpx")
+                val target = resolveSafeFile(logsDir, candidate) ?: error("非法文件名")
+                val startMillis = points.firstOrNull { it.timestampMillis > 0L }?.timestampMillis
+                    ?: System.currentTimeMillis()
+                val isoTime = Instant.ofEpochMilli(startMillis).toString()
+                val safeName = xmlEscape(trackName.ifBlank { baseName })
+                val content = buildString {
+                    append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
+                    append("<gpx version=\"1.1\" creator=\"AppGo\" xmlns=\"http://www.topografix.com/GPX/1/1\">\n")
+                    append("  <metadata>\n")
+                    append("    <name>").append(safeName).append("</name>\n")
+                    append("    <time>").append(isoTime).append("</time>\n")
+                    append("  </metadata>\n")
+                    waypoints.forEach { append(buildWaypointXml(it)) }
+                    append("  <trk>\n")
+                    append("    <name>").append(safeName).append("</name>\n")
+                    append("    <trkseg>\n")
+                    points.forEach { append(buildTrackPointXml(it)) }
+                    append(STANDARD_FOOTER)
+                }
+                writeTextAtomic(target, content)
+                candidate
+            }
+        }
+    }
+
     suspend fun resolveShareFile(fileName: String): Result<File> = withContext(Dispatchers.IO) {
         fileMutex.withLock {
             runCatching {

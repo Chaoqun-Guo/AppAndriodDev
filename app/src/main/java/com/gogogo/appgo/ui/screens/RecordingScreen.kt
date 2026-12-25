@@ -40,9 +40,11 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -107,6 +109,9 @@ fun RecordingScreen(
     onRenameFile: (String, String) -> Unit,
     onShareFile: (String) -> Unit,
     onCleanTrack: (String) -> Unit,
+    onTrimTrack: (String, Float, Float) -> Unit,
+    onMergeTracks: (List<String>, String) -> Unit,
+    onSharePoster: (GpxTrackDetail) -> Unit,
     onExportFile: (String) -> Unit,
     onExportFileToUri: (String, Uri) -> Unit,
     onDeleteFile: (String) -> Unit,
@@ -118,6 +123,9 @@ fun RecordingScreen(
     var importDrawerExpanded by rememberSaveable { mutableStateOf(false) }
     var convertGcj02ToWgs84 by rememberSaveable { mutableStateOf(false) }
     var showPathImport by remember { mutableStateOf(false) }
+    var mergeDialogVisible by remember { mutableStateOf(false) }
+    var mergeSelectedNames by remember { mutableStateOf(setOf<String>()) }
+    var mergeOutputName by remember { mutableStateOf("") }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var sortMode by rememberSaveable { mutableStateOf("DATE") }
     var pendingExportFile by remember { mutableStateOf<String?>(null) }
@@ -179,6 +187,8 @@ fun RecordingScreen(
             onDownloadOfflineMap = onDownloadTrailOfflineMap,
             onShare = { onShareFile(activeDetail.fileName) },
             onCleanTrack = { onCleanTrack(activeDetail.fileName) },
+            onTrimTrack = { startFrac, endFrac -> onTrimTrack(activeDetail.fileName, startFrac, endFrac) },
+            onSharePoster = { onSharePoster(activeDetail) },
             onExport = {
                 pendingExportFile = activeDetail.fileName
                 exportDocumentLauncher.launch(activeDetail.fileName)
@@ -345,6 +355,17 @@ fun RecordingScreen(
                         label = { Text(label) },
                         border = if (sortMode == key) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
                         else AssistChipDefaults.assistChipBorder(enabled = true),
+                    )
+                }
+                if (uiState.gpsLogFiles.size >= 2) {
+                    AssistChip(
+                        onClick = {
+                            mergeSelectedNames = emptySet()
+                            mergeOutputName = "合并_${java.time.LocalDate.now().toString().replace("-", "")}"
+                            mergeDialogVisible = true
+                        },
+                        label = { Text("合并轨迹") },
+                        border = AssistChipDefaults.assistChipBorder(enabled = true),
                     )
                 }
             }
@@ -628,6 +649,85 @@ fun RecordingScreen(
             },
         )
     }
+
+    if (mergeDialogVisible) {
+        AlertDialog(
+            onDismissRequest = { mergeDialogVisible = false },
+            title = { Text("合并多条 GPX 轨迹") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = mergeOutputName,
+                        onValueChange = { mergeOutputName = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text("新轨迹名称（不含 .gpx）") },
+                    )
+                    Text(
+                        "勾选至少 2 条轨迹（自动按时间排序并去重航点）：",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(220.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        uiState.gpsLogFiles.forEach { file ->
+                            val checked = mergeSelectedNames.contains(file.name)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        mergeSelectedNames = if (checked) {
+                                            mergeSelectedNames - file.name
+                                        } else {
+                                            mergeSelectedNames + file.name
+                                        }
+                                    }
+                                    .padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Checkbox(
+                                    checked = checked,
+                                    onCheckedChange = { next ->
+                                        mergeSelectedNames = if (next) {
+                                            mergeSelectedNames + file.name
+                                        } else {
+                                            mergeSelectedNames - file.name
+                                        }
+                                    },
+                                )
+                                Text(
+                                    file.name.removeSuffix(".gpx"),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = mergeSelectedNames.size >= 2,
+                    onClick = {
+                        val chosen = mergeSelectedNames.toList()
+                        val outName = mergeOutputName.trim()
+                        mergeDialogVisible = false
+                        onMergeTracks(chosen, outName)
+                    },
+                ) { Text("合并（${mergeSelectedNames.size}）") }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { mergeDialogVisible = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
 }
 
 @Composable
@@ -641,11 +741,15 @@ private fun GpxTrackDetailView(
     onDownloadOfflineMap: (OfflineDownloadRequest) -> Unit,
     onShare: () -> Unit,
     onCleanTrack: () -> Unit,
+    onTrimTrack: (Float, Float) -> Unit,
+    onSharePoster: () -> Unit,
     onExport: () -> Unit,
     onExportKml: () -> Unit,
 ) {
     val cleanPreview = remember(detail.points) { TrackCleaner.clean(detail.points) }
     var confirmCleanVisible by remember { mutableStateOf(false) }
+    var trimDialogVisible by remember { mutableStateOf(false) }
+    var trimRange by remember(detail.fileName) { mutableStateOf(0f..1f) }
     var selectedBasemap by rememberSaveable { mutableStateOf(TrackMapBasemap.OPENTOPO) }
     var moreStatsExpanded by rememberSaveable { mutableStateOf(false) }
     var elevationExpanded by rememberSaveable { mutableStateOf(false) }
@@ -1110,6 +1214,69 @@ private fun GpxTrackDetailView(
                 Text("KML", maxLines = 1)
             }
         }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            OutlinedButton(
+                onClick = {
+                    trimRange = 0f..1f
+                    trimDialogVisible = true
+                },
+                enabled = detail.points.size >= 4,
+                modifier = Modifier.weight(1f),
+            ) {
+                Text("裁剪轨迹（另存副本）", maxLines = 1)
+            }
+            OutlinedButton(
+                onClick = onSharePoster,
+                enabled = detail.points.size >= 2,
+                modifier = Modifier.weight(1f),
+            ) {
+                Text("分享总结海报", maxLines = 1)
+            }
+        }
+    }
+
+    if (trimDialogVisible) {
+        val startIdx = (trimRange.start * detail.points.lastIndex).toInt().coerceIn(0, detail.points.lastIndex)
+        val endIdx = (trimRange.endInclusive * detail.points.lastIndex).toInt().coerceIn(startIdx + 1, detail.points.lastIndex)
+        val keptCount = (endIdx - startIdx + 1).coerceAtLeast(2)
+        AlertDialog(
+            onDismissRequest = { trimDialogVisible = false },
+            title = { Text("裁剪轨迹（保存为副本）") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "保留区间：${(trimRange.start * 100).roundToInt()}% ~ ${(trimRange.endInclusive * 100).roundToInt()}%（$keptCount / ${detail.points.size} 点）",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    RangeSlider(
+                        value = trimRange,
+                        onValueChange = { next ->
+                            if (next.endInclusive - next.start >= 0.05f) {
+                                trimRange = next
+                            }
+                        },
+                        valueRange = 0f..1f,
+                    )
+                    Text(
+                        "原文件不会被修改，将生成「${detail.fileName.removeSuffix(".gpx")}_裁剪.gpx」。",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    trimDialogVisible = false
+                    onTrimTrack(trimRange.start, trimRange.endInclusive)
+                }) { Text("保存裁剪副本") }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { trimDialogVisible = false }) { Text("取消") }
+            },
+        )
     }
 
     if (confirmCleanVisible) {
