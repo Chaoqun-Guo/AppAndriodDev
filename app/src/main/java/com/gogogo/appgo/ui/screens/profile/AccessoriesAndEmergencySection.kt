@@ -1,0 +1,433 @@
+package com.gogogo.appgo.ui.screens.profile
+
+import android.util.Patterns
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import com.gogogo.appgo.R
+import com.gogogo.appgo.model.UserProfile
+import com.gogogo.appgo.service.BleHeartRateDevice
+import com.gogogo.appgo.service.BleHrConnectionState
+import com.gogogo.appgo.ui.AppUiState
+import com.gogogo.appgo.ui.theme.appSemanticColors
+
+@Composable
+internal fun AccessoriesSection(
+    uiState: AppUiState,
+    expanded: Boolean,
+    onToggleExpanded: (Boolean) -> Unit,
+    onStartBleHrScan: () -> Unit,
+    onStopBleHrScan: () -> Unit,
+    onConnectBleHrDevice: (BleHeartRateDevice) -> Unit,
+    onDisconnectBleHrDevice: () -> Unit,
+) {
+    val sem = appSemanticColors()
+    val bleState = uiState.bleHeartRate
+    val bleConnected = bleState.connectionState == BleHrConnectionState.CONNECTED
+
+    SettingsGroupSection(title = "附件") {
+        val bleBadgeText = when (bleState.connectionState) {
+            BleHrConnectionState.CONNECTED -> bleState.heartRateBpm?.let { "♥ $it bpm" } ?: stringResource(R.string.ble_hr_connected_badge)
+            else -> bleState.connectionState.label
+        }
+        SettingsDrawerRow(
+            icon = ProfileIconKind.HEART,
+            iconTint = if (bleConnected) sem.danger else MaterialTheme.colorScheme.onSurfaceVariant,
+            title = "附件与传感器",
+            subtitle = if (bleConnected) "心率带已连接 · ${bleState.connectedDeviceName}" else "蓝牙心率带（BLE 0x180D）· 未连接",
+            badgeText = bleBadgeText,
+            badgeFg = if (bleConnected) sem.danger else sem.neutral,
+            badgeBg = if (bleConnected) sem.dangerBg else sem.neutralBg,
+            expanded = expanded,
+            onToggle = { onToggleExpanded(!expanded) },
+        ) {
+            Text(
+                "蓝牙心率带（标准 GATT 0x180D，自动写入 GPX <hr>）",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (bleState.connectionState == BleHrConnectionState.SCANNING) {
+                    OutlinedButton(onClick = onStopBleHrScan, modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.ble_hr_stop_scan))
+                    }
+                } else {
+                    Button(onClick = onStartBleHrScan, modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.ble_hr_scan))
+                    }
+                }
+                if (bleConnected || bleState.connectionState == BleHrConnectionState.CONNECTING) {
+                    OutlinedButton(onClick = onDisconnectBleHrDevice) {
+                        Text(stringResource(R.string.action_disconnect))
+                    }
+                }
+            }
+            if (bleState.statusMessage.isNotBlank()) {
+                Text(
+                    bleState.statusMessage,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (bleState.isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (bleConnected && bleState.heartRateBpm != null) {
+                Surface(shape = RoundedCornerShape(10.dp), color = sem.dangerBg, modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("实时心率（${bleState.connectedDeviceName}）", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "♥ ${bleState.heartRateBpm} bpm",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = sem.danger,
+                        )
+                    }
+                }
+            }
+            if (bleState.discoveredDevices.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    bleState.discoveredDevices.forEach { dev ->
+                        val isCurrent = dev.address == bleState.connectedDeviceAddress && bleConnected
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(dev.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                    Text(
+                                        "${dev.address} · 信号 ${dev.rssi} dBm",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                OutlinedButton(
+                                    onClick = { if (isCurrent) onDisconnectBleHrDevice() else onConnectBleHrDevice(dev) },
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                ) {
+                                    Text(stringResource(if (isCurrent) R.string.action_disconnect else R.string.action_connect))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun EmergencyCommsSection(
+    uiState: AppUiState,
+    expanded: Boolean,
+    onToggleExpanded: (Boolean) -> Unit,
+    onUpdateProfile: (UserProfile) -> Unit,
+    onSmtpHostChange: (String) -> Unit,
+    onSmtpPortChange: (Int) -> Unit,
+    onSmtpUsernameChange: (String) -> Unit,
+    onSmtpPasswordChange: (String) -> Unit,
+    onSmtpFromEmailChange: (String) -> Unit,
+    onSmtpUseTlsChange: (Boolean) -> Unit,
+    onSmtpEnabledChange: (Boolean) -> Unit,
+    onSendTestSmtpEmail: () -> Unit,
+) {
+    val sem = appSemanticColors()
+    val smtp = uiState.settings.serviceIntegration
+    val recipients = uiState.profile.shareRecipientEmails
+
+    var contactsDrawerExpanded by rememberSaveable { mutableStateOf(false) }
+    var smtpDrawerExpanded by rememberSaveable { mutableStateOf(false) }
+    var newEmailInput by remember { mutableStateOf("") }
+    var emailError by remember { mutableStateOf("") }
+    var editingIndex by remember { mutableStateOf<Int?>(null) }
+    var editingEmailText by remember { mutableStateOf("") }
+    var passwordVisible by rememberSaveable { mutableStateOf(false) }
+    var smtpPortInput by remember(smtp.smtpPort) { mutableStateOf(smtp.smtpPort.toString()) }
+
+    SettingsGroupSection(title = "应急与安全通讯") {
+        SettingsDrawerRow(
+            icon = ProfileIconKind.MAIL,
+            iconTint = if (recipients.isNotEmpty() || smtp.smtpActive) sem.safe else MaterialTheme.colorScheme.onSurfaceVariant,
+            title = "应急与安全通讯",
+            subtitle = "${recipients.size} 位联系人 · SMTP ${if (smtp.smtpActive) "已启用" else "未启用"}",
+            badgeText = if (smtp.smtpActive) "就绪" else "未配置",
+            badgeFg = if (smtp.smtpActive) sem.safe else sem.neutral,
+            badgeBg = if (smtp.smtpActive) sem.safeBg else sem.neutralBg,
+            expanded = expanded,
+            onToggle = { onToggleExpanded(!expanded) },
+        ) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    SettingsDrawerRow(
+                        icon = ProfileIconKind.MAIL,
+                        iconTint = MaterialTheme.colorScheme.primary,
+                        title = "共享联系人邮箱",
+                        subtitle = if (recipients.isEmpty()) "尚未添加紧急联系人邮箱" else "已保存 ${recipients.size} 位紧急联系人",
+                        badgeText = if (recipients.isNotEmpty()) "${recipients.size} 位" else null,
+                        badgeFg = sem.safe,
+                        badgeBg = sem.safeBg,
+                        expanded = contactsDrawerExpanded,
+                        onToggle = { contactsDrawerExpanded = !contactsDrawerExpanded },
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            OutlinedTextField(
+                                value = newEmailInput,
+                                onValueChange = {
+                                    newEmailInput = it
+                                    emailError = ""
+                                },
+                                modifier = Modifier.weight(1f),
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                                label = { Text("新增邮箱地址") },
+                            )
+                            Button(
+                                onClick = {
+                                    val candidate = newEmailInput.trim()
+                                    when {
+                                        candidate.isBlank() || !Patterns.EMAIL_ADDRESS.matcher(candidate).matches() -> {
+                                            emailError = "邮箱格式不正确"
+                                        }
+                                        recipients.any { it.equals(candidate, ignoreCase = true) } -> {
+                                            emailError = "该邮箱已存在"
+                                        }
+                                        else -> {
+                                            onUpdateProfile(uiState.profile.copy(shareRecipientEmails = recipients + candidate))
+                                            newEmailInput = ""
+                                            emailError = ""
+                                        }
+                                    }
+                                },
+                            ) { Text("添加") }
+                        }
+                        if (emailError.isNotBlank()) {
+                            Text(emailError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        }
+                        recipients.forEachIndexed { idx, email ->
+                            if (editingIndex == idx) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    OutlinedTextField(
+                                        value = editingEmailText,
+                                        onValueChange = {
+                                            editingEmailText = it
+                                            emailError = ""
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                        singleLine = true,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                                        label = { Text("修改邮箱") },
+                                    )
+                                    OutlinedButton(
+                                        onClick = {
+                                            val updated = editingEmailText.trim()
+                                            if (updated.isBlank() || !Patterns.EMAIL_ADDRESS.matcher(updated).matches()) {
+                                                emailError = "邮箱格式不正确"
+                                            } else {
+                                                val next = recipients.toMutableList().apply { this[idx] = updated }
+                                                onUpdateProfile(uiState.profile.copy(shareRecipientEmails = next))
+                                                editingIndex = null
+                                                editingEmailText = ""
+                                                emailError = ""
+                                            }
+                                        },
+                                    ) { Text("保存") }
+                                    OutlinedButton(
+                                        onClick = {
+                                            editingIndex = null
+                                            editingEmailText = ""
+                                        },
+                                    ) { Text("取消") }
+                                }
+                            } else {
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainer,
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(email, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    editingIndex = idx
+                                                    editingEmailText = email
+                                                },
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                            ) { Text("编辑", style = MaterialTheme.typography.labelMedium) }
+                                            OutlinedButton(
+                                                onClick = {
+                                                    val next = recipients.filterIndexed { i, _ -> i != idx }
+                                                    onUpdateProfile(uiState.profile.copy(shareRecipientEmails = next))
+                                                },
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                            ) { Text("删除", color = sem.danger, style = MaterialTheme.typography.labelMedium) }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 54.dp, end = 14.dp),
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                    )
+
+                    SettingsDrawerRow(
+                        icon = ProfileIconKind.LOCK,
+                        iconTint = if (smtp.smtpActive) sem.safe else MaterialTheme.colorScheme.onSurfaceVariant,
+                        title = "SMTP 邮件服务",
+                        subtitle = "Android Keystore AES-256-GCM 本地加密",
+                        badgeText = if (smtp.smtpActive) "已启用" else "未启用",
+                        badgeFg = if (smtp.smtpActive) sem.safe else sem.neutral,
+                        badgeBg = if (smtp.smtpActive) sem.safeBg else sem.neutralBg,
+                        expanded = smtpDrawerExpanded,
+                        onToggle = { smtpDrawerExpanded = !smtpDrawerExpanded },
+                    ) {
+                        OutlinedTextField(
+                            value = smtp.smtpHost,
+                            onValueChange = onSmtpHostChange,
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            label = { Text("SMTP 服务器（如 smtp.gmail.com）") },
+                        )
+                        OutlinedTextField(
+                            value = smtpPortInput,
+                            onValueChange = {
+                                smtpPortInput = it
+                                it.toIntOrNull()?.let(onSmtpPortChange)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            label = { Text("端口（587 STARTTLS / 465 SSL）") },
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("启用 TLS / SSL 加密")
+                            Switch(checked = smtp.smtpUseTls, onCheckedChange = onSmtpUseTlsChange)
+                        }
+                        OutlinedTextField(
+                            value = smtp.smtpUsername,
+                            onValueChange = onSmtpUsernameChange,
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            label = { Text("登录账号 / 邮箱") },
+                        )
+                        OutlinedTextField(
+                            value = smtp.smtpPassword,
+                            onValueChange = onSmtpPasswordChange,
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            label = { Text("密码 / 应用专用授权码") },
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("显示密码", style = MaterialTheme.typography.bodySmall)
+                            Switch(checked = passwordVisible, onCheckedChange = { passwordVisible = it })
+                        }
+                        OutlinedTextField(
+                            value = smtp.smtpFromEmail,
+                            onValueChange = onSmtpFromEmailChange,
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                            label = { Text("发件人邮箱") },
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("启用 SMTP 邮件共享")
+                            Switch(
+                                checked = smtp.smtpEnabled,
+                                onCheckedChange = onSmtpEnabledChange,
+                                enabled = smtp.smtpConfigured,
+                            )
+                        }
+                        Button(
+                            onClick = onSendTestSmtpEmail,
+                            enabled = !uiState.shareEmailSending,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(if (uiState.shareEmailSending) "发送中..." else "发送测试邮件")
+                        }
+                        if (uiState.shareEmailStatus.isNotBlank()) {
+                            Text(
+                                uiState.shareEmailStatus,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (uiState.shareEmailStatusIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
