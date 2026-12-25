@@ -35,6 +35,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.gogogo.appgo.data.OfflineMapManager
 import com.gogogo.appgo.domain.replay.ReplayDomain
+import com.gogogo.appgo.domain.weather.OpenMeteoElevationClient
+import kotlinx.coroutines.launch
 import com.gogogo.appgo.model.GpsTrackPoint
 import com.gogogo.appgo.model.GpsWaypoint
 import org.maplibre.android.MapLibre
@@ -166,6 +168,9 @@ fun MapLibreTrackView(
     val lifecycleOwner = LocalLifecycleOwner.current
     var drawMode by remember { mutableStateOf(false) }
     var drawnPoints by remember { mutableStateOf<List<Pair<Double, Double>>>(emptyList()) }
+    var lastTapElevation by remember { mutableStateOf<Double?>(null) }
+    var elevationLoading by remember { mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
 
     val mapView = remember(context) {
         MapLibre.getInstance(context.applicationContext)
@@ -250,16 +255,23 @@ fun MapLibreTrackView(
         }
     }
 
-    // Listen for map taps when draw/measure mode is enabled
-    DisposableEffect(mapInstance, drawMode) {
+    // Listen for map taps: draw/measure mode adds vertices AND fetches Copernicus DEM ground elevation;
+    // normal tap when showControls=true also fetches ground elevation at that spot!
+    DisposableEffect(mapInstance, drawMode, showControls) {
         val map = mapInstance ?: return@DisposableEffect onDispose {}
         val clickListener = MapLibreMap.OnMapClickListener { latLng ->
             if (drawMode) {
                 drawnPoints = drawnPoints + (latLng.latitude to latLng.longitude)
-                true
-            } else {
-                false
             }
+            if (drawMode || showControls) {
+                elevationLoading = true
+                scope.launch {
+                    val ele = OpenMeteoElevationClient.fetchElevationMeters(latLng.latitude, latLng.longitude)
+                    lastTapElevation = ele
+                    elevationLoading = false
+                }
+            }
+            drawMode
         }
         map.addOnMapClickListener(clickListener)
         onDispose { map.removeOnMapClickListener(clickListener) }
@@ -346,7 +358,7 @@ fun MapLibreTrackView(
                     drawMode = !drawMode
                 }
             }
-            if (drawMode || drawnPoints.isNotEmpty()) {
+            if (drawMode || drawnPoints.isNotEmpty() || lastTapElevation != null || elevationLoading) {
                 Surface(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -357,16 +369,30 @@ fun MapLibreTrackView(
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        val eleText = when {
+                            elevationLoading -> "查询海拔…"
+                            lastTapElevation != null -> "海拔 ${lastTapElevation!!.toInt()}m"
+                            else -> ""
+                        }
                         val distLabel = if (drawnDistanceMeters >= 1000.0) {
                             "${"%.2f".format(drawnDistanceMeters / 1000.0)} km"
                         } else {
                             "${drawnDistanceMeters.toInt()} m"
                         }
+                        val infoText = buildString {
+                            if (drawMode || drawnPoints.isNotEmpty()) {
+                                append(if (drawnPoints.isEmpty()) "点击地图划线" else "${drawnPoints.size}点 · $distLabel")
+                            }
+                            if (eleText.isNotBlank()) {
+                                if (isNotEmpty()) append(" · ")
+                                append(eleText)
+                            }
+                        }
                         Text(
-                            text = if (drawnPoints.isEmpty()) "点击地图划线测距" else "${drawnPoints.size}点 · $distLabel",
+                            text = infoText,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface,
@@ -387,20 +413,35 @@ fun MapLibreTrackView(
                                 color = MaterialTheme.colorScheme.error,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
-                                    .clickable { drawnPoints = emptyList() }
+                                    .clickable {
+                                        drawnPoints = emptyList()
+                                        lastTapElevation = null
+                                    }
                                     .padding(horizontal = 4.dp, vertical = 2.dp),
                             )
                         }
-                        Text(
-                            if (drawMode) "完成" else "续画",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .clickable { drawMode = !drawMode }
-                                .padding(horizontal = 4.dp, vertical = 2.dp),
-                        )
+                        if (drawMode || drawnPoints.isNotEmpty()) {
+                            Text(
+                                if (drawMode) "完成" else "续画",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { drawMode = !drawMode }
+                                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                            )
+                        } else if (lastTapElevation != null) {
+                            Text(
+                                "×",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { lastTapElevation = null }
+                                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                            )
+                        }
                     }
                 }
             }

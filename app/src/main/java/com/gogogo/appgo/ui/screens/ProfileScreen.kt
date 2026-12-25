@@ -110,6 +110,8 @@ fun ProfileScreen(
     onOpenBatterySettings: () -> Unit,
     onRefreshOfflineRegions: () -> Unit,
     onDownloadOfflineRegion: (OfflineDownloadRequest) -> Unit,
+    onPauseOfflineDownload: () -> Unit = {},
+    onResumeOfflineRegion: (Long) -> Unit = {},
     onRenameOfflineRegion: (Long, String) -> Unit,
     onDeleteOfflineRegion: (Long) -> Unit,
     onThemeModeChange: (AppThemeMode) -> Unit,
@@ -156,7 +158,7 @@ fun ProfileScreen(
     var offlineRadiusInput by rememberSaveable { mutableStateOf("5") }
     var offlineBasemap by rememberSaveable { mutableStateOf(OfflineBasemapOption.OPENTOPO_HIKING) }
     var offlineMinZoom by rememberSaveable { mutableIntStateOf(10) }
-    var offlineMaxZoom by rememberSaveable { mutableIntStateOf(14) }
+    var offlineMaxZoom by rememberSaveable { mutableIntStateOf(15) }
     // Do NOT key by uiState.currentLatitude — otherwise GPS ticks overwrite user-picked coords!
     var offlineLatInput by rememberSaveable { mutableStateOf("") }
     var offlineLonInput by rememberSaveable { mutableStateOf("") }
@@ -504,31 +506,68 @@ fun ProfileScreen(
                     )
                 }
 
+                // Precision / sharpness quick presets
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("精度", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    listOf(
+                        Triple("省流量", 9, 13),
+                        Triple("均衡", 10, 15),
+                        Triple("高清", 12, 16.coerceAtMost(offlineBasemap.maxSupportedZoom)),
+                        Triple("超清", 13, 17.coerceAtMost(offlineBasemap.maxSupportedZoom)),
+                    ).forEach { (label, zMin, zMax) ->
+                        val active = offlineMinZoom == zMin && offlineMaxZoom == zMax
+                        AssistChip(
+                            onClick = {
+                                offlineMinZoom = zMin
+                                offlineMaxZoom = zMax
+                            },
+                            label = { Text("$label Z$zMin-$zMax") },
+                            border = if (active) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                            else AssistChipDefaults.assistChipBorder(enabled = true),
+                        )
+                    }
+                }
+
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = {
-                            val targetLat = offlineCustomBounds?.centerLat ?: parsedLat
-                            val targetLon = offlineCustomBounds?.centerLon ?: parsedLon
-                            if (targetLat != null && targetLon != null) {
-                                onDownloadOfflineRegion(
-                                    OfflineDownloadRequest(
-                                        name = offlineNameInput,
-                                        centerLat = targetLat,
-                                        centerLon = targetLon,
-                                        radiusKm = offlineCustomBounds?.approxRadiusKm() ?: parsedRadius,
-                                        minZoom = offlineMinZoom,
-                                        maxZoom = offlineMaxZoom,
-                                        basemap = offlineBasemap,
-                                        customBounds = offlineCustomBounds,
+                    if (uiState.offlineMapDownloading) {
+                        OutlinedButton(
+                            onClick = onPauseOfflineDownload,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text("暂停下载（支持续传）", color = sem.warn)
+                        }
+                    } else {
+                        Button(
+                            onClick = {
+                                val targetLat = offlineCustomBounds?.centerLat ?: parsedLat
+                                val targetLon = offlineCustomBounds?.centerLon ?: parsedLon
+                                if (targetLat != null && targetLon != null) {
+                                    onDownloadOfflineRegion(
+                                        OfflineDownloadRequest(
+                                            name = offlineNameInput,
+                                            centerLat = targetLat,
+                                            centerLon = targetLon,
+                                            radiusKm = offlineCustomBounds?.approxRadiusKm() ?: parsedRadius,
+                                            minZoom = offlineMinZoom,
+                                            maxZoom = offlineMaxZoom,
+                                            basemap = offlineBasemap,
+                                            customBounds = offlineCustomBounds,
+                                        )
                                     )
-                                )
-                                offlineNameInput = ""
-                            }
-                        },
-                        enabled = !uiState.offlineMapDownloading && (offlineCustomBounds != null || (parsedLat != null && parsedLon != null)),
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text(if (uiState.offlineMapDownloading) "下载中..." else "开始下载离线区域")
+                                    offlineNameInput = ""
+                                }
+                            },
+                            enabled = offlineCustomBounds != null || (parsedLat != null && parsedLon != null),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text("开始下载离线区域")
+                        }
                     }
                     OutlinedButton(onClick = onRefreshOfflineRegions) { Text("刷新") }
                 }
@@ -591,6 +630,16 @@ fun ProfileScreen(
                                     )
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    if (!region.isComplete) {
+                                        Button(
+                                            modifier = Modifier.weight(1f),
+                                            enabled = !uiState.offlineMapDownloading,
+                                            onClick = { onResumeOfflineRegion(region.id) },
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                        ) {
+                                            Text("续传", style = MaterialTheme.typography.labelMedium)
+                                        }
+                                    }
                                     OutlinedButton(
                                         modifier = Modifier.weight(1f),
                                         onClick = { previewingRegion = region },

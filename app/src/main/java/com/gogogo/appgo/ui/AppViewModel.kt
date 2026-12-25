@@ -1244,6 +1244,63 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
+    fun pauseOfflineMapDownload() {
+        offlineMapManager.pauseActiveDownload()
+        _uiState.update {
+            it.copy(
+                offlineMapDownloading = false,
+                offlineMapStatus = "已暂停下载（已缓存瓦片保留在本地，可随时点击「续传」）",
+                offlineMapStatusIsError = false,
+            )
+        }
+        refreshOfflineRegions()
+    }
+
+    fun resumeOfflineRegion(regionId: Long) {
+        if (_uiState.value.offlineMapDownloading) return
+        _uiState.update {
+            it.copy(
+                offlineMapDownloading = true,
+                offlineMapStatus = "正在从本地断点续传离线地图...",
+                offlineMapStatusIsError = false,
+            )
+        }
+        offlineMapManager.resumeRegion(
+            regionId = regionId,
+            onProgress = { percent, completed, required ->
+                _uiState.update {
+                    it.copy(
+                        offlineMapDownloading = true,
+                        offlineMapProgressPercent = percent,
+                        offlineMapStatus = "续传中 $percent%（$completed/$required）",
+                        offlineMapStatusIsError = false,
+                    )
+                }
+            },
+            onComplete = {
+                _uiState.update {
+                    it.copy(
+                        offlineMapDownloading = false,
+                        offlineMapProgressPercent = 100,
+                        offlineMapStatus = "离线地图续传完成",
+                        offlineMapStatusIsError = false,
+                    )
+                }
+                refreshOfflineRegions()
+            },
+            onError = { err ->
+                _uiState.update {
+                    it.copy(
+                        offlineMapDownloading = false,
+                        offlineMapStatus = "续传中断: $err（可再次点击续传）",
+                        offlineMapStatusIsError = true,
+                    )
+                }
+                refreshOfflineRegions()
+            },
+        )
+    }
+
     fun renameOfflineRegion(regionId: Long, newName: String) {
         offlineMapManager.renameRegion(
             regionId = regionId,

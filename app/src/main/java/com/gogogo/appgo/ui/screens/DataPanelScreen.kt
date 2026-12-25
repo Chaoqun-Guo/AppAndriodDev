@@ -134,8 +134,8 @@ fun DataPanelScreen(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -415,7 +415,6 @@ fun DataPanelScreen(
                         )
                         LocationRowCell(label = "度分秒 (DMS)", value = dmsText)
                         LocationRowCell(label = "UTM 网格", value = utmText)
-                        BarometerTrendCard(trend = uiState.barometricTrend)
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             CompactInfoBox(
                                 modifier = Modifier.weight(1f),
@@ -484,6 +483,12 @@ fun DataPanelScreen(
             }
         }
 
+        // Dedicated ALWAYS-VISIBLE Barometer Pressure Trend Card (fills screen with real visual curve)
+        BarometerTrendSectionCard(
+            trend = uiState.barometricTrend,
+            currentPressureHpa = uiState.weather.pressureHpa,
+        )
+
         // UNIFIED OUTDOOR MODULE: 专业指南针（方位锁定 + 磁偏角 + 16 方位）+ 坡度水平仪（Clinometer）
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -534,7 +539,7 @@ fun DataPanelScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 12.dp),
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.Top,
                 ) {
                     // Left: Outdoor Compass with Bearing Lock (symmetrical height with right column)
@@ -547,7 +552,7 @@ fun DataPanelScreen(
                             azimuthDegree = uiState.azimuthDegree,
                             lockedBearingDeg = lockedBearingDeg,
                             modifier = Modifier
-                                .fillMaxWidth(0.92f)
+                                .fillMaxWidth(0.76f)
                                 .aspectRatio(1f),
                         )
                         val cardinalPair = CoordFormatter.cardinal16(uiState.azimuthDegree)
@@ -616,7 +621,7 @@ fun DataPanelScreen(
 
                     VerticalDivider(
                         modifier = Modifier
-                            .height(218.dp)
+                            .height(196.dp)
                             .padding(horizontal = 6.dp),
                         color = MaterialTheme.colorScheme.outlineVariant,
                     )
@@ -631,7 +636,7 @@ fun DataPanelScreen(
                             pitchDegree = adjPitch,
                             rollDegree = adjRoll,
                             modifier = Modifier
-                                .fillMaxWidth(0.92f)
+                                .fillMaxWidth(0.76f)
                                 .aspectRatio(1f),
                         )
                         Text(
@@ -810,50 +815,161 @@ fun DataPanelScreen(
 }
 
 @Composable
-private fun BarometerTrendCard(trend: com.gogogo.appgo.domain.safety.BarometricTrend) {
+private fun BarometerTrendSectionCard(
+    trend: com.gogogo.appgo.domain.safety.BarometricTrend,
+    currentPressureHpa: Float?,
+) {
     val sem = appSemanticColors()
     val accent = when (trend.level) {
         BaroTrendLevel.STORM_ALERT -> sem.danger
         BaroTrendLevel.FALLING_WARN -> sem.warn
         BaroTrendLevel.RISING -> sem.safe
         BaroTrendLevel.STABLE -> MaterialTheme.colorScheme.primary
-        BaroTrendLevel.COLLECTING -> MaterialTheme.colorScheme.onSurfaceVariant
+        BaroTrendLevel.COLLECTING -> MaterialTheme.colorScheme.primary
     }
-    Surface(
+    val badgeBg = when (trend.level) {
+        BaroTrendLevel.STORM_ALERT -> sem.dangerBg
+        BaroTrendLevel.FALLING_WARN -> sem.warnBg
+        BaroTrendLevel.RISING -> sem.safeBg
+        else -> MaterialTheme.colorScheme.primaryContainer
+    }
+    val samples = trend.samples
+    val minP = samples.minOfOrNull { it.pressureHpa } ?: currentPressureHpa
+    val maxP = samples.maxOfOrNull { it.pressureHpa } ?: currentPressureHpa
+
+    Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+                .padding(horizontal = 14.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(
+                        "气压走势（离线风暴预警）",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = buildString {
+                            append(currentPressureHpa?.let { "当前 ${"%.1f".format(it)} hPa" } ?: "等待气压传感器")
+                            if (trend.windowMinutes > 0) append(" · 近 ${trend.windowMinutes} 分钟")
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Surface(shape = RoundedCornerShape(8.dp), color = badgeBg) {
+                    Text(
+                        text = trend.deltaHpa?.let { "${trend.label} ${"%+.1f".format(it)} hPa" } ?: trend.label,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = accent,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
+            }
+
+            // Always draw the pressure chart canvas (baseline + live dot even with 0/1 sample)
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(64.dp),
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+            ) {
+                val guideColor = MaterialTheme.colorScheme.outlineVariant
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                ) {
+                    // 3 subtle horizontal reference lines
+                    listOf(0.15f, 0.5f, 0.85f).forEach { frac ->
+                        val gy = size.height * frac
+                        drawLine(
+                            color = guideColor,
+                            start = Offset(0f, gy),
+                            end = Offset(size.width, gy),
+                            strokeWidth = 1.5f,
+                        )
+                    }
+                    if (samples.size >= 2) {
+                        val lo = samples.minOf { it.pressureHpa }
+                        val hi = samples.maxOf { it.pressureHpa }
+                        val span = (hi - lo).coerceAtLeast(1.0f)
+                        val linePath = Path()
+                        val fillPath = Path()
+                        samples.forEachIndexed { idx, s ->
+                            val x = (idx.toFloat() / (samples.size - 1).toFloat()) * size.width
+                            val norm = (s.pressureHpa - lo) / span
+                            val y = size.height - (norm * size.height * 0.72f + size.height * 0.14f)
+                            if (idx == 0) {
+                                linePath.moveTo(x, y)
+                                fillPath.moveTo(x, size.height)
+                                fillPath.lineTo(x, y)
+                            } else {
+                                linePath.lineTo(x, y)
+                                fillPath.lineTo(x, y)
+                            }
+                        }
+                        fillPath.lineTo(size.width, size.height)
+                        fillPath.close()
+                        drawPath(
+                            path = fillPath,
+                            brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                                colors = listOf(accent.copy(alpha = 0.30f), accent.copy(alpha = 0.02f)),
+                            ),
+                        )
+                        drawPath(
+                            path = linePath,
+                            color = accent,
+                            style = Stroke(width = 4.5f, cap = StrokeCap.Round),
+                        )
+                        // Highlight latest live reading dot
+                        val lastNorm = (samples.last().pressureHpa - lo) / span
+                        val lastY = size.height - (lastNorm * size.height * 0.72f + size.height * 0.14f)
+                        drawCircle(color = accent.copy(alpha = 0.28f), radius = 12f, center = Offset(size.width, lastY))
+                        drawCircle(color = accent, radius = 6f, center = Offset(size.width, lastY))
+                    } else {
+                        // Draw steady baseline with pulsing live sample dot
+                        val midY = size.height * 0.5f
+                        drawLine(
+                            color = accent.copy(alpha = 0.65f),
+                            start = Offset(0f, midY),
+                            end = Offset(size.width, midY),
+                            strokeWidth = 3.5f,
+                            cap = StrokeCap.Round,
+                        )
+                        drawCircle(color = accent.copy(alpha = 0.28f), radius = 13f, center = Offset(size.width * 0.96f, midY))
+                        drawCircle(color = accent, radius = 6.5f, center = Offset(size.width * 0.96f, midY))
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
                 Text(
-                    "气压走势（离线风暴预警）",
+                    text = if (minP != null && maxP != null) "低 ${"%.1f".format(minP)} · 高 ${"%.1f".format(maxP)} hPa" else "等待气压数据",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    text = trend.deltaHpa?.let { "${trend.label} · ${"%+.1f".format(it)} hPa" } ?: trend.label,
+                    text = "已采样 ${samples.size} 点",
                     style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = accent,
-                )
-            }
-            if (trend.samples.size >= 2) {
-                BaroSparkline(
-                    samples = trend.samples,
-                    lineColor = accent,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(32.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             Text(
@@ -862,28 +978,6 @@ private fun BarometerTrendCard(trend: com.gogogo.appgo.domain.safety.BarometricT
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-    }
-}
-
-@Composable
-private fun BaroSparkline(
-    samples: List<BaroSample>,
-    lineColor: Color,
-    modifier: Modifier = Modifier,
-) {
-    Canvas(modifier = modifier) {
-        if (samples.size < 2) return@Canvas
-        val minP = samples.minOf { it.pressureHpa }
-        val maxP = samples.maxOf { it.pressureHpa }
-        val range = (maxP - minP).coerceAtLeast(1.0f)
-        val path = Path()
-        samples.forEachIndexed { idx, s ->
-            val x = (idx.toFloat() / (samples.size - 1).toFloat()) * size.width
-            val norm = (s.pressureHpa - minP) / range
-            val y = size.height - (norm * size.height * 0.8f + size.height * 0.1f)
-            if (idx == 0) path.moveTo(x, y) else path.lineTo(x, y)
-        }
-        drawPath(path = path, color = lineColor, style = Stroke(width = 3f, cap = StrokeCap.Round))
     }
 }
 

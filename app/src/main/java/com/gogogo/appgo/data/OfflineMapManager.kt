@@ -36,7 +36,7 @@ enum class OfflineBasemapOption(
         id = "opentopo_hiking",
         label = "等高线+徒步路线",
         approxKbPerTile = 58.0,
-        maxSupportedZoom = 16,
+        maxSupportedZoom = 17,
         hasContours = true,
         hasHikingTrails = true,
     ),
@@ -44,20 +44,20 @@ enum class OfflineBasemapOption(
         id = "opentopo",
         label = "OpenTopoMap 等高线",
         approxKbPerTile = 45.0,
-        maxSupportedZoom = 16,
+        maxSupportedZoom = 17,
         hasContours = true,
     ),
     OPENFREEMAP_VECTOR(
         id = "openfreemap",
         label = "OpenFreeMap 矢量",
         approxKbPerTile = 28.0,
-        maxSupportedZoom = 15,
+        maxSupportedZoom = 16,
     ),
     OSM_RASTER(
         id = "osm",
         label = "OSM 标准",
         approxKbPerTile = 32.0,
-        maxSupportedZoom = 17,
+        maxSupportedZoom = 18,
     ),
 }
 
@@ -427,7 +427,10 @@ class OfflineMapManager(private val context: Context) {
             .include(LatLng(targetBounds.south, targetBounds.west))
             .build()
 
-        val pixelRatio = context.resources.displayMetrics.density.coerceIn(1f, 2f)
+        // Use 1.0f pixelRatio for standard 256px raster tiles (prevents blurry downsampling),
+        // and native density for vector styles.
+        val isVector = request.basemap == OfflineBasemapOption.OPENFREEMAP_VECTOR
+        val pixelRatio = if (isVector) context.resources.displayMetrics.density.coerceIn(1f, 2f) else 1f
         val definition = OfflineTilePyramidRegionDefinition(
             styleUrl,
             bounds,
@@ -459,35 +462,8 @@ class OfflineMapManager(private val context: Context) {
                 metadata,
                 object : OfflineManager.CreateOfflineRegionCallback {
                     override fun onCreate(offlineRegion: OfflineRegion) {
-                        val completedOnce = AtomicBoolean(false)
-                        offlineRegion.setObserver(object : OfflineRegion.OfflineRegionObserver {
-                            override fun onStatusChanged(status: OfflineRegionStatus) {
-                                val required = status.requiredResourceCount
-                                val completed = status.completedResourceCount
-                                val percent = if (required > 0) {
-                                    ((completed * 100.0) / required).toInt().coerceIn(0, 100)
-                                } else 0
-                                onProgress(percent, completed, required)
-                                if (status.isComplete && completedOnce.compareAndSet(false, true)) {
-                                    offlineRegion.setObserver(null)
-                                    offlineRegion.setDownloadState(OfflineRegion.STATE_INACTIVE)
-                                    onComplete()
-                                }
-                            }
-
-                            override fun onError(error: OfflineRegionError) {
-                                if (!completedOnce.get()) {
-                                    onError("${error.reason}: ${error.message}")
-                                }
-                            }
-
-                            override fun mapboxTileCountLimitExceeded(limit: Long) {
-                                if (!completedOnce.get()) {
-                                    onError("超出离线瓦片数量上限（$limit），请缩小区域或降低最大缩放级别")
-                                }
-                            }
-                        })
-                        offlineRegion.setDownloadState(OfflineRegion.STATE_ACTIVE)
+                        activeRegion = offlineRegion
+                        attachObserverAndStart(offlineRegion, onProgress, onComplete, onError)
                     }
 
                     override fun onError(error: String) {
@@ -498,6 +474,89 @@ class OfflineMapManager(private val context: Context) {
         }.onFailure {
             onError(it.message ?: "创建离线地图任务失败")
         }
+    }
+
+    @Volatile
+    private var activeRegion: OfflineRegion? = null
+
+    /**
+     * Pauses the currently active offline map download while preserving all fetched tiles
+     * in MapLibre's local SQLite cache so it can be resumed later.
+     */
+    fun pauseActiveDownload() {
+        runCatching {
+            activeRegion?.setObserver(null)
+            activeRegion?.setDownloadState(OfflineRegion.STATE_INACTIVE)
+            activeRegion = null
+        }
+    }
+
+    /**
+     * Resumes an incomplete offline region from the exact tiles already persisted locally.
+     */
+    fun resumeRegion(
+        regionId: Long,
+        onProgress: (percent: Int, completed: Long, required: Long) -> Unit,
+        onComplete: () -> Unit,
+        onError: (String) -> Unit,
+    ) {
+        runCatching {
+            manager().listOfflineRegions(object : OfflineManager.ListOfflineRegionsCallback {
+                override fun onList(offlineRegions: Array<OfflineRegion>?) {
+                    val target = offlineRegions?.firstOrNull { it.id == regionId }
+                    if (target == null) {
+                        onError("未找到该离线区域")
+                        return
+                    }
+                    activeRegion = target
+                    attachObserverAndStart(target, onProgress, onComplete, onError)
+                }
+
+                override fun onError(error: String) {
+                    onError(error)
+                }
+            })
+        }.onFailure {
+            onError(it.message ?: "续传离线地图失败")
+        }
+    }
+
+    private fun attachObserverAndStart(
+        offlineRegion: OfflineRegion,
+        onProgress: (percent: Int, completed: Long, required: Long) -> Unit,
+        onComplete: () -> Unit,
+        onError: (String) -> Unit,
+    ) {
+        val completedOnce = AtomicBoolean(false)
+        offlineRegion.setObserver(object : OfflineRegion.OfflineRegionObserver {
+            override fun onStatusChanged(status: OfflineRegionStatus) {
+                val required = status.requiredResourceCount
+                val completed = status.completedResourceCount
+                val percent = if (required > 0) {
+                    ((completed * 100.0) / required).toInt().coerceIn(0, 100)
+                } else 0
+                onProgress(percent, completed, required)
+                if (status.isComplete && completedOnce.compareAndSet(false, true)) {
+                    offlineRegion.setObserver(null)
+                    offlineRegion.setDownloadState(OfflineRegion.STATE_INACTIVE)
+                    if (activeRegion?.id == offlineRegion.id) activeRegion = null
+                    onComplete()
+                }
+            }
+
+            override fun onError(error: OfflineRegionError) {
+                if (!completedOnce.get()) {
+                    onError("${error.reason}: ${error.message}")
+                }
+            }
+
+            override fun mapboxTileCountLimitExceeded(limit: Long) {
+                if (!completedOnce.get()) {
+                    onError("超出离线瓦片数量上限（$limit），请缩小区域或降低最大缩放级别")
+                }
+            }
+        })
+        offlineRegion.setDownloadState(OfflineRegion.STATE_ACTIVE)
     }
 
     fun renameRegion(
