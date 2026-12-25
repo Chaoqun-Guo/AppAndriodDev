@@ -45,6 +45,7 @@ import com.gogogo.appgo.data.MapLibreStyleRegistry
 import com.gogogo.appgo.data.OfflineDemGrid
 import com.gogogo.appgo.data.OfflineElevationCache
 import com.gogogo.appgo.data.OfflineMapManager
+import com.gogogo.appgo.data.TerrariumElevationTileCache
 import com.gogogo.appgo.domain.replay.ReplayDomain
 import com.gogogo.appgo.domain.weather.OpenMeteoElevationClient
 import kotlinx.coroutines.launch
@@ -226,14 +227,24 @@ fun MapLibreTrackView(
             if (drawMode || showControls) {
                 elevationLoading = true
                 scope.launch {
-                    val remote = OpenMeteoElevationClient.fetchElevationMeters(latLng.latitude, latLng.longitude)
-                    if (remote != null) {
-                        lastTapElevation = remote
-                        lastTapSource = "DEM"
+                    val terrarium = TerrariumElevationTileCache.lookupElevation(
+                        context = context,
+                        latitude = latLng.latitude,
+                        longitude = latLng.longitude,
+                    )
+                    if (terrarium != null) {
+                        lastTapElevation = terrarium.meters
+                        lastTapSource = terrarium.sourceLabel
                     } else {
-                        val offline = OfflineElevationCache.findCoveringElevation(context, latLng.latitude, latLng.longitude)
-                        lastTapElevation = offline
-                        lastTapSource = if (offline != null) "离线DEM" else ""
+                        val remote = OpenMeteoElevationClient.fetchElevationMeters(latLng.latitude, latLng.longitude)
+                        if (remote != null) {
+                            lastTapElevation = remote
+                            lastTapSource = "DEM"
+                        } else {
+                            val offline = OfflineElevationCache.findCoveringElevation(context, latLng.latitude, latLng.longitude)
+                            lastTapElevation = offline
+                            lastTapSource = if (offline != null) "离线DEM" else ""
+                        }
                     }
                     elevationLoading = false
                 }
@@ -308,7 +319,9 @@ fun MapLibreTrackView(
         drawnProfileLoading = true
         val remote = OpenMeteoElevationClient.fetchElevationsMeters(samples.map { it.first to it.second })
         val resolved = samples.mapIndexedNotNull { idx, (lat, lon, dist) ->
-            val ele = remote.getOrNull(idx) ?: OfflineElevationCache.findCoveringElevation(context, lat, lon)
+            val ele = TerrariumElevationTileCache.lookupCachedOnly(context, lat, lon)
+                ?: remote.getOrNull(idx)
+                ?: OfflineElevationCache.findCoveringElevation(context, lat, lon)
             ele?.let { ElevationProfilePoint(dist, it, lat, lon) }
         }
         drawnProfile = resolved

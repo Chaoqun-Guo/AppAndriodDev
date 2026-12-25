@@ -54,6 +54,7 @@ import com.gogogo.appgo.data.ElevationProfilePoint
 import com.gogogo.appgo.data.OfflineDemGrid
 import com.gogogo.appgo.data.OfflineElevationCache
 import com.gogogo.appgo.data.OfflineMapRegionItem
+import com.gogogo.appgo.data.TerrariumElevationTileCache
 import com.gogogo.appgo.domain.replay.ReplayDomain
 import com.gogogo.appgo.domain.weather.OpenMeteoElevationClient
 import com.gogogo.appgo.ui.theme.appSemanticColors
@@ -414,18 +415,29 @@ fun OfflineRegionPreviewDialog(
                             drawnPoints = drawnPoints + (latLng.latitude to latLng.longitude)
                         }
                         tappedPoint = latLng.latitude to latLng.longitude
-                        val localEle = demGrid?.sampleAt(latLng.latitude, latLng.longitude)
+                        val terrariumCached = TerrariumElevationTileCache.lookupCachedOnly(
+                            context = context,
+                            latitude = latLng.latitude,
+                            longitude = latLng.longitude,
+                        )
+                        val localEle = terrariumCached ?: demGrid?.sampleAt(latLng.latitude, latLng.longitude)
                         if (localEle != null) {
                             tappedElevation = localEle
-                            tappedSourceLabel = "离线DEM"
+                            tappedSourceLabel = if (terrariumCached != null) "Terrarium离线" else "离线DEM"
                         } else {
                             tappedElevation = null
                             tappedSourceLabel = "查询中…"
                             scope.launch {
-                                val remote = OpenMeteoElevationClient.fetchElevationMeters(latLng.latitude, latLng.longitude)
+                                val terrarium = TerrariumElevationTileCache.lookupElevation(context, latLng.latitude, latLng.longitude)
+                                val resolved = terrarium?.meters
+                                    ?: OpenMeteoElevationClient.fetchElevationMeters(latLng.latitude, latLng.longitude)
                                 if (tappedPoint == (latLng.latitude to latLng.longitude)) {
-                                    tappedElevation = remote
-                                    tappedSourceLabel = if (remote != null) "在线DEM" else "无数据"
+                                    tappedElevation = resolved
+                                    tappedSourceLabel = when {
+                                        terrarium != null -> terrarium.sourceLabel
+                                        resolved != null -> "在线DEM"
+                                        else -> "无数据"
+                                    }
                                 }
                             }
                         }
