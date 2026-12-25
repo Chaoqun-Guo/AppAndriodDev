@@ -31,6 +31,7 @@ import android.util.Patterns
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.gogogo.appgo.data.AppBackupManager
 import com.gogogo.appgo.data.GpsLogRepository
 import com.gogogo.appgo.data.GpsLogRepositoryProvider
 import com.gogogo.appgo.data.GpxTrackDetail
@@ -191,6 +192,8 @@ data class AppUiState(
     val gpsLogImportPath: String = "",
     val bleHeartRate: BleHeartRateState = BleHeartRateState(),
     val barometricTrend: BarometricTrend = BarometricTrend(),
+    val backupStatus: String = "",
+    val backupStatusIsError: Boolean = false,
 )
 
 data class AppPermissionStatus(
@@ -1455,6 +1458,57 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 gpsLogMode = GpsLogMode.MANUAL,
                 gpsRecordStep = GpsRecordStep.SELECT_MODE,
             )
+        }
+    }
+
+    fun exportBackupToUri(uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val ctx = getApplication<Application>()
+            val result = runCatching {
+                val out = ctx.contentResolver.openOutputStream(uri) ?: error("无法写入目标文件")
+                out.use { AppBackupManager.exportToZip(ctx.filesDir, it).getOrThrow() }
+            }
+            result.onSuccess { summary ->
+                _uiState.update {
+                    it.copy(
+                        backupStatus = "备份成功：${summary.gpxCount} 条轨迹、${summary.photoCount} 张航点照片（不含加密密码）",
+                        backupStatusIsError = false,
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        backupStatus = "备份失败: ${err.message ?: "未知错误"}",
+                        backupStatusIsError = true,
+                    )
+                }
+            }
+        }
+    }
+
+    fun restoreBackupFromUri(uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val ctx = getApplication<Application>()
+            val result = runCatching {
+                val input = ctx.contentResolver.openInputStream(uri) ?: error("无法读取备份文件")
+                input.use { AppBackupManager.restoreFromZip(ctx.filesDir, it).getOrThrow() }
+            }
+            result.onSuccess { summary ->
+                _uiState.update {
+                    it.copy(
+                        backupStatus = "恢复成功：${summary.gpxCount} 条轨迹、${summary.photoCount} 张航点照片",
+                        backupStatusIsError = false,
+                    )
+                }
+                refreshGpsLogFiles()
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        backupStatus = "恢复失败: ${err.message ?: "文件损坏或格式不符"}",
+                        backupStatusIsError = true,
+                    )
+                }
+            }
         }
     }
 

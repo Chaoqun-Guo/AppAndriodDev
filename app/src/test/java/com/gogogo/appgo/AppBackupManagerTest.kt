@@ -1,0 +1,68 @@
+package com.gogogo.appgo
+
+import com.gogogo.appgo.data.AppBackupManager
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.nio.file.Files
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+class AppBackupManagerTest {
+
+    @Test
+    fun exportAndRestore_roundTripsTracksAndPhotos() {
+        val srcDir = Files.createTempDirectory("appgo_bak_src").toFile()
+        val dstDir = Files.createTempDirectory("appgo_bak_dst").toFile()
+        try {
+            val gpxDir = srcDir.resolve("gps_logs").apply { mkdirs() }
+            val photoDir = srcDir.resolve("waypoint_photos").apply { mkdirs() }
+            gpxDir.resolve("hike.gpx").writeText("<gpx/>")
+            photoDir.resolve("wpt_1.jpg").writeBytes(byteArrayOf(1, 2, 3, 4))
+
+            val baos = ByteArrayOutputStream()
+            val exported = AppBackupManager.exportToZip(srcDir, baos).getOrThrow()
+            assertEquals(1, exported.gpxCount)
+            assertEquals(1, exported.photoCount)
+
+            val restored = AppBackupManager.restoreFromZip(dstDir, ByteArrayInputStream(baos.toByteArray())).getOrThrow()
+            assertEquals(1, restored.gpxCount)
+            assertEquals(1, restored.photoCount)
+            assertEquals("<gpx/>", dstDir.resolve("gps_logs/hike.gpx").readText())
+            assertTrue(dstDir.resolve("waypoint_photos/wpt_1.jpg").exists())
+        } finally {
+            srcDir.deleteRecursively()
+            dstDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun restoreFromZip_blocksZipSlipAndDisallowedPaths() {
+        val dstDir = Files.createTempDirectory("appgo_bak_slip").toFile()
+        try {
+            val baos = ByteArrayOutputStream()
+            ZipOutputStream(baos).use { zos ->
+                zos.putNextEntry(ZipEntry("gps_logs/../../evil.txt"))
+                zos.write("nope".toByteArray())
+                zos.closeEntry()
+                zos.putNextEntry(ZipEntry("shared_prefs/secrets.xml"))
+                zos.write("secret".toByteArray())
+                zos.closeEntry()
+                zos.putNextEntry(ZipEntry("gps_logs/safe.gpx"))
+                zos.write("<gpx/>".toByteArray())
+                zos.closeEntry()
+            }
+            val restored = AppBackupManager.restoreFromZip(dstDir, ByteArrayInputStream(baos.toByteArray())).getOrThrow()
+            assertEquals(1, restored.gpxCount)
+            assertEquals(0, restored.photoCount)
+            assertTrue(dstDir.resolve("gps_logs/safe.gpx").exists())
+            assertFalse(dstDir.resolve("shared_prefs/secrets.xml").exists())
+            assertFalse(dstDir.parentFile.resolve("evil.txt").exists())
+        } finally {
+            dstDir.deleteRecursively()
+        }
+    }
+}

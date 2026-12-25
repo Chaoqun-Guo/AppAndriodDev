@@ -291,6 +291,8 @@ fun AppGoApp(viewModel: AppViewModel = viewModel()) {
                     onStopBleHrScan = viewModel::stopBleHrScan,
                     onConnectBleHrDevice = viewModel::connectBleHrDevice,
                     onDisconnectBleHrDevice = viewModel::disconnectBleHrDevice,
+                    onExportBackupToUri = viewModel::exportBackupToUri,
+                    onRestoreBackupFromUri = viewModel::restoreBackupFromUri,
                 )
             }
             }

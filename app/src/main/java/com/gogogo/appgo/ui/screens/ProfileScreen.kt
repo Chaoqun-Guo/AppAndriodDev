@@ -1,6 +1,9 @@
 package com.gogogo.appgo.ui.screens
 
+import android.net.Uri
 import android.util.Patterns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
@@ -129,6 +132,8 @@ fun ProfileScreen(
     onStopBleHrScan: () -> Unit,
     onConnectBleHrDevice: (BleHeartRateDevice) -> Unit,
     onDisconnectBleHrDevice: () -> Unit,
+    onExportBackupToUri: (Uri) -> Unit,
+    onRestoreBackupFromUri: (Uri) -> Unit,
 ) {
     var offlineMapDrawerExpanded by rememberSaveable { mutableStateOf(false) }
     var bleHrDrawerExpanded by rememberSaveable { mutableStateOf(false) }
@@ -137,7 +142,15 @@ fun ProfileScreen(
     var contactsDrawerExpanded by rememberSaveable { mutableStateOf(false) }
     var smtpDrawerExpanded by rememberSaveable { mutableStateOf(false) }
     var navOrderDrawerExpanded by rememberSaveable { mutableStateOf(false) }
+    var backupDrawerExpanded by rememberSaveable { mutableStateOf(false) }
     var aboutDrawerExpanded by rememberSaveable { mutableStateOf(false) }
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/zip"),
+    ) { uri -> if (uri != null) onExportBackupToUri(uri) }
+    val restoreBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri -> if (uri != null) onRestoreBackupFromUri(uri) }
 
     var offlineNameInput by remember { mutableStateOf("") }
     var offlineRadiusInput by rememberSaveable { mutableStateOf("5") }
@@ -1190,6 +1203,52 @@ fun ProfileScreen(
                 OutlinedButton(onClick = onResetBottomNavOrder, modifier = Modifier.fillMaxWidth()) {
                     Text("重置默认顺序")
                 }
+            }
+
+            HorizontalDivider(
+                modifier = Modifier.padding(start = 54.dp, end = 14.dp),
+                thickness = 0.5.dp,
+                color = MaterialTheme.colorScheme.outlineVariant,
+            )
+
+            SettingsDrawerRow(
+                icon = ProfileIconKind.LOCK,
+                iconTint = MaterialTheme.colorScheme.primary,
+                title = "本地 ZIP 备份与恢复",
+                subtitle = "一键打包轨迹与航点照片（不含加密密码）",
+                expanded = backupDrawerExpanded,
+                onToggle = { backupDrawerExpanded = !backupDrawerExpanded },
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Button(
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            val dateTag = java.time.LocalDate.now().toString().replace("-", "")
+                            exportBackupLauncher.launch("AppGo_backup_$dateTag.zip")
+                        },
+                    ) { Text("导出备份 (.zip)") }
+                    OutlinedButton(
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            restoreBackupLauncher.launch(arrayOf("application/zip", "application/octet-stream"))
+                        },
+                    ) { Text("恢复备份") }
+                }
+                if (uiState.backupStatus.isNotBlank()) {
+                    Text(
+                        uiState.backupStatus,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (uiState.backupStatusIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    )
+                }
+                Text(
+                    "可保存至 SD 卡、Nextcloud 或 Google Drive 等任意位置；恢复时内置 Zip-Slip 安全防护。",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
 
