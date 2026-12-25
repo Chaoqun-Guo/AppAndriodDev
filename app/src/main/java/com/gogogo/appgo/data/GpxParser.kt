@@ -214,6 +214,7 @@ object GpxParser {
         private var wptName: String = ""
         private var wptDesc: String = ""
         private var wptSym: String = ""
+        private var wptPhotoFile: String? = null
         private val textBuffer = StringBuilder()
         private var currentTag: String = ""
 
@@ -245,6 +246,15 @@ object GpxParser {
                     wptName = ""
                     wptDesc = ""
                     wptSym = ""
+                    wptPhotoFile = null
+                }
+                "link" -> {
+                    if (inWpt) {
+                        val href = attributes?.getValue("href").orEmpty().trim()
+                        if (href.startsWith("waypoint_photos/") && !href.contains("..")) {
+                            wptPhotoFile = href.substringAfterLast('/').takeIf { it.isNotBlank() }
+                        }
+                    }
                 }
             }
         }
@@ -312,6 +322,7 @@ object GpxParser {
                                 longitude = lon,
                                 altitudeMeters = currentEle,
                                 timestampMillis = currentTimeMillis,
+                                photoFileName = wptPhotoFile,
                             )
                         )
                     }

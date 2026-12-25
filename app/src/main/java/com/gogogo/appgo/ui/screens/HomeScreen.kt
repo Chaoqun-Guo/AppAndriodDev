@@ -1,6 +1,15 @@
 package com.gogogo.appgo.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import java.io.File
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
@@ -88,7 +97,7 @@ fun HomeScreen(
     onClearReferenceRoute: () -> Unit,
     onStartTrackBack: () -> Unit,
     onOpenSosDialog: () -> Unit,
-    onAddWaypoint: (WaypointCategory, String, String) -> Unit,
+    onAddWaypoint: (WaypointCategory, String, String, String?) -> Unit,
     onEnablePowerSaving: () -> Unit,
     onFinishRecording: () -> Unit,
 ) {
@@ -685,7 +694,7 @@ private fun RecordRunningLayout(
     onClearReferenceRoute: () -> Unit,
     onStartTrackBack: () -> Unit,
     onOpenSosDialog: () -> Unit,
-    onAddWaypoint: (WaypointCategory, String, String) -> Unit,
+    onAddWaypoint: (WaypointCategory, String, String, String?) -> Unit,
     onEnablePowerSaving: () -> Unit,
     onFinish: () -> Unit,
     onBack: () -> Unit,
@@ -774,6 +783,23 @@ private fun RecordRunningLayout(
 
         if (!uiState.hasLocationPermission) {
             LocationPermissionCard(onRequestLocationPermission = onRequestLocationPermission)
+        }
+
+        if (uiState.nearbyWaypointHint.isNotBlank()) {
+            val sem = appSemanticColors()
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = sem.safeBg),
+            ) {
+                Text(
+                    "📍 ${uiState.nearbyWaypointHint}",
+                    color = sem.safe,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+            }
         }
 
         if (uiState.lowBatteryWarning) {
@@ -1046,8 +1072,8 @@ private fun RecordRunningLayout(
             longitude = uiState.currentLongitude,
             altitude = if (uiState.hasAltitudeData) uiState.currentAltitude else null,
             onDismiss = { addWaypointVisible = false },
-            onSave = { category, name, note ->
-                onAddWaypoint(category, name, note)
+            onSave = { category, name, note, photoFileName ->
+                onAddWaypoint(category, name, note, photoFileName)
                 addWaypointVisible = false
             },
         )
@@ -1074,11 +1100,53 @@ private fun AddWaypointDialog(
     longitude: Double?,
     altitude: Double?,
     onDismiss: () -> Unit,
-    onSave: (WaypointCategory, String, String) -> Unit,
+    onSave: (WaypointCategory, String, String, String?) -> Unit,
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     var category by remember { mutableStateOf(WaypointCategory.WATER) }
     var name by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
+    var pendingPhotoName by remember { mutableStateOf<String?>(null) }
+    var capturedPhotoName by remember { mutableStateOf<String?>(null) }
+
+    val takePictureLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture(),
+    ) { success ->
+        if (success && pendingPhotoName != null) {
+            capturedPhotoName = pendingPhotoName
+        } else {
+            pendingPhotoName?.let { File(File(context.filesDir, "waypoint_photos"), it).delete() }
+            pendingPhotoName = null
+        }
+    }
+
+    val launchCamera: () -> Unit = {
+        runCatching {
+            val dir = File(context.filesDir, "waypoint_photos").apply { mkdirs() }
+            val fileName = "wpt_${System.currentTimeMillis()}.jpg"
+            val photoFile = File(dir, fileName)
+            pendingPhotoName = fileName
+            val uri: Uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                photoFile,
+            )
+            takePictureLauncher.launch(uri)
+        }.onFailure {
+            pendingPhotoName = null
+            Toast.makeText(context, "无法打开相机：${it.message ?: "未知错误"}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            launchCamera()
+        } else {
+            Toast.makeText(context, "未授予相机权限，无法拍摄航点照片", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -1131,14 +1199,52 @@ private fun AddWaypointDialog(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    OutlinedButton(modifier = Modifier.weight(1f), onClick = onDismiss) {
+                    OutlinedButton(
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                                launchCamera()
+                            } else {
+                                cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                            }
+                        },
+                    ) {
+                        Text(if (capturedPhotoName != null) "重拍路标照片" else "拍照备注（写入航点）")
+                    }
+                    if (capturedPhotoName != null) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = appSemanticColors().safeBg,
+                        ) {
+                            Text(
+                                "✓ 已拍",
+                                color = appSemanticColors().safe,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedButton(
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            capturedPhotoName?.let { File(File(context.filesDir, "waypoint_photos"), it).delete() }
+                            onDismiss()
+                        },
+                    ) {
                         Text("取消")
                     }
                     Button(
                         modifier = Modifier.weight(1f),
                         enabled = latitude != null && longitude != null,
-                        onClick = { onSave(category, name, note) },
+                        onClick = { onSave(category, name, note, capturedPhotoName) },
                     ) {
                         Text("保存航点")
                     }

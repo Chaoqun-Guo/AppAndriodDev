@@ -1,6 +1,12 @@
 package com.gogogo.appgo.ui.screens
 
+import android.graphics.BitmapFactory
 import android.net.Uri
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.window.Dialog
+import java.io.File
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -946,6 +952,8 @@ private fun GpxTrackDetailView(
 
         // DRAWER: 航点清单（<wpt>）
         if (detail.waypoints.isNotEmpty()) {
+            val context = LocalContext.current
+            var previewPhotoFile by remember { mutableStateOf<Pair<String, File>?>(null) }
             CollapsibleSectionCard(
                 title = "航点标记清单",
                 subtitle = "共 ${detail.waypoints.size} 个航点",
@@ -953,6 +961,10 @@ private fun GpxTrackDetailView(
                 onToggle = { waypointsExpanded = !waypointsExpanded },
             ) {
                 detail.waypoints.forEach { wpt ->
+                    val photoFile = wpt.photoFileName?.let { name ->
+                        val f = File(File(context.filesDir, "waypoint_photos"), File(name).name)
+                        if (f.exists() && f.isFile) f else null
+                    }
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(10.dp),
@@ -960,16 +972,18 @@ private fun GpxTrackDetailView(
                     ) {
                         Column(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
                                     "${wpt.category.label} · ${wpt.name}",
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f),
                                 )
                                 wpt.altitudeMeters?.let {
                                     Text("${it.roundToInt()} m", style = MaterialTheme.typography.labelSmall)
@@ -978,12 +992,61 @@ private fun GpxTrackDetailView(
                             if (wpt.note.isNotBlank()) {
                                 Text(wpt.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            Text(
-                                "${"%.5f".format(wpt.latitude)}, ${"%.5f".format(wpt.longitude)}" +
-                                    if (wpt.timestampMillis > 0L) " · ${formatDateTime(wpt.timestampMillis)}" else "",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    "${"%.5f".format(wpt.latitude)}, ${"%.5f".format(wpt.longitude)}" +
+                                        if (wpt.timestampMillis > 0L) " · ${formatDateTime(wpt.timestampMillis)}" else "",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (photoFile != null) {
+                                    OutlinedButton(
+                                        onClick = { previewPhotoFile = wpt.name to photoFile },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                    ) {
+                                        Text("查看照片", style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            previewPhotoFile?.let { (title, file) ->
+                val bmp = remember(file.absolutePath) {
+                    runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull()
+                }
+                Dialog(onDismissRequest = { previewPhotoFile = null }) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text("航点照片 · $title", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            if (bmp != null) {
+                                Image(
+                                    bitmap = bmp.asImageBitmap(),
+                                    contentDescription = title,
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(340.dp)
+                                        .clip(RoundedCornerShape(10.dp)),
+                                )
+                            } else {
+                                Text("无法解码该照片文件", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                            }
+                            OutlinedButton(onClick = { previewPhotoFile = null }, modifier = Modifier.fillMaxWidth()) {
+                                Text("关闭")
+                            }
                         }
                     }
                 }

@@ -42,6 +42,7 @@ import com.gogogo.appgo.data.SecureSecretStore
 import com.gogogo.appgo.data.WeatherCacheStore
 import com.gogogo.appgo.domain.navigation.OffRouteDetector
 import com.gogogo.appgo.domain.navigation.TrackCleaner
+import com.gogogo.appgo.domain.navigation.WaypointProximityDetector
 import com.gogogo.appgo.domain.replay.ReplayDomain
 import com.gogogo.appgo.domain.safety.BaroSample
 import com.gogogo.appgo.domain.safety.BarometricTrend
@@ -164,6 +165,8 @@ data class AppUiState(
     val gpsLogLiveWaypoints: List<GpsWaypoint> = emptyList(),
     val referenceRouteFileName: String? = null,
     val referenceRoutePoints: List<GpsTrackPoint> = emptyList(),
+    val referenceRouteWaypoints: List<GpsWaypoint> = emptyList(),
+    val nearbyWaypointHint: String = "",
     val offRouteThresholdMeters: Int = 20,
     val offRouteDistanceMeters: Double? = null,
     val isOffRoute: Boolean = false,
@@ -232,6 +235,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private var lastGyroMillis = 0L
     private var lastAzimuthMillis = 0L
     private var lastCompassMillis = 0L
+    private var alertedWaypointKeys: Set<String> = emptySet()
     private var lastAltitudeSensorMillis = 0L
     private var latestPressureHpa: Float? = null
     private var baroSamples: List<BaroSample> = emptyList()
@@ -305,6 +309,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             refreshWeatherSnapshot(location)
             evaluateOffRoute(location)
             updateTrackBackGuidance(location)
+            evaluateWaypointProximity(location)
         }
 
         override fun onProviderEnabled(provider: String) = Unit
@@ -1628,12 +1633,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             gpsLogRepository.readFileDetail(fileName)
                 .onSuccess { detail ->
+                    alertedWaypointKeys = emptySet()
                     _uiState.update {
                         it.copy(
                             referenceRouteFileName = fileName,
                             referenceRoutePoints = detail.points,
+                            referenceRouteWaypoints = detail.waypoints,
+                            nearbyWaypointHint = "",
                             gpsLogDetail = null,
-                            gpsLogStatus = "已加载参考导航轨迹：$fileName（${detail.points.size} 点）",
+                            gpsLogStatus = "已加载参考导航轨迹：$fileName（${detail.points.size} 点，${detail.waypoints.size} 航点）",
                             gpsLogStatusIsError = false,
                         )
                     }
@@ -1652,10 +1660,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun clearReferenceRoute() {
+        alertedWaypointKeys = emptySet()
         _uiState.update {
             it.copy(
                 referenceRouteFileName = null,
                 referenceRoutePoints = emptyList(),
+                referenceRouteWaypoints = emptyList(),
+                nearbyWaypointHint = "",
                 offRouteDistanceMeters = null,
                 isOffRoute = false,
                 trackBackActive = false,
@@ -2333,7 +2344,40 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             .apply()
     }
 
-    fun addGpsWaypoint(category: WaypointCategory, nameInput: String, noteInput: String) {
+    private fun evaluateWaypointProximity(location: Location) {
+        val state = _uiState.value
+        val now = System.currentTimeMillis()
+        // Check reference route waypoints + live waypoints older than 30s (avoid buzzing right after dropping a pin)
+        val candidates = (state.referenceRouteWaypoints + state.gpsLogLiveWaypoints.filter {
+            it.timestampMillis <= 0L || (now - it.timestampMillis) > 30_000L
+        }).distinctBy { WaypointProximityDetector.waypointKey(it) }
+        if (candidates.isEmpty()) return
+
+        val check = WaypointProximityDetector.check(
+            currentLat = location.latitude,
+            currentLon = location.longitude,
+            waypoints = candidates,
+            alertedKeys = alertedWaypointKeys,
+            alertRadiusMeters = 80.0,
+        )
+        alertedWaypointKeys = check.updatedAlertedKeys
+        val hit = check.newlyEntered.firstOrNull() ?: return
+        val msg = "前方约 ${hit.distanceMeters.roundToInt()}m 到达航点：${hit.waypoint.name}（${hit.waypoint.category.label}）"
+        _uiState.update { it.copy(nearbyWaypointHint = msg) }
+        if (state.offRouteAlertEnabled) {
+            triggerOffRouteVibration()
+        }
+        if (state.settings.voiceMilestonesEnabled) {
+            runCatching { getVoiceAnnouncer().speak(msg) }
+        }
+    }
+
+    fun addGpsWaypoint(
+        category: WaypointCategory,
+        nameInput: String,
+        noteInput: String,
+        photoFileName: String? = null,
+    ) {
         val loc = latestLocation
         if (loc == null) {
             _uiState.update {
@@ -2360,6 +2404,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 longitude = loc.longitude,
                 altitudeMeters = alt,
                 timestampMillis = System.currentTimeMillis(),
+                photoFileName = photoFileName,
             )
             gpsLogRepository.appendWaypoint(fileName, waypoint)
                 .onSuccess {

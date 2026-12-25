@@ -50,4 +50,5 @@ data class GpsWaypoint(
     val longitude: Double,
     val altitudeMeters: Double?,
     val timestampMillis: Long,
+    val photoFileName: String? = null,
 )

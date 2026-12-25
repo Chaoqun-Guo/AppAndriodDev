@@ -537,6 +537,10 @@ class GpsLogRepository(
                     append("    <desc>").append(xmlEscape(waypoint.note.trim())).append("</desc>\n")
                 }
                 append("    <sym>").append(safeSym).append("</sym>\n")
+                waypoint.photoFileName?.takeIf { it.isNotBlank() }?.let { photo ->
+                    val safePhoto = xmlEscape(File(photo).name)
+                    append("    <link href=\"waypoint_photos/").append(safePhoto).append("\"/>\n")
+                }
                 append("  </wpt>\n")
             }
         }

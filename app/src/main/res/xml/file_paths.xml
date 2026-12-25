@@ -2,4 +2,5 @@
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <files-path name="gps_logs" path="gps_logs/" />
     <files-path name="gps_exports" path="gps_exports/" />
+    <files-path name="waypoint_photos" path="waypoint_photos/" />
 </paths>
