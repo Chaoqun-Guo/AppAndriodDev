@@ -64,4 +64,32 @@
     <string name="voice_milestones_hint">后台记录时每满 1 公里播报用时与爬升</string>
     <string name="off_route_alert_title">偏航震动与通知提醒</string>
     <string name="settings_appearance_safety_title">外观与户外安全</string>
+
+    <!-- Profile Hub (i18n wave 1) -->
+    <string name="profile_version_badge">v0.4.0 · 离线优先</string>
+    <string name="profile_tile_offline_maps">离线地图</string>
+    <string name="profile_tile_accessories">附件</string>
+    <string name="profile_tile_emergency">应急通讯</string>
+    <string name="profile_tile_permissions">权限</string>
+    <string name="profile_count_regions">%1$d 个</string>
+    <string name="profile_count_contacts">%1$d 位</string>
+    <string name="profile_ble_connected">已连</string>
+    <string name="profile_ble_disconnected">未连</string>
+    <string name="profile_group_maps">户外地图</string>
+    <string name="profile_group_accessories">附件</string>
+    <string name="profile_group_emergency">应急与安全通讯</string>
+    <string name="profile_group_system">系统与个性化</string>
+    <string name="profile_group_about">应用信息</string>
+    <string name="profile_about_title">关于 AppGo</string>
+    <string name="profile_about_subtitle">v0.4.0 · 开源国际技术栈 · 零广告零追踪</string>
+    <string name="profile_offline_search_label">搜索城市 / 山峰</string>
+    <string name="profile_offline_search_action">搜索</string>
+    <string name="profile_offline_pause_all">暂停全部</string>
+    <string name="profile_offline_pause">暂停</string>
+    <string name="profile_offline_resume">续传</string>
+    <string name="profile_backup_title">本地 ZIP 备份与恢复</string>
+    <string name="profile_backup_export">导出备份 (.zip)</string>
+    <string name="profile_backup_restore">恢复备份</string>
+    <string name="profile_nav_order_title">底部导航顺序</string>
+    <string name="profile_nav_order_reset">重置默认顺序</string>
 </resources>

@@ -24,8 +24,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.gogogo.appgo.R
 import com.gogogo.appgo.data.OfflineDownloadRequest
 import com.gogogo.appgo.model.AppThemeMode
 import com.gogogo.appgo.model.UserProfile
@@ -103,13 +105,13 @@ fun ProfileScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("我的", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.nav_profile), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Surface(
                 shape = RoundedCornerShape(999.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
             ) {
                 Text(
-                    "v0.4.0 · 离线优先",
+                    stringResource(R.string.profile_version_badge),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -131,8 +133,8 @@ fun ProfileScreen(
             ) {
                 OverviewMetricTile(
                     modifier = Modifier.weight(1f),
-                    label = "离线地图",
-                    value = "${uiState.offlineRegions.size} 个",
+                    label = stringResource(R.string.profile_tile_offline_maps),
+                    value = stringResource(R.string.profile_count_regions, uiState.offlineRegions.size),
                     accentColor = MaterialTheme.colorScheme.primary,
                     active = offlineMapDrawerExpanded,
                     onClick = {
@@ -143,23 +145,25 @@ fun ProfileScreen(
                 )
                 OverviewMetricTile(
                     modifier = Modifier.weight(1f),
-                    label = "附件",
-                    value = if (bleConnected) bleState.heartRateBpm?.let { "${it}bpm" } ?: "已连" else "未连",
+                    label = stringResource(R.string.profile_tile_accessories),
+                    value = if (bleConnected) {
+                        bleState.heartRateBpm?.let { "${it}bpm" } ?: stringResource(R.string.profile_ble_connected)
+                    } else stringResource(R.string.profile_ble_disconnected),
                     accentColor = if (bleConnected) sem.danger else MaterialTheme.colorScheme.onSurface,
                     active = accessoriesExpanded,
                     onClick = { accessoriesExpanded = !accessoriesExpanded },
                 )
                 OverviewMetricTile(
                     modifier = Modifier.weight(1f),
-                    label = "应急通讯",
-                    value = "${recipients.size} 位",
+                    label = stringResource(R.string.profile_tile_emergency),
+                    value = stringResource(R.string.profile_count_contacts, recipients.size),
                     accentColor = if (recipients.isNotEmpty() || smtpActive) sem.safe else MaterialTheme.colorScheme.onSurface,
                     active = emergencySectionExpanded,
                     onClick = { emergencySectionExpanded = !emergencySectionExpanded },
                 )
                 OverviewMetricTile(
                     modifier = Modifier.weight(1f),
-                    label = "权限",
+                    label = stringResource(R.string.profile_tile_permissions),
                     value = "$grantedCount/$totalPerms",
                     accentColor = if (grantedCount == totalPerms && totalPerms > 0) sem.safe else sem.warn,
                     active = permissionsDrawerExpanded,

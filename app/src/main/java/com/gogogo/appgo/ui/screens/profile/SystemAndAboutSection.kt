@@ -79,7 +79,7 @@ internal fun SystemSettingsSection(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri -> if (uri != null) onRestoreBackupFromUri(uri) }
 
-    SettingsGroupSection(title = "系统与个性化") {
+    SettingsGroupSection(title = stringResource(R.string.profile_group_system)) {
         val permsAllOk = grantedCount == totalPerms && totalPerms > 0
         SettingsDrawerRow(
             icon = ProfileIconKind.SHIELD,
@@ -280,14 +280,14 @@ internal fun SystemSettingsSection(
         SettingsDrawerRow(
             icon = ProfileIconKind.BARS,
             iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
-            title = "底部导航顺序",
+            title = stringResource(R.string.profile_nav_order_title),
             subtitle = "按住右侧 ≡ 拖动即可调整标签页顺序",
             expanded = navOrderDrawerExpanded,
             onToggle = { navOrderDrawerExpanded = !navOrderDrawerExpanded },
         ) {
             DraggableNavOrderList(order = uiState.settings.bottomNavOrder, onOrderCommitted = onReorderBottomNav)
             OutlinedButton(onClick = onResetBottomNavOrder, modifier = Modifier.fillMaxWidth()) {
-                Text("重置默认顺序")
+                Text(stringResource(R.string.profile_nav_order_reset))
             }
         }
 
@@ -300,7 +300,7 @@ internal fun SystemSettingsSection(
         SettingsDrawerRow(
             icon = ProfileIconKind.LOCK,
             iconTint = MaterialTheme.colorScheme.primary,
-            title = "本地 ZIP 备份与恢复",
+            title = stringResource(R.string.profile_backup_title),
             subtitle = "一键打包轨迹与航点照片（不含加密密码）",
             expanded = backupDrawerExpanded,
             onToggle = { backupDrawerExpanded = !backupDrawerExpanded },
@@ -312,11 +312,11 @@ internal fun SystemSettingsSection(
                         val dateTag = java.time.LocalDate.now().toString().replace("-", "")
                         exportBackupLauncher.launch("AppGo_backup_$dateTag.zip")
                     },
-                ) { Text("导出备份 (.zip)") }
+                ) { Text(stringResource(R.string.profile_backup_export)) }
                 OutlinedButton(
                     modifier = Modifier.weight(1f),
                     onClick = { restoreBackupLauncher.launch(arrayOf("application/zip", "application/octet-stream")) },
-                ) { Text("恢复备份") }
+                ) { Text(stringResource(R.string.profile_backup_restore)) }
             }
             if (uiState.backupStatus.isNotBlank()) {
                 Text(
@@ -338,12 +338,12 @@ internal fun SystemSettingsSection(
 internal fun AboutSection() {
     var aboutDrawerExpanded by rememberSaveable { mutableStateOf(false) }
 
-    SettingsGroupSection(title = "应用信息") {
+    SettingsGroupSection(title = stringResource(R.string.profile_group_about)) {
         SettingsDrawerRow(
             icon = ProfileIconKind.INFO,
             iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
-            title = "关于 AppGo",
-            subtitle = "v0.4.0 · 开源国际技术栈 · 零广告零追踪",
+            title = stringResource(R.string.profile_about_title),
+            subtitle = stringResource(R.string.profile_about_subtitle),
             expanded = aboutDrawerExpanded,
             onToggle = { aboutDrawerExpanded = !aboutDrawerExpanded },
         ) {

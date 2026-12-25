@@ -36,11 +36,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.gogogo.appgo.R
 import com.gogogo.appgo.data.OfflineBasemapOption
 import com.gogogo.appgo.data.OfflineBounds
 import com.gogogo.appgo.data.OfflineDownloadRequest
@@ -122,7 +124,7 @@ internal fun OfflineMapSection(
         }
     }
 
-    SettingsGroupSection(title = "户外地图") {
+    SettingsGroupSection(title = stringResource(R.string.profile_group_maps)) {
         SettingsDrawerRow(
             icon = ProfileIconKind.MAP,
             iconTint = MaterialTheme.colorScheme.primary,
@@ -166,7 +168,7 @@ internal fun OfflineMapSection(
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { runPlaceSearch() }),
-                    label = { Text("搜索城市 / 山峰") },
+                    label = { Text(stringResource(R.string.profile_offline_search_label)) },
                     placeholder = { Text("例如: 泰山 / 香山 / Zermatt") },
                 )
                 Button(
@@ -174,7 +176,7 @@ internal fun OfflineMapSection(
                     enabled = !placeSearching,
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
                 ) {
-                    Text(if (placeSearching) "搜中" else "搜索")
+                    Text(if (placeSearching) "…" else stringResource(R.string.profile_offline_search_action))
                 }
             }
             if (placeSearchError.isNotBlank()) {
@@ -454,10 +456,10 @@ internal fun OfflineMapSection(
                 }
                 if (uiState.offlineActiveDownloads.isNotEmpty()) {
                     OutlinedButton(onClick = onPauseOfflineDownload) {
-                        Text("暂停全部", color = sem.warn)
+                        Text(stringResource(R.string.profile_offline_pause_all), color = sem.warn)
                     }
                 } else {
-                    OutlinedButton(onClick = onRefreshOfflineRegions) { Text("刷新") }
+                    OutlinedButton(onClick = onRefreshOfflineRegions) { Text(stringResource(R.string.action_refresh)) }
                 }
             }
 
@@ -554,20 +556,20 @@ internal fun OfflineMapSection(
                                         modifier = Modifier.weight(1f),
                                         onClick = { onPauseOfflineRegion(region.id) },
                                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                    ) { Text("暂停", color = sem.warn, style = MaterialTheme.typography.labelMedium) }
+                                    ) { Text(stringResource(R.string.profile_offline_pause), color = sem.warn, style = MaterialTheme.typography.labelMedium) }
                                 } else if (!region.isComplete) {
                                     Button(
                                         modifier = Modifier.weight(1f),
                                         enabled = uiState.offlineActiveDownloads.size < OfflineMapManager.MAX_CONCURRENT_DOWNLOADS,
                                         onClick = { onResumeOfflineRegion(region.id) },
                                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                    ) { Text("续传", style = MaterialTheme.typography.labelMedium) }
+                                    ) { Text(stringResource(R.string.profile_offline_resume), style = MaterialTheme.typography.labelMedium) }
                                 }
                                 OutlinedButton(
                                     modifier = Modifier.weight(1f),
                                     onClick = { previewingRegion = region },
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                ) { Text("预览", style = MaterialTheme.typography.labelMedium) }
+                                ) { Text(stringResource(R.string.action_preview), style = MaterialTheme.typography.labelMedium) }
                                 OutlinedButton(
                                     modifier = Modifier.weight(1f),
                                     onClick = {
@@ -575,12 +577,12 @@ internal fun OfflineMapSection(
                                         renamingRegion = region
                                     },
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                ) { Text("改名", style = MaterialTheme.typography.labelMedium) }
+                                ) { Text(stringResource(R.string.action_rename), style = MaterialTheme.typography.labelMedium) }
                                 OutlinedButton(
                                     modifier = Modifier.weight(1f),
                                     onClick = { onDeleteOfflineRegion(region.id) },
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                ) { Text("删除", color = sem.danger, style = MaterialTheme.typography.labelMedium) }
+                                ) { Text(stringResource(R.string.action_delete), color = sem.danger, style = MaterialTheme.typography.labelMedium) }
                             }
                         }
                     }

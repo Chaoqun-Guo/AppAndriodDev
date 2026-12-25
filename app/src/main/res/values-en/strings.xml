@@ -16,11 +16,11 @@
     <string name="action_discard">Discard</string>
     <string name="action_delete">Delete</string>
     <string name="action_rename">Rename</string>
-    <string name="action_preview">View</string>
+    <string name="action_preview">Preview</string>
     <string name="action_resume">Resume</string>
     <string name="action_export">Export</string>
     <string name="action_share">Share</string>
-    <string name="action_set_ref">Ref</string>
+    <string name="action_set_ref">Reference</string>
     <string name="action_connect">Connect</string>
     <string name="action_disconnect">Disconnect</string>
     <string name="action_audio_test">Test</string>
@@ -30,38 +30,66 @@
 
     <!-- Record screen -->
     <string name="record_gpx_name_label">GPX File Name</string>
-    <string name="record_gpx_name_hint">e.g. 2026_Ridge_Hike</string>
-    <string name="record_mode_manual">Manual Waypoint</string>
-    <string name="record_mode_auto">Auto Track</string>
+    <string name="record_gpx_name_hint">e.g. 2026_ridge_hike</string>
+    <string name="record_mode_manual">Manual Waypoint Log</string>
+    <string name="record_mode_auto">Auto Track Recording</string>
 
     <!-- History & Rename -->
     <string name="history_import_title">Import Track File</string>
-    <string name="history_import_subtitle">Supports GPX / KML / GeoJSON, normalized to WGS-84 GPX</string>
-    <string name="history_import_gcj02_title">GCJ-02 → WGS-84 Convert</string>
-    <string name="history_import_gcj02_hint">Enable when importing GCJ-02 tracks from Chinese apps</string>
+    <string name="history_import_subtitle">Supports GPX / KML / GeoJSON, auto-converted to WGS-84 GPX</string>
+    <string name="history_import_gcj02_title">GCJ-02 → WGS-84 Correction</string>
+    <string name="history_import_gcj02_hint">Enable when importing offset coordinates from local map apps</string>
     <string name="history_import_pick_file">Pick GPX/KML/GeoJSON</string>
-    <string name="history_import_show_path">By Path</string>
+    <string name="history_import_show_path">Import by Path</string>
     <string name="history_import_hide_path">Hide Path</string>
     <string name="history_import_by_path">Import Path</string>
     <string name="history_rename_title">Rename Track</string>
-    <string name="history_rename_label">New name (without .gpx)</string>
+    <string name="history_rename_label">New file name (without .gpx)</string>
     <string name="history_delete_title">Confirm Delete</string>
-    <string name="history_elevation_hr_title">Elevation &amp; Heart Rate (Map-linked)</string>
-    <string name="history_elevation_only_title">Elevation Profile (Map-linked)</string>
-    <string name="history_corridor_offline_btn">Download Trail Corridor Map (±2km)</string>
-    <string name="history_set_nav_ref">Use as Reference</string>
-    <string name="history_chart_slider_hint">Drag slider to sync the yellow cursor on the map above</string>
+    <string name="history_elevation_hr_title">Elevation &amp; HR Chart (Synced)</string>
+    <string name="history_elevation_only_title">Elevation Profile (Synced)</string>
+    <string name="history_corridor_offline_btn">Cache Offline Corridor (±2 km)</string>
+    <string name="history_set_nav_ref">Set as Reference</string>
+    <string name="history_chart_slider_hint">Drag slider to inspect point; map highlights sync live</string>
 
     <!-- BLE Heart Rate -->
     <string name="ble_hr_title">BLE Heart Rate Strap</string>
-    <string name="ble_hr_subtitle_default">Native BluetoothGatt 0x180D, saved to GPX &lt;hr&gt;</string>
+    <string name="ble_hr_subtitle_default">Native BluetoothGatt (0x180D), writes GPX &lt;hr&gt;</string>
     <string name="ble_hr_scan">Scan HR Straps</string>
     <string name="ble_hr_stop_scan">Stop Scan</string>
     <string name="ble_hr_connected_badge">Connected</string>
 
     <!-- Voice Milestones & Safety -->
     <string name="voice_milestones_title">Voice Milestones (Offline TTS)</string>
-    <string name="voice_milestones_hint">Announce elapsed time and climb every 1 km in background</string>
-    <string name="off_route_alert_title">Off-route Vibration &amp; Alerts</string>
-    <string name="settings_appearance_safety_title">Appearance &amp; Outdoor Safety</string>
+    <string name="voice_milestones_hint">Announce elapsed time and climb every 1 km</string>
+    <string name="off_route_alert_title">Off-Route Vibration &amp; Alert</string>
+    <string name="settings_appearance_safety_title">Appearance &amp; Safety</string>
+
+    <!-- Profile Hub (i18n wave 1) -->
+    <string name="profile_version_badge">v0.4.0 · Offline-First</string>
+    <string name="profile_tile_offline_maps">Maps</string>
+    <string name="profile_tile_accessories">Sensors</string>
+    <string name="profile_tile_emergency">Safety</string>
+    <string name="profile_tile_permissions">Permissions</string>
+    <string name="profile_count_regions">%1$d</string>
+    <string name="profile_count_contacts">%1$d</string>
+    <string name="profile_ble_connected">On</string>
+    <string name="profile_ble_disconnected">Off</string>
+    <string name="profile_group_maps">Outdoor Maps</string>
+    <string name="profile_group_accessories">Accessories</string>
+    <string name="profile_group_emergency">Emergency &amp; Comms</string>
+    <string name="profile_group_system">System &amp; Preferences</string>
+    <string name="profile_group_about">About</string>
+    <string name="profile_about_title">About AppGo</string>
+    <string name="profile_about_subtitle">v0.4.0 · Open-source stack · Zero ads &amp; tracking</string>
+    <string name="profile_offline_search_label">Search City / Peak</string>
+    <string name="profile_offline_search_action">Search</string>
+    <string name="profile_offline_pause_all">Pause All</string>
+    <string name="profile_offline_pause">Pause</string>
+    <string name="profile_offline_resume">Resume</string>
+    <string name="profile_backup_title">Local ZIP Backup &amp; Restore</string>
+    <string name="profile_backup_export">Export (.zip)</string>
+    <string name="profile_backup_restore">Restore</string>
+    <string name="profile_nav_order_title">Bottom Navigation Order</string>
+    <string name="profile_nav_order_reset">Reset Default Order</string>
 </resources>

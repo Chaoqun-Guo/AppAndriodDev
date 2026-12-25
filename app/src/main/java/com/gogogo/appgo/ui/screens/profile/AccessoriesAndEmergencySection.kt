@@ -52,7 +52,7 @@ internal fun AccessoriesSection(
     val bleState = uiState.bleHeartRate
     val bleConnected = bleState.connectionState == BleHrConnectionState.CONNECTED
 
-    SettingsGroupSection(title = "附件") {
+    SettingsGroupSection(title = stringResource(R.string.profile_group_accessories)) {
         val bleBadgeText = when (bleState.connectionState) {
             BleHrConnectionState.CONNECTED -> bleState.heartRateBpm?.let { "♥ $it bpm" } ?: stringResource(R.string.ble_hr_connected_badge)
             else -> bleState.connectionState.label
@@ -182,7 +182,7 @@ internal fun EmergencyCommsSection(
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
     var smtpPortInput by remember(smtp.smtpPort) { mutableStateOf(smtp.smtpPort.toString()) }
 
-    SettingsGroupSection(title = "应急与安全通讯") {
+    SettingsGroupSection(title = stringResource(R.string.profile_group_emergency)) {
         SettingsDrawerRow(
             icon = ProfileIconKind.MAIL,
             iconTint = if (recipients.isNotEmpty() || smtp.smtpActive) sem.safe else MaterialTheme.colorScheme.onSurfaceVariant,

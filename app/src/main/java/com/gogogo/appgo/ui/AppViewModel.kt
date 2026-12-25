@@ -259,6 +259,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             uiState = _uiState,
         )
     }
+    private val safetyCommsCoordinator by lazy {
+        com.gogogo.appgo.ui.coordinator.SafetyCommsCoordinator(
+            app = getApplication(),
+            scope = viewModelScope,
+            uiState = _uiState,
+            persistSettings = ::persistSettings,
+            buildSosMessage = ::buildCurrentSosMessage,
+            onBackupRestored = ::refreshGpsLogFiles,
+        )
+    }
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
 
     private var sensorStatusJob: Job? = null
@@ -553,71 +563,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
-    fun sendSosEmail() {
-        val state = _uiState.value
-        val smtp = state.settings.serviceIntegration
-        val recipients = state.profile.shareRecipientEmails
-            .map { it.trim() }
-            .filter { it.isNotBlank() && Patterns.EMAIL_ADDRESS.matcher(it).matches() }
-            .distinct()
-
-        if (!smtp.smtpConfigured) {
-            _uiState.update {
-                it.copy(
-                    shareEmailStatus = "请先在「我的 → SMTP 邮件服务」完成配置",
-                    shareEmailStatusIsError = true,
-                )
-            }
-            return
-        }
-        if (recipients.isEmpty()) {
-            _uiState.update {
-                it.copy(
-                    shareEmailStatus = "请先在「我的 → 共享联系人邮箱」添加有效收件人",
-                    shareEmailStatusIsError = true,
-                )
-            }
-            return
-        }
-        if (state.shareEmailSending) return
-
-        val body = buildCurrentSosMessage()
-        _uiState.update {
-            it.copy(
-                shareEmailSending = true,
-                shareEmailStatus = "正在发送求助邮件...",
-                shareEmailStatusIsError = false,
-            )
-        }
-        viewModelScope.launch(Dispatchers.IO) {
-            val result = SmtpEmailSender.send(
-                host = smtp.smtpHost,
-                port = smtp.smtpPort,
-                useTls = smtp.smtpUseTls,
-                username = smtp.smtpUsername,
-                password = smtp.smtpPassword,
-                fromEmail = smtp.smtpFromEmail,
-                toEmails = recipients,
-                subject = "【SOS 求助】AppGo 户外位置共享",
-                body = body,
-            )
-            _uiState.update {
-                if (result.isSuccess) {
-                    it.copy(
-                        shareEmailSending = false,
-                        shareEmailStatus = "求助邮件已发送给 ${recipients.size} 位联系人",
-                        shareEmailStatusIsError = false,
-                    )
-                } else {
-                    it.copy(
-                        shareEmailSending = false,
-                        shareEmailStatus = "发送失败: ${result.exceptionOrNull()?.message ?: "请检查网络或改用短信"}",
-                        shareEmailStatusIsError = true,
-                    )
-                }
-            }
-        }
-    }
+    fun sendSosEmail() = safetyCommsCoordinator.sendSosEmail()
 
     fun startTrackBackFromCurrent() {
         val points = _uiState.value.gpsLogLivePoints
@@ -1101,56 +1047,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun exportBackupToUri(uri: Uri) {
-        viewModelScope.launch(Dispatchers.IO) {
-            val ctx = getApplication<Application>()
-            val result = runCatching {
-                val out = ctx.contentResolver.openOutputStream(uri) ?: error("无法写入目标文件")
-                out.use { AppBackupManager.exportToZip(ctx.filesDir, it).getOrThrow() }
-            }
-            result.onSuccess { summary ->
-                _uiState.update {
-                    it.copy(
-                        backupStatus = "备份成功：${summary.gpxCount} 条轨迹、${summary.photoCount} 张航点照片（不含加密密码）",
-                        backupStatusIsError = false,
-                    )
-                }
-            }.onFailure { err ->
-                _uiState.update {
-                    it.copy(
-                        backupStatus = "备份失败: ${err.message ?: "未知错误"}",
-                        backupStatusIsError = true,
-                    )
-                }
-            }
-        }
-    }
+    fun exportBackupToUri(uri: Uri) = safetyCommsCoordinator.exportBackupToUri(uri)
 
-    fun restoreBackupFromUri(uri: Uri) {
-        viewModelScope.launch(Dispatchers.IO) {
-            val ctx = getApplication<Application>()
-            val result = runCatching {
-                val input = ctx.contentResolver.openInputStream(uri) ?: error("无法读取备份文件")
-                input.use { AppBackupManager.restoreFromZip(ctx.filesDir, it).getOrThrow() }
-            }
-            result.onSuccess { summary ->
-                _uiState.update {
-                    it.copy(
-                        backupStatus = "恢复成功：${summary.gpxCount} 条轨迹、${summary.photoCount} 张航点照片",
-                        backupStatusIsError = false,
-                    )
-                }
-                refreshGpsLogFiles()
-            }.onFailure { err ->
-                _uiState.update {
-                    it.copy(
-                        backupStatus = "恢复失败: ${err.message ?: "文件损坏或格式不符"}",
-                        backupStatusIsError = true,
-                    )
-                }
-            }
-        }
-    }
+    fun restoreBackupFromUri(uri: Uri) = safetyCommsCoordinator.restoreBackupFromUri(uri)
 
     fun refreshGpsLogFiles() {
         viewModelScope.launch {
@@ -1940,98 +1839,21 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         persistSettings()
     }
 
-    fun updateSmtpHost(value: String) {
-        updateServiceSettings { it.copy(smtpHost = value.trim()) }
-    }
+    fun updateSmtpHost(value: String) = safetyCommsCoordinator.updateSmtpHost(value)
 
-    fun updateSmtpPort(value: Int) {
-        updateServiceSettings { it.copy(smtpPort = value.coerceIn(1, 65535)) }
-    }
+    fun updateSmtpPort(value: Int) = safetyCommsCoordinator.updateSmtpPort(value)
 
-    fun updateSmtpUsername(value: String) {
-        updateServiceSettings { it.copy(smtpUsername = value.trim()) }
-    }
+    fun updateSmtpUsername(value: String) = safetyCommsCoordinator.updateSmtpUsername(value)
 
-    fun updateSmtpPassword(value: String) {
-        updateServiceSettings { it.copy(smtpPassword = value) }
-    }
+    fun updateSmtpPassword(value: String) = safetyCommsCoordinator.updateSmtpPassword(value)
 
-    fun updateSmtpFromEmail(value: String) {
-        updateServiceSettings { it.copy(smtpFromEmail = value.trim()) }
-    }
+    fun updateSmtpFromEmail(value: String) = safetyCommsCoordinator.updateSmtpFromEmail(value)
 
-    fun setSmtpUseTls(enabled: Boolean) {
-        updateServiceSettings { it.copy(smtpUseTls = enabled) }
-    }
+    fun setSmtpUseTls(enabled: Boolean) = safetyCommsCoordinator.setSmtpUseTls(enabled)
 
-    fun setSmtpEnabled(enabled: Boolean) {
-        updateServiceSettings { it.copy(smtpEnabled = enabled && it.smtpConfigured) }
-    }
+    fun setSmtpEnabled(enabled: Boolean) = safetyCommsCoordinator.setSmtpEnabled(enabled)
 
-    fun sendTestSmtpEmail() {
-        val state = _uiState.value
-        val smtp = state.settings.serviceIntegration
-        val recipients = state.profile.shareRecipientEmails
-            .map { it.trim() }
-            .filter { it.isNotBlank() && Patterns.EMAIL_ADDRESS.matcher(it).matches() }
-            .distinct()
-
-        if (!smtp.smtpConfigured) {
-            _uiState.update {
-                it.copy(
-                    shareEmailStatus = "请先填写完整的 SMTP 配置（主机、端口、账号、密码、发件人）",
-                    shareEmailStatusIsError = true,
-                )
-            }
-            return
-        }
-        if (recipients.isEmpty()) {
-            _uiState.update {
-                it.copy(
-                    shareEmailStatus = "请先在上方添加至少一个有效的共享联系人邮箱",
-                    shareEmailStatusIsError = true,
-                )
-            }
-            return
-        }
-        if (state.shareEmailSending) return
-
-        _uiState.update {
-            it.copy(
-                shareEmailSending = true,
-                shareEmailStatus = "正在发送测试邮件...",
-                shareEmailStatusIsError = false,
-            )
-        }
-        viewModelScope.launch(Dispatchers.IO) {
-            val result = SmtpEmailSender.send(
-                host = smtp.smtpHost,
-                port = smtp.smtpPort,
-                useTls = smtp.smtpUseTls,
-                username = smtp.smtpUsername,
-                password = smtp.smtpPassword,
-                fromEmail = smtp.smtpFromEmail,
-                toEmails = recipients,
-                subject = "AppGo SMTP 测试邮件",
-                body = "这是一封来自 AppGo 的 SMTP 测试邮件，说明邮件发送配置已正常工作。",
-            )
-            _uiState.update {
-                if (result.isSuccess) {
-                    it.copy(
-                        shareEmailSending = false,
-                        shareEmailStatus = "测试邮件已发送（${recipients.size} 位收件人）",
-                        shareEmailStatusIsError = false,
-                    )
-                } else {
-                    it.copy(
-                        shareEmailSending = false,
-                        shareEmailStatus = "测试邮件发送失败: ${result.exceptionOrNull()?.message ?: "未知错误"}",
-                        shareEmailStatusIsError = true,
-                    )
-                }
-            }
-        }
-    }
+    fun sendTestSmtpEmail() = safetyCommsCoordinator.sendTestSmtpEmail()
 
     override fun onCleared() {
         super.onCleared()
@@ -2042,21 +1864,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         voiceAnnouncerInstance = null
         bleHeartRateManager.release()
         networkMonitor.stop()
-    }
-
-    private fun updateServiceSettings(transform: (ServiceIntegrationConfig) -> ServiceIntegrationConfig) {
-        _uiState.update { state ->
-            val current = state.settings.serviceIntegration
-            val changed = transform(current)
-            val updated = changed.copy(
-                mapEnabled = changed.mapEnabled && changed.mapApiKey.isNotBlank(),
-                weatherEnabled = changed.weatherEnabled && changed.weatherApiKey.isNotBlank(),
-                shareEnabled = changed.shareEnabled && changed.shareApiKey.isNotBlank(),
-                smtpEnabled = changed.smtpEnabled && changed.smtpConfigured,
-            )
-            state.copy(settings = state.settings.copy(serviceIntegration = updated))
-        }
-        persistSettings()
     }
 
     private fun loadSettings() {
