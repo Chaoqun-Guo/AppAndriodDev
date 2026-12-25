@@ -1,0 +1,50 @@
+{
+  "version": 8,
+  "sources": {
+    "opentopo-raster": {
+      "type": "raster",
+      "tiles": [
+        "https://a.tile.opentopomap.org/{z}/{x}/{y}.png",
+        "https://b.tile.opentopomap.org/{z}/{x}/{y}.png",
+        "https://c.tile.opentopomap.org/{z}/{x}/{y}.png"
+      ],
+      "tileSize": 256,
+      "maxzoom": 17,
+      "attribution": "© OpenTopoMap (CC-BY-SA), © OpenStreetMap"
+    },
+    "terrarium-dem": {
+      "type": "raster-dem",
+      "encoding": "terrarium",
+      "tiles": [
+        "https://elevation-tiles-prod.s3.amazonaws.com/terrarium/{z}/{x}/{y}.png"
+      ],
+      "tileSize": 256,
+      "maxzoom": 15,
+      "attribution": "© AWS Open Data Terrarium DEM"
+    },
+    "hiking-trails": {
+      "type": "raster",
+      "tiles": [
+        "https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png"
+      ],
+      "tileSize": 256,
+      "maxzoom": 17,
+      "attribution": "© Waymarked Trails (CC-BY-SA)"
+    }
+  },
+  "layers": [
+    { "id": "opentopo-layer", "type": "raster", "source": "opentopo-raster" },
+    {
+      "id": "terrarium-hillshade-layer",
+      "type": "hillshade",
+      "source": "terrarium-dem",
+      "paint": {
+        "hillshade-exaggeration": 0.45,
+        "hillshade-shadow-color": "#3A2F22",
+        "hillshade-highlight-color": "#FFFDF7",
+        "hillshade-accent-color": "#5B4A35"
+      }
+    },
+    { "id": "hiking-trails-layer", "type": "raster", "source": "hiking-trails", "paint": { "raster-opacity": 0.9 } }
+  ]
+}

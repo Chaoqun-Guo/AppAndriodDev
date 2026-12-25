@@ -83,6 +83,10 @@ enum class TrackMapBasemap(val label: String, val attribution: String) {
         label = "等高线+步道",
         attribution = "© OpenTopoMap · © Waymarked Trails · © OpenStreetMap",
     ),
+    OPENTOPO_HILLSHADE(
+        label = "山体阴影",
+        attribution = "© OpenTopoMap · © AWS Terrarium DEM · © Waymarked Trails",
+    ),
     OPENTOPO(
         label = "地形等高线",
         attribution = "© OpenTopoMap (CC-BY-SA) · © OpenStreetMap contributors",
@@ -198,6 +202,7 @@ fun MapLibreTrackView(
         val map = mapInstance ?: return@LaunchedEffect
         val styleUri = when (basemap) {
             TrackMapBasemap.OPENTOPO_HIKING -> MapLibreStyleRegistry.OPENTOPO_HIKING_ASSET_URI
+            TrackMapBasemap.OPENTOPO_HILLSHADE -> MapLibreStyleRegistry.OPENTOPO_HILLSHADE_URL
             TrackMapBasemap.OPENTOPO -> MapLibreStyleRegistry.OPENTOPO_ASSET_URI
             TrackMapBasemap.OSM_STANDARD -> MapLibreStyleRegistry.OSM_ASSET_URI
             TrackMapBasemap.OPENFREEMAP_VECTOR -> MapLibreStyleRegistry.OPENFREEMAP_VECTOR_URL

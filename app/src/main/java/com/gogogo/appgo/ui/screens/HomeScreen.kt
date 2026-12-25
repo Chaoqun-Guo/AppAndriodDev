@@ -650,7 +650,7 @@ fun HomeScreen(
                         onStartAutoRecord()
                     },
                 ) {
-                    Text("开始自动轨迹记录（后台保活）", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text(androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.record_start_auto_btn), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 }
                 OutlinedButton(
                     modifier = Modifier

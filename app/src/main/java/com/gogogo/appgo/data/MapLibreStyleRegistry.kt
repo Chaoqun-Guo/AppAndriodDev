@@ -23,6 +23,7 @@ object MapLibreStyleRegistry {
     const val LOCAL_STYLE_HOST = "appgo-styles.local"
     const val OPENFREEMAP_VECTOR_URL = "https://tiles.openfreemap.org/styles/liberty"
     const val OPENTOPO_HIKING_URL = "https://$LOCAL_STYLE_HOST/map_styles/opentopo_hiking.json"
+    const val OPENTOPO_HILLSHADE_URL = "https://$LOCAL_STYLE_HOST/map_styles/opentopo_hillshade.json"
     const val OPENTOPO_URL = "https://$LOCAL_STYLE_HOST/map_styles/opentopo.json"
     const val OSM_URL = "https://$LOCAL_STYLE_HOST/map_styles/osm.json"
 
@@ -66,6 +67,7 @@ object MapLibreStyleRegistry {
 
     fun styleUriFor(basemap: OfflineBasemapOption): String = when (basemap) {
         OfflineBasemapOption.OPENTOPO_HIKING -> OPENTOPO_HIKING_URL
+        OfflineBasemapOption.OPENTOPO_HILLSHADE -> OPENTOPO_HILLSHADE_URL
         OfflineBasemapOption.OPENTOPO_RASTER -> OPENTOPO_URL
         OfflineBasemapOption.OPENFREEMAP_VECTOR -> OPENFREEMAP_VECTOR_URL
         OfflineBasemapOption.OSM_RASTER -> OSM_URL

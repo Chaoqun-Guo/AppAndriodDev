@@ -505,7 +505,7 @@ fun DataPanelScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column {
-                        Text("户外指南针与坡度仪", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.panel_compass_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                         Text(
                             "真北补偿（磁偏角 ${"%+.1f".format(uiState.magneticDeclinationDegrees)}°）",
                             style = MaterialTheme.typography.labelSmall,
@@ -856,7 +856,7 @@ private fun BarometerTrendSectionCard(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     Text(
-                        "气压走势（离线风暴预警）",
+                        stringResource(R.string.panel_baro_trend_title),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                     )

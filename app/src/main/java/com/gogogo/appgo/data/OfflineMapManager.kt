@@ -41,6 +41,14 @@ enum class OfflineBasemapOption(
         hasContours = true,
         hasHikingTrails = true,
     ),
+    OPENTOPO_HILLSHADE(
+        id = "opentopo_hillshade",
+        label = "地形山体阴影",
+        approxKbPerTile = 78.0,
+        maxSupportedZoom = 15,
+        hasContours = true,
+        hasHikingTrails = true,
+    ),
     OPENTOPO_RASTER(
         id = "opentopo",
         label = "OpenTopoMap 等高线",

@@ -416,7 +416,7 @@ fun RecordingScreen(
                             mergeOutputName = "合并_${java.time.LocalDate.now().toString().replace("-", "")}"
                             mergeDialogVisible = true
                         },
-                        label = { Text("合并轨迹") },
+                        label = { Text(stringResource(R.string.history_merge_btn)) },
                         border = AssistChipDefaults.assistChipBorder(enabled = true),
                     )
                 }
@@ -1279,14 +1279,14 @@ private fun GpxTrackDetailView(
                 enabled = detail.points.size >= 4,
                 modifier = Modifier.weight(1f),
             ) {
-                Text("裁剪轨迹（另存副本）", maxLines = 1)
+                Text(stringResource(R.string.history_trim_btn), maxLines = 1)
             }
             OutlinedButton(
                 onClick = onSharePoster,
                 enabled = detail.points.size >= 2,
                 modifier = Modifier.weight(1f),
             ) {
-                Text("分享总结海报", maxLines = 1)
+                Text(stringResource(R.string.history_poster_btn), maxLines = 1)
             }
         }
     }
