@@ -59,6 +59,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.gogogo.appgo.R
+import com.gogogo.appgo.domain.weather.MoonPhaseCalculator
 import com.gogogo.appgo.domain.weather.OpenMeteoWeatherClient
 import java.time.LocalTime
 import com.gogogo.appgo.domain.weather.OutdoorWeatherAdvisory
@@ -795,6 +796,21 @@ fun WeatherScreen(
                 WxDetailCell(Modifier.weight(1f), "日落", activeSnapshot.sunsetTimeText)
                 WxDetailCell(Modifier.weight(1f), "昼长", daylight)
             }
+            val moonInfo = remember(activeSnapshot.updateTimeMillis) {
+                val ts = if (activeSnapshot.updateTimeMillis > 0L) activeSnapshot.updateTimeMillis else System.currentTimeMillis()
+                MoonPhaseCalculator.compute(ts)
+            }
+            val golden = MoonPhaseCalculator.formatGoldenHourWindow(activeSnapshot.sunriseTimeText, activeSnapshot.sunsetTimeText)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                WxDetailCell(Modifier.weight(1f), "月相", "${moonInfo.emoji} ${moonInfo.phaseName} ${moonInfo.illuminationPercent}%")
+                WxDetailCell(Modifier.weight(1f), "晨光黄金时刻", golden?.first ?: "--")
+                WxDetailCell(Modifier.weight(1f), "暮光黄金时刻", golden?.second ?: "--")
+            }
+            Text(
+                "夜行参考：${moonInfo.nightHikeHint}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
 
         // COLLAPSIBLE 7-DAY FORECAST (DEFAULT: COLLAPSED)

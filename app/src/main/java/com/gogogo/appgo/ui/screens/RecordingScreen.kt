@@ -74,6 +74,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.gogogo.appgo.R
+import com.gogogo.appgo.data.ActivityPeriodBucket
+import com.gogogo.appgo.data.ActivityStatsAggregator
 import com.gogogo.appgo.data.GpxAnalytics
 import com.gogogo.appgo.data.GpxTrackDetail
 import com.gogogo.appgo.data.KmlExporter
@@ -121,6 +123,9 @@ fun RecordingScreen(
 ) {
     var expandedFileName by rememberSaveable { mutableStateOf<String?>(null) }
     var importDrawerExpanded by rememberSaveable { mutableStateOf(false) }
+    var statsDrawerExpanded by rememberSaveable { mutableStateOf(false) }
+    var statsPeriodMode by rememberSaveable { mutableStateOf("WEEK") }
+    var statsMetricMode by rememberSaveable { mutableStateOf("DIST") }
     var convertGcj02ToWgs84 by rememberSaveable { mutableStateOf(false) }
     var showPathImport by remember { mutableStateOf(false) }
     var mergeDialogVisible by remember { mutableStateOf(false) }
@@ -262,6 +267,53 @@ fun RecordingScreen(
                     MetricItem(Modifier.weight(1f), "累计爬升", "${totalGain.roundToInt()} m")
                     MetricItem(Modifier.weight(1f), "累计时长", if (totalDur > 0L) formatDuration(totalDur) else "--")
                 }
+            }
+
+            // Collapsible Weekly / Monthly Activity Trend Chart
+            val trendBuckets = remember(uiState.gpsLogFiles, statsPeriodMode) {
+                if (statsPeriodMode == "MONTH") {
+                    ActivityStatsAggregator.aggregateMonthly(uiState.gpsLogFiles)
+                } else {
+                    ActivityStatsAggregator.aggregateWeekly(uiState.gpsLogFiles)
+                }
+            }
+            CollapsibleSectionCard(
+                title = "里程与爬升趋势",
+                subtitle = if (statsPeriodMode == "MONTH") "近 6 个月统计" else "近 6 周统计",
+                expanded = statsDrawerExpanded,
+                onToggle = { statsDrawerExpanded = !statsDrawerExpanded },
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("WEEK" to "近 6 周", "MONTH" to "近 6 月").forEach { (k, label) ->
+                            AssistChip(
+                                onClick = { statsPeriodMode = k },
+                                label = { Text(label) },
+                                border = if (statsPeriodMode == k) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                                else AssistChipDefaults.assistChipBorder(enabled = true),
+                            )
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("DIST" to "里程", "GAIN" to "爬升").forEach { (k, label) ->
+                            AssistChip(
+                                onClick = { statsMetricMode = k },
+                                label = { Text(label) },
+                                border = if (statsMetricMode == k) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                                else AssistChipDefaults.assistChipBorder(enabled = true),
+                            )
+                        }
+                    }
+                }
+                ActivityTrendBarChart(
+                    buckets = trendBuckets,
+                    showDistance = statsMetricMode == "DIST",
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
 
@@ -1336,6 +1388,68 @@ private fun formatFileSize(bytes: Long): String = when {
     bytes >= 1024 * 1024 -> "${"%.1f".format(bytes / (1024.0 * 1024.0))} MB"
     bytes >= 1024 -> "${"%.1f".format(bytes / 1024.0)} KB"
     else -> "$bytes B"
+}
+
+@Composable
+private fun ActivityTrendBarChart(
+    buckets: List<ActivityPeriodBucket>,
+    showDistance: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val values = buckets.map { if (showDistance) it.distanceMeters / 1000.0 else it.elevationGainMeters }
+    val maxVal = values.maxOrNull()?.coerceAtLeast(1.0) ?: 1.0
+    val barColor = MaterialTheme.colorScheme.primary
+    val trackColor = MaterialTheme.colorScheme.surfaceContainer
+
+    Row(
+        modifier = modifier
+            .height(112.dp)
+            .padding(top = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        buckets.forEachIndexed { idx, bucket ->
+            val v = values[idx]
+            val ratio = (v / maxVal).toFloat().coerceIn(0f, 1f)
+            val valText = if (v <= 0.0) "0" else if (showDistance) "${"%.1f".format(v)}" else "${v.roundToInt()}"
+            Column(
+                modifier = Modifier.weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Text(
+                    valText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (v > 0.0) barColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.68f)
+                        .height(66.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(trackColor),
+                    contentAlignment = Alignment.BottomCenter,
+                ) {
+                    if (ratio > 0f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height((66f * ratio).coerceAtLeast(4f).dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(barColor),
+                        )
+                    }
+                }
+                Text(
+                    bucket.label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
 }
 
 @Composable
