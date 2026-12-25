@@ -27,7 +27,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.runtime.rememberCoroutineScope
+import com.gogogo.appgo.domain.weather.OpenMeteoGeocodingClient
+import com.gogogo.appgo.domain.weather.WeatherLocationResult
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -138,7 +144,9 @@ fun ProfileScreen(
     onRestoreBackupFromUri: (Uri) -> Unit,
 ) {
     var offlineMapDrawerExpanded by rememberSaveable { mutableStateOf(false) }
+    var accessoriesExpanded by rememberSaveable { mutableStateOf(false) }
     var bleHrDrawerExpanded by rememberSaveable { mutableStateOf(false) }
+    var emergencySectionExpanded by rememberSaveable { mutableStateOf(false) }
     var permissionsDrawerExpanded by rememberSaveable { mutableStateOf(false) }
     var themeDrawerExpanded by rememberSaveable { mutableStateOf(false) }
     var contactsDrawerExpanded by rememberSaveable { mutableStateOf(false) }
@@ -146,6 +154,36 @@ fun ProfileScreen(
     var navOrderDrawerExpanded by rememberSaveable { mutableStateOf(false) }
     var backupDrawerExpanded by rememberSaveable { mutableStateOf(false) }
     var aboutDrawerExpanded by rememberSaveable { mutableStateOf(false) }
+
+    val scope = rememberCoroutineScope()
+    var placeSearchQuery by remember { mutableStateOf("") }
+    var placeSearchResults by remember { mutableStateOf<List<WeatherLocationResult>>(emptyList()) }
+    var placeSearching by remember { mutableStateOf(false) }
+    var placeSearchError by remember { mutableStateOf("") }
+    var pickedPlaceLabel by remember { mutableStateOf("") }
+
+    fun runPlaceSearch() {
+        val clean = placeSearchQuery.trim()
+        if (clean.length < 2) {
+            placeSearchError = "请输入至少 2 个字符的地名"
+            placeSearchResults = emptyList()
+            return
+        }
+        scope.launch {
+            placeSearching = true
+            placeSearchError = ""
+            OpenMeteoGeocodingClient.search(clean)
+                .onSuccess { list ->
+                    placeSearching = false
+                    placeSearchResults = list
+                    placeSearchError = if (list.isEmpty()) "未找到匹配地点，请换个关键词" else ""
+                }
+                .onFailure { err ->
+                    placeSearching = false
+                    placeSearchError = "搜索失败：${err.message ?: "请检查网络"}"
+                }
+        }
+    }
 
     val exportBackupLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/zip"),
@@ -252,19 +290,23 @@ fun ProfileScreen(
                 )
                 OverviewMetricTile(
                     modifier = Modifier.weight(1f),
-                    label = "心率带",
+                    label = "附件",
                     value = if (bleConnected) bleState.heartRateBpm?.let { "${it}bpm" } ?: "已连" else "未连",
                     accentColor = if (bleConnected) sem.danger else MaterialTheme.colorScheme.onSurface,
-                    active = bleHrDrawerExpanded,
-                    onClick = { bleHrDrawerExpanded = !bleHrDrawerExpanded },
+                    active = accessoriesExpanded,
+                    onClick = {
+                        val next = !accessoriesExpanded
+                        accessoriesExpanded = next
+                        if (next) bleHrDrawerExpanded = true
+                    },
                 )
                 OverviewMetricTile(
                     modifier = Modifier.weight(1f),
-                    label = "联系人",
+                    label = "应急通讯",
                     value = "${recipients.size} 位",
-                    accentColor = if (recipients.isNotEmpty()) sem.safe else MaterialTheme.colorScheme.onSurface,
-                    active = contactsDrawerExpanded,
-                    onClick = { contactsDrawerExpanded = !contactsDrawerExpanded },
+                    accentColor = if (recipients.isNotEmpty() || smtp.smtpActive) sem.safe else MaterialTheme.colorScheme.onSurface,
+                    active = emergencySectionExpanded,
+                    onClick = { emergencySectionExpanded = !emergencySectionExpanded },
                 )
                 OverviewMetricTile(
                     modifier = Modifier.weight(1f),
@@ -277,8 +319,8 @@ fun ProfileScreen(
             }
         }
 
-        // GROUP 1: 户外地图与装备
-        SettingsGroupSection(title = "户外地图与装备") {
+        // GROUP 1: 户外地图
+        SettingsGroupSection(title = "户外地图") {
             SettingsDrawerRow(
                 icon = ProfileIconKind.MAP,
                 iconTint = MaterialTheme.colorScheme.primary,
@@ -318,6 +360,102 @@ fun ProfileScreen(
                         basemap = offlineBasemap,
                     )
                 } else null
+
+                // Place / Mountain name search (Open-Meteo Geocoding API, free & no key)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedTextField(
+                        value = placeSearchQuery,
+                        onValueChange = {
+                            placeSearchQuery = it
+                            placeSearchError = ""
+                        },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { runPlaceSearch() }),
+                        label = { Text("搜索城市 / 山峰") },
+                        placeholder = { Text("例如: 泰山 / 香山 / Zermatt") },
+                    )
+                    Button(
+                        onClick = { runPlaceSearch() },
+                        enabled = !placeSearching,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
+                    ) {
+                        Text(if (placeSearching) "搜中" else "搜索")
+                    }
+                }
+                if (placeSearchError.isNotBlank()) {
+                    Text(
+                        placeSearchError,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                if (placeSearchResults.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        placeSearchResults.take(5).forEach { loc ->
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable {
+                                        offlineNameInput = loc.name
+                                        offlineLatInput = "%.5f".format(loc.latitude)
+                                        offlineLonInput = "%.5f".format(loc.longitude)
+                                        offlineCustomBounds = null
+                                        pickedPlaceLabel = listOfNotNull(
+                                            loc.name,
+                                            loc.displaySubtitle.takeIf { it.isNotBlank() },
+                                            loc.elevationMeters?.let { "海拔 ${it.toInt()}m" },
+                                        ).joinToString(" · ")
+                                        placeSearchResults = emptyList()
+                                    },
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(loc.name, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                                        Text(
+                                            listOfNotNull(
+                                                loc.displaySubtitle.takeIf { it.isNotBlank() },
+                                                loc.elevationMeters?.let { "海拔 ${it.toInt()}m" },
+                                            ).joinToString(" · "),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    Text("选定", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+                if (pickedPlaceLabel.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                    ) {
+                        Text(
+                            "📍 已定位搜索目标：$pickedPlaceLabel",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                    }
+                }
 
                 OutlinedTextField(
                     value = offlineNameInput,
@@ -671,12 +809,10 @@ fun ProfileScreen(
                 }
             }
 
-            HorizontalDivider(
-                modifier = Modifier.padding(start = 54.dp, end = 14.dp),
-                thickness = 0.5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant,
-            )
+        }
 
+        // GROUP 2: 附件与传感器（默认折叠：蓝牙心率带等外设统一收纳在此）
+        SettingsGroupSection(title = "附件") {
             val bleBadgeText = when (bleState.connectionState) {
                 BleHrConnectionState.CONNECTED -> bleState.heartRateBpm?.let { "♥ $it bpm" } ?: stringResource(R.string.ble_hr_connected_badge)
                 else -> bleState.connectionState.label
@@ -684,18 +820,19 @@ fun ProfileScreen(
             SettingsDrawerRow(
                 icon = ProfileIconKind.HEART,
                 iconTint = if (bleConnected) sem.danger else MaterialTheme.colorScheme.onSurfaceVariant,
-                title = stringResource(R.string.ble_hr_title),
-                subtitle = if (bleState.connectedDeviceName.isNotBlank()) {
-                    "${bleState.connectedDeviceName} · 标准 GATT 0x180D"
-                } else {
-                    "原生 BluetoothGatt，自动写入 GPX <hr>"
-                },
+                title = "附件与传感器",
+                subtitle = if (bleConnected) "心率带已连接 · ${bleState.connectedDeviceName}" else "蓝牙心率带（BLE 0x180D）· 未连接",
                 badgeText = bleBadgeText,
                 badgeFg = if (bleConnected) sem.danger else sem.neutral,
                 badgeBg = if (bleConnected) sem.dangerBg else sem.neutralBg,
-                expanded = bleHrDrawerExpanded,
-                onToggle = { bleHrDrawerExpanded = !bleHrDrawerExpanded },
+                expanded = accessoriesExpanded,
+                onToggle = { accessoriesExpanded = !accessoriesExpanded },
             ) {
+                Text(
+                    "蓝牙心率带（标准 GATT 0x180D，自动写入 GPX <hr>）",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -788,8 +925,25 @@ fun ProfileScreen(
             }
         }
 
-        // GROUP 2: 应急与安全通讯
+        // GROUP 2: 应急与安全通讯（默认折叠，点开后展开联系人与 SMTP）
         SettingsGroupSection(title = "应急与安全通讯") {
+            SettingsDrawerRow(
+                icon = ProfileIconKind.MAIL,
+                iconTint = if (recipients.isNotEmpty() || smtp.smtpActive) sem.safe else MaterialTheme.colorScheme.onSurfaceVariant,
+                title = "应急与安全通讯",
+                subtitle = "${recipients.size} 位联系人 · SMTP ${if (smtp.smtpActive) "已启用" else "未启用"}",
+                badgeText = if (smtp.smtpActive) "就绪" else "未配置",
+                badgeFg = if (smtp.smtpActive) sem.safe else sem.neutral,
+                badgeBg = if (smtp.smtpActive) sem.safeBg else sem.neutralBg,
+                expanded = emergencySectionExpanded,
+                onToggle = { emergencySectionExpanded = !emergencySectionExpanded },
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
             SettingsDrawerRow(
                 icon = ProfileIconKind.MAIL,
                 iconTint = MaterialTheme.colorScheme.primary,
@@ -1014,6 +1168,9 @@ fun ProfileScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = if (uiState.shareEmailStatusIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                     )
+                }
+            }
+                    }
                 }
             }
         }
