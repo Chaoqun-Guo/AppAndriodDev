@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,6 +20,11 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -26,6 +32,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import com.gogogo.appgo.domain.safety.SosSignalController
 import com.gogogo.appgo.ui.theme.appSemanticColors
 
 @Composable
@@ -40,6 +47,14 @@ fun SosDialog(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    val signalController = remember(context) { SosSignalController(context) }
+    var torchActive by remember { mutableStateOf(false) }
+    var whistleActive by remember { mutableStateOf(false) }
+    val sem = appSemanticColors()
+
+    DisposableEffect(signalController) {
+        onDispose { signalController.stopAll() }
+    }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -134,6 +149,59 @@ fun SosDialog(
                         style = MaterialTheme.typography.bodySmall,
                         color = if (emailStatusIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                     )
+                }
+
+                // Offline physical rescue signals: Morse SOS flashlight & 3 kHz whistle
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedButton(
+                        modifier = Modifier.weight(1f),
+                        border = BorderStroke(1.dp, if (torchActive) sem.warn else MaterialTheme.colorScheme.outline),
+                        onClick = {
+                            if (torchActive) {
+                                signalController.stopMorseTorch()
+                                torchActive = false
+                            } else {
+                                if (!signalController.hasFlashlight()) {
+                                    Toast.makeText(context, "当前设备未检测到可用闪光灯", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    torchActive = true
+                                    signalController.startMorseTorch {
+                                        torchActive = false
+                                    }
+                                }
+                            }
+                        },
+                    ) {
+                        Text(
+                            if (torchActive) "停止 SOS 爆闪" else "手电 SOS 爆闪",
+                            color = if (torchActive) sem.warn else MaterialTheme.colorScheme.onSurface,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    OutlinedButton(
+                        modifier = Modifier.weight(1f),
+                        border = BorderStroke(1.dp, if (whistleActive) sem.danger else MaterialTheme.colorScheme.outline),
+                        onClick = {
+                            if (whistleActive) {
+                                signalController.stopWhistle()
+                                whistleActive = false
+                            } else {
+                                whistleActive = true
+                                signalController.startWhistle()
+                            }
+                        },
+                    ) {
+                        Text(
+                            if (whistleActive) "停止急救哨声" else "3kHz 急救哨声",
+                            color = if (whistleActive) sem.danger else MaterialTheme.colorScheme.onSurface,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
                 }
 
                 // Channel 3 & 4: Copy & System Share

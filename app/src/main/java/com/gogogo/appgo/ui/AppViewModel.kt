@@ -43,6 +43,9 @@ import com.gogogo.appgo.data.WeatherCacheStore
 import com.gogogo.appgo.domain.navigation.OffRouteDetector
 import com.gogogo.appgo.domain.navigation.TrackCleaner
 import com.gogogo.appgo.domain.replay.ReplayDomain
+import com.gogogo.appgo.domain.safety.BaroSample
+import com.gogogo.appgo.domain.safety.BarometricTrend
+import com.gogogo.appgo.domain.safety.BarometricTrendAnalyzer
 import com.gogogo.appgo.domain.safety.SosHelper
 import com.gogogo.appgo.domain.safety.SosPayload
 import com.gogogo.appgo.domain.safety.TrackBackGuidance
@@ -179,6 +182,7 @@ data class AppUiState(
     val offlineMapStatusIsError: Boolean = false,
     val gpsLogImportPath: String = "",
     val bleHeartRate: BleHeartRateState = BleHeartRateState(),
+    val barometricTrend: BarometricTrend = BarometricTrend(),
 )
 
 data class AppPermissionStatus(
@@ -230,6 +234,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private var lastCompassMillis = 0L
     private var lastAltitudeSensorMillis = 0L
     private var latestPressureHpa: Float? = null
+    private var baroSamples: List<BaroSample> = emptyList()
     private var barometricAltitudeOffsetMeters: Double? = null
     private var latestSeaLevelPressureHpa: Float? = null
     private var lastWeatherUpdateMillis = 0L
@@ -366,9 +371,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val pressureListener = object : SensorEventListener {
         override fun onSensorChanged(event: SensorEvent) {
             if (event.sensor.type != Sensor.TYPE_PRESSURE) return
-            lastAltitudeSensorMillis = System.currentTimeMillis()
+            val nowMs = System.currentTimeMillis()
+            lastAltitudeSensorMillis = nowMs
             val pressure = event.values.getOrNull(0) ?: return
             latestPressureHpa = pressure
+            val updatedSamples = BarometricTrendAnalyzer.recordSample(baroSamples, nowMs, pressure)
+            val trendChanged = updatedSamples.size != baroSamples.size
+            if (trendChanged) {
+                baroSamples = updatedSamples
+                prefs.edit().putString("baro_history_samples", BarometricTrendAnalyzer.encode(updatedSamples)).apply()
+            }
             val rawAlt = SensorManager.getAltitude(SensorManager.PRESSURE_STANDARD_ATMOSPHERE, pressure).toDouble()
             val mslPressure = latestSeaLevelPressureHpa
             val offset = barometricAltitudeOffsetMeters
@@ -383,6 +395,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     currentAltitude = altitude,
                     hasAltitudeData = true,
                     altitudeSourceLabel = label,
+                    barometricTrend = if (trendChanged) BarometricTrendAnalyzer.analyze(baroSamples, nowMs) else it.barometricTrend,
                 )
             }
             refreshWeatherSnapshot()
@@ -394,7 +407,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     init {
         loadSettings()
         loadProfile()
-        _uiState.update { it.copy(hasLocationPermission = hasLocationPermission()) }
+        baroSamples = BarometricTrendAnalyzer.decode(prefs.getString("baro_history_samples", null))
+        val initialTrend = BarometricTrendAnalyzer.analyze(baroSamples)
+        _uiState.update { it.copy(hasLocationPermission = hasLocationPermission(), barometricTrend = initialTrend) }
         refreshGpsLogFiles()
         refreshPermissionStatuses()
         loadFavoriteWeatherLocations()

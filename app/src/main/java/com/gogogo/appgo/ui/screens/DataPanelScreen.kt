@@ -70,6 +70,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.gogogo.appgo.R
 import com.gogogo.appgo.domain.navigation.CoordFormatter
+import com.gogogo.appgo.domain.safety.BaroSample
+import com.gogogo.appgo.domain.safety.BaroTrendLevel
 import com.gogogo.appgo.model.SensorWorkStatus
 import com.gogogo.appgo.ui.AppUiState
 import com.gogogo.appgo.ui.common.CollapsibleSectionCard
@@ -352,6 +354,25 @@ fun DataPanelScreen(
                     )
                 }
 
+                val baroTrend = uiState.barometricTrend
+                if (baroTrend.level == BaroTrendLevel.STORM_ALERT || baroTrend.level == BaroTrendLevel.FALLING_WARN) {
+                    val sem = appSemanticColors()
+                    val isStorm = baroTrend.level == BaroTrendLevel.STORM_ALERT
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (isStorm) sem.dangerBg else sem.warnBg,
+                    ) {
+                        Text(
+                            text = "${if (isStorm) "⚠ " else "↘ "}${baroTrend.label}：${baroTrend.advice}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isStorm) sem.danger else sem.warn,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        )
+                    }
+                }
+
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                 // Merged compact telemetry summary strip + expandable coordinate grid inside Hero Card
@@ -394,6 +415,7 @@ fun DataPanelScreen(
                         )
                         LocationRowCell(label = "度分秒 (DMS)", value = dmsText)
                         LocationRowCell(label = "UTM 网格", value = utmText)
+                        BarometerTrendCard(trend = uiState.barometricTrend)
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             CompactInfoBox(
                                 modifier = Modifier.weight(1f),
@@ -783,6 +805,84 @@ fun DataPanelScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun BarometerTrendCard(trend: com.gogogo.appgo.domain.safety.BarometricTrend) {
+    val sem = appSemanticColors()
+    val accent = when (trend.level) {
+        BaroTrendLevel.STORM_ALERT -> sem.danger
+        BaroTrendLevel.FALLING_WARN -> sem.warn
+        BaroTrendLevel.RISING -> sem.safe
+        BaroTrendLevel.STABLE -> MaterialTheme.colorScheme.primary
+        BaroTrendLevel.COLLECTING -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "气压走势（离线风暴预警）",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = trend.deltaHpa?.let { "${trend.label} · ${"%+.1f".format(it)} hPa" } ?: trend.label,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = accent,
+                )
+            }
+            if (trend.samples.size >= 2) {
+                BaroSparkline(
+                    samples = trend.samples,
+                    lineColor = accent,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(32.dp),
+                )
+            }
+            Text(
+                trend.advice,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun BaroSparkline(
+    samples: List<BaroSample>,
+    lineColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        if (samples.size < 2) return@Canvas
+        val minP = samples.minOf { it.pressureHpa }
+        val maxP = samples.maxOf { it.pressureHpa }
+        val range = (maxP - minP).coerceAtLeast(1.0f)
+        val path = Path()
+        samples.forEachIndexed { idx, s ->
+            val x = (idx.toFloat() / (samples.size - 1).toFloat()) * size.width
+            val norm = (s.pressureHpa - minP) / range
+            val y = size.height - (norm * size.height * 0.8f + size.height * 0.1f)
+            if (idx == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        drawPath(path = path, color = lineColor, style = Stroke(width = 3f, cap = StrokeCap.Round))
     }
 }
 
