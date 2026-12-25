@@ -2,9 +2,12 @@ package com.gogogo.appgo.ui
 
 import android.Manifest
 import android.app.Application
+import android.content.ClipData
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
+import androidx.core.content.FileProvider
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -15,46 +18,62 @@ import android.location.Geocoder
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Looper
+import android.os.PowerManager
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import android.provider.OpenableColumns
 import android.util.Patterns
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.gogogo.appgo.data.WorkoutRepository
-import com.gogogo.appgo.domain.history.HistoryDomain
+import com.gogogo.appgo.data.GpsLogRepository
+import com.gogogo.appgo.data.GpsLogRepositoryProvider
+import com.gogogo.appgo.data.GpxTrackDetail
+import com.gogogo.appgo.data.NetworkMonitor
+import com.gogogo.appgo.data.OfflineDownloadRequest
+import com.gogogo.appgo.data.OfflineMapManager
+import com.gogogo.appgo.data.OfflineMapRegionItem
+import com.gogogo.appgo.data.SecureSecretStore
+import com.gogogo.appgo.data.WeatherCacheStore
+import com.gogogo.appgo.domain.navigation.OffRouteDetector
+import com.gogogo.appgo.domain.navigation.TrackCleaner
 import com.gogogo.appgo.domain.replay.ReplayDomain
+import com.gogogo.appgo.domain.safety.SosHelper
+import com.gogogo.appgo.domain.safety.SosPayload
+import com.gogogo.appgo.domain.safety.TrackBackGuidance
 import com.gogogo.appgo.domain.share.SmtpEmailSender
-import com.gogogo.appgo.domain.weather.WeatherDomain
-import com.gogogo.appgo.model.BackupCloudProvider
-import com.gogogo.appgo.model.BackupConfig
-import com.gogogo.appgo.model.BacktrackDirection
-import com.gogogo.appgo.model.BacktrackRouteSummary
-import com.gogogo.appgo.model.BackupStrategy
-import com.gogogo.appgo.model.BackupStrategyTemplate
-import com.gogogo.appgo.model.BreadcrumbPoint
-import com.gogogo.appgo.model.CloudBackupConfig
-import com.gogogo.appgo.model.ExerciseType
-import com.gogogo.appgo.model.HeartRateZoneStat
-import com.gogogo.appgo.model.HistoryDisplayField
-import com.gogogo.appgo.model.DetailReplayDirection
-import com.gogogo.appgo.model.DetailReplayPoint
-import com.gogogo.appgo.model.DetailReplaySpeed
-import com.gogogo.appgo.model.MarkerPoint
+import com.gogogo.appgo.domain.weather.OpenMeteoGeocodingClient
+import com.gogogo.appgo.domain.weather.OpenMeteoWeatherClient
+import com.gogogo.appgo.domain.weather.WeatherLocationResult
+import com.gogogo.appgo.service.BleHeartRateDevice
+import com.gogogo.appgo.service.BleHeartRateManager
+import com.gogogo.appgo.service.BleHeartRateState
+import com.gogogo.appgo.service.GpsRecordingService
+import com.gogogo.appgo.service.GpsRecordingSession
+import com.gogogo.appgo.service.VoiceMilestoneAnnouncer
 import com.gogogo.appgo.model.AppSettings
-import com.gogogo.appgo.model.RecordingStatus
+import com.gogogo.appgo.model.AppThemeMode
+import com.gogogo.appgo.model.ExerciseType
+import com.gogogo.appgo.model.FavoriteWeatherLocation
+import com.gogogo.appgo.model.GpsLogFileItem
+import com.gogogo.appgo.model.GpsLogMode
+import com.gogogo.appgo.model.GpsRecordStep
+import com.gogogo.appgo.model.GpsTrackPoint
+import com.gogogo.appgo.model.GpsWaypoint
 import com.gogogo.appgo.model.RecordingMetric
+import com.gogogo.appgo.model.RegionWeatherEntry
 import com.gogogo.appgo.model.SensorWorkStatus
-import com.gogogo.appgo.model.SegmentPace
 import com.gogogo.appgo.model.ServiceIntegrationConfig
-import com.gogogo.appgo.model.StatsSummary
-import com.gogogo.appgo.model.TrackPoint
 import com.gogogo.appgo.model.UserProfile
+import com.gogogo.appgo.model.WaypointCategory
 import com.gogogo.appgo.model.WeatherDailyForecast
+import com.gogogo.appgo.model.WeatherHourlyPoint
 import com.gogogo.appgo.model.WeatherSnapshot
-import com.gogogo.appgo.model.WorkoutRecord
-import com.gogogo.appgo.model.WorkoutSummary
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -64,42 +83,53 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
-import java.io.File
-import java.time.LocalDate
+import kotlinx.coroutines.withContext
+import java.time.Instant
 import java.time.LocalDateTime
-import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.coroutines.resume
 import kotlin.math.atan2
-import kotlin.math.cos
-import kotlin.math.pow
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
-import kotlin.random.Random
-import kotlin.coroutines.resume
 
 data class AppUiState(
     val selectedType: ExerciseType = ExerciseType.HIKING,
-    val recordingStatus: RecordingStatus = RecordingStatus.IDLE,
     val elapsedSeconds: Long = 0,
     val distanceMeters: Double = 0.0,
     val averagePaceSecondsPerKm: Int = 0,
-    val currentAltitude: Double = 15.0,
+    val currentAltitude: Double = 0.0,
+    val hasAltitudeData: Boolean = false,
+    val altitudeSourceLabel: String = "暂无数据",
     val totalElevationGain: Double = 0.0,
     val currentHeartRate: Int? = null,
     val currentSpeedMps: Double = 0.0,
-    val lowSpeedSeconds: Int = 0,
     val movementDetected: Boolean = false,
-    val gyroRadPerSec: Float = 0f,
     val azimuthDegree: Float = 0f,
+    val magneticDeclinationDegrees: Float = 0f,
     val pitchDegree: Float = 0f,
     val rollDegree: Float = 0f,
     val currentLatitude: Double? = null,
     val currentLongitude: Double? = null,
     val currentAddressText: String = "",
-    val weather: WeatherSnapshot = WeatherSnapshot(),
+    val weather: WeatherSnapshot = WeatherSnapshot(source = "Open-Meteo（等待定位获取）"),
+    val weatherHourly24h: List<WeatherHourlyPoint> = emptyList(),
     val weatherForecast3d: List<WeatherDailyForecast> = emptyList(),
+    val weatherForecast7d: List<WeatherDailyForecast> = emptyList(),
+    val weatherLoading: Boolean = false,
+    val weatherError: String = "",
+    val regionWeathers: List<RegionWeatherEntry> = emptyList(),
+    val selectedWeatherRegionId: Long? = null, // null = 当前位置
+    val favoriteWeatherLocations: List<FavoriteWeatherLocation> = emptyList(),
+    val selectedFavoriteLocationId: Long? = null,
+    val weatherSearchQuery: String = "",
+    val weatherSearchResults: List<WeatherLocationResult> = emptyList(),
+    val weatherSearching: Boolean = false,
+    val weatherSearchError: String = "",
+    val previewWeatherLocation: FavoriteWeatherLocation? = null,
+    val isPreviewWeatherActive: Boolean = false,
+    val hasLocationPermission: Boolean = false,
     val hasLocationFix: Boolean = false,
     val locationAccuracyMeters: Float? = null,
     val gyroWorkStatus: SensorWorkStatus = SensorWorkStatus.BAD,
@@ -107,74 +137,69 @@ data class AppUiState(
     val compassWorkStatus: SensorWorkStatus = SensorWorkStatus.BAD,
     val altitudeWorkStatus: SensorWorkStatus = SensorWorkStatus.BAD,
     val compassCalibrationMode: Boolean = false,
-    val compassBacktrackMode: Boolean = false,
-    val compassBacktrackTargetIndex: Int = -1,
-    val compassBacktrackBearingDegree: Float? = null,
-    val compassBacktrackDistanceMeters: Double? = null,
-    val compassBacktrackDeviationMeters: Double? = null,
-    val compassBacktrackDeviationStatus: SensorWorkStatus = SensorWorkStatus.WARN,
-    val compassBacktrackPointerDeviationDegree: Float? = null,
-    val compassBacktrackPointerDeviationStatus: SensorWorkStatus = SensorWorkStatus.WARN,
-    val backtrackDirection: BacktrackDirection = BacktrackDirection.REVERSE,
-    val startWithPathRecordingOnWorkout: Boolean = false,
-    val workoutPathRecordingEnabled: Boolean = false,
-    val backtrackRoutes: List<BacktrackRouteSummary> = emptyList(),
-    val selectedBacktrackRouteId: Long? = null,
-    val activeBacktrackNodeCount: Int = 0,
-    val activeBacktrackRouteName: String = "实时轨迹",
-    val activeBacktrackNodes: List<BreadcrumbPoint> = emptyList(),
-    val isBacktrackRoutePersisting: Boolean = false,
-    val trackPoints: List<TrackPoint> = emptyList(),
-    val markerPoints: List<MarkerPoint> = emptyList(),
-    val history: List<WorkoutSummary> = emptyList(),
-    val filteredHistory: List<WorkoutSummary> = emptyList(),
-    val historyVisibleCount: Int = 5,
-    val historyTypeFilter: ExerciseType? = null,
-    val selectedWorkoutId: Long? = null,
-    val selectedWorkoutTrack: List<TrackPoint> = emptyList(),
-    val selectedWorkoutReplayPoints: List<DetailReplayPoint> = emptyList(),
-    val selectedWorkoutSummary: WorkoutSummary? = null,
-    val selectedWorkoutSegmentPace: List<SegmentPace> = emptyList(),
-    val selectedWorkoutHeartRateZones: List<HeartRateZoneStat> = emptyList(),
-    val selectedWorkoutPaceSeries: List<Float> = emptyList(),
-    val selectedWorkoutHeartRateSeries: List<Float> = emptyList(),
-    val lastWorkout: WorkoutSummary? = null,
-    val weeklyStats: StatsSummary = StatsSummary(0.0, 0, 0.0, 0),
-    val dailyStats: StatsSummary = StatsSummary(0.0, 0, 0.0, 0),
-    val monthlyStats: StatsSummary = StatsSummary(0.0, 0, 0.0, 0),
-    val yearlyStats: StatsSummary = StatsSummary(0.0, 0, 0.0, 0),
-    val customRangeStats: StatsSummary = StatsSummary(0.0, 0, 0.0, 0),
-    val weeklyDistanceMeters: Double = 0.0,
-    val weekAnchorDate: LocalDate = LocalDate.now(),
-    val monthAnchor: YearMonth = YearMonth.now(),
-    val yearAnchor: Int = LocalDate.now().year,
-    val historyFilterDate: LocalDate = LocalDate.now(),
-    val customRangeStartDate: LocalDate = LocalDate.now(),
-    val customRangeEndDate: LocalDate = LocalDate.now(),
-    val summaryDialogVisible: Boolean = false,
-    val pendingRecord: WorkoutRecord? = null,
     val profile: UserProfile = UserProfile(),
-    val bluetoothConnected: Boolean = false,
     val settings: AppSettings = AppSettings(),
-    val backupInProgress: Boolean = false,
-    val backupFiles: List<String> = emptyList(),
-    val selectedBackupFileName: String? = null,
-    val selectedBackupFileContent: String = "",
-    val breadcrumbTrail: List<BreadcrumbPoint> = emptyList(),
-    val onlineSharingEnabled: Boolean = false,
     val shareEmailStatus: String = "",
-    val detailReplayPanelVisible: Boolean = false,
-    val detailReplayAnchorIndex: Int = -1,
-    val detailReplayCurrentIndex: Int = -1,
-    val detailReplayDirection: DetailReplayDirection = DetailReplayDirection.FORWARD,
-    val detailReplayPlaying: Boolean = false,
-    val detailReplaySpeed: DetailReplaySpeed = DetailReplaySpeed.X1,
-    val detailReplayNotice: String = "",
-    val detailReplayNoticeVersion: Long = 0L,
+    val shareEmailStatusIsError: Boolean = false,
+    val shareEmailSending: Boolean = false,
+    val gpsLogMode: GpsLogMode = GpsLogMode.MANUAL,
+    val gpsRecordStep: GpsRecordStep = GpsRecordStep.SELECT_MODE,
+    val gpsLogFileName: String = "",
+    val gpsLogDateTime: LocalDateTime = LocalDateTime.now(),
+    val gpsLogCurrentFile: String? = null,
+    val gpsLogStatus: String = "",
+    val gpsLogStatusIsError: Boolean = false,
+    val gpsLogAutoRunning: Boolean = false,
+    val gpsLogPeriodSeconds: Int = 5,
+    val gpsLogFrequencyPerPeriod: Int = 1,
+    val gpsLogPointCount: Int = 0,
+    val gpsLogFiles: List<GpsLogFileItem> = emptyList(),
+    val gpsLogSelectedFile: String? = null,
+    val gpsLogDetail: GpxTrackDetail? = null,
+    val gpsLogDetailLoading: Boolean = false,
+    val gpsLogLivePoints: List<GpsTrackPoint> = emptyList(),
+    val gpsLogLiveWaypoints: List<GpsWaypoint> = emptyList(),
+    val referenceRouteFileName: String? = null,
+    val referenceRoutePoints: List<GpsTrackPoint> = emptyList(),
+    val offRouteThresholdMeters: Int = 20,
+    val offRouteDistanceMeters: Double? = null,
+    val isOffRoute: Boolean = false,
+    val offRouteAlertEnabled: Boolean = true,
+    val batteryPercent: Int? = null,
+    val lowBatteryWarning: Boolean = false,
+    val isOffline: Boolean = false,
+    val batteryOptimizationIgnored: Boolean = false,
+    val trackBackActive: Boolean = false,
+    val trackBackGuidance: TrackBackGuidance? = null,
+    val permissionStatuses: List<AppPermissionStatus> = emptyList(),
+    val offlineRegions: List<OfflineMapRegionItem> = emptyList(),
+    val offlineMapDownloading: Boolean = false,
+    val offlineMapProgressPercent: Int = 0,
+    val offlineMapStatus: String = "",
+    val offlineMapStatusIsError: Boolean = false,
+    val gpsLogImportPath: String = "",
+    val bleHeartRate: BleHeartRateState = BleHeartRateState(),
+)
+
+data class AppPermissionStatus(
+    val permission: String,
+    val label: String,
+    val description: String,
+    val granted: Boolean,
+    val requestableDirectly: Boolean = true,
 )
 
 class AppViewModel(application: Application) : AndroidViewModel(application) {
-    private val repository = WorkoutRepository(application)
+    private val gpsLogRepository = GpsLogRepositoryProvider.get(application)
+    private var voiceAnnouncerInstance: VoiceMilestoneAnnouncer? = null
+    private fun getVoiceAnnouncer(): VoiceMilestoneAnnouncer =
+        voiceAnnouncerInstance ?: VoiceMilestoneAnnouncer(getApplication()).also {
+            voiceAnnouncerInstance = it
+        }
+    private val offlineMapManager = OfflineMapManager(application)
+    private val weatherCacheStore = WeatherCacheStore(application)
+    private val networkMonitor = NetworkMonitor(application)
+    private val bleHeartRateManager = BleHeartRateManager(application)
     private val locationManager = application.getSystemService(Context.LOCATION_SERVICE) as LocationManager
     private val sensorManager = application.getSystemService(Context.SENSOR_SERVICE) as SensorManager
     private val gyroscope = sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
@@ -183,13 +208,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val pressureSensor = sensorManager.getDefaultSensor(Sensor.TYPE_PRESSURE)
     private val prefs: SharedPreferences =
         application.getSharedPreferences("appgo_settings", Context.MODE_PRIVATE)
+    private val locationCachePrefs: SharedPreferences =
+        application.getSharedPreferences("gpx_location_cache", Context.MODE_PRIVATE)
 
     private val _uiState = MutableStateFlow(AppUiState())
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
 
-    private var startTimeMillis: Long = 0
-    private var tickerJob: Job? = null
-    private var detailReplayJob: Job? = null
+    private var sensorStatusJob: Job? = null
+    private var weatherFetchJob: Job? = null
     private var monitoringInputs = false
     private var latestLocation: Location? = null
     private var latestGyroMagnitude = 0f
@@ -204,37 +230,81 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private var lastCompassMillis = 0L
     private var lastAltitudeSensorMillis = 0L
     private var latestPressureHpa: Float? = null
+    private var barometricAltitudeOffsetMeters: Double? = null
+    private var latestSeaLevelPressureHpa: Float? = null
     private var lastWeatherUpdateMillis = 0L
     private var lastAddressResolveMillis = 0L
-    private var fallbackLat = 31.2304
-    private var fallbackLon = 121.4737
-    private val breadcrumbTrail = mutableListOf<BreadcrumbPoint>()
-    private val activeBacktrackNodes = mutableListOf<BreadcrumbPoint>()
-    private val routeNameFormatter = DateTimeFormatter.ofPattern("yyyyMMdd_HHmm")
+    private var lastOffRouteVibrateMillis = 0L
 
     private val locationListener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
             latestLocation = location
-            lastLocationMillis = System.currentTimeMillis()
+            val now = System.currentTimeMillis()
+            lastLocationMillis = now
             updateAzimuthDisplay()
-            appendBreadcrumb(location)
             maybeResolveAddress(location)
-            updateBacktrackFromLocation(location)
-            _uiState.update {
-                it.copy(
+            val isGpsProvider = location.provider == LocationManager.GPS_PROVIDER
+            val trustedGpsAlt = if (
+                shouldTrustGpsAltitude(
+                    provider = location.provider,
+                    hasAltitude = location.hasAltitude(),
+                    altitudeMeters = location.altitude,
+                    hasAccuracy = location.hasAccuracy(),
+                    accuracyMeters = location.accuracy,
+                    hasVerticalAccuracy = location.hasVerticalAccuracy(),
+                    verticalAccuracyMeters = location.verticalAccuracyMeters,
+                )
+            ) location.altitude else null
+            val rawBaroAlt = latestPressureHpa?.let {
+                SensorManager.getAltitude(SensorManager.PRESSURE_STANDARD_ATMOSPHERE, it).toDouble()
+            }
+            if (trustedGpsAlt != null && rawBaroAlt != null) {
+                // Smoothly calibrate barometric altitude offset ONLY from real GPS vertical fixes.
+                // Never calibrate from NETWORK_PROVIDER (often reports bogus 0.0m indoors!).
+                val targetOffset = trustedGpsAlt - rawBaroAlt
+                barometricAltitudeOffsetMeters = barometricAltitudeOffsetMeters?.let { prev ->
+                    prev + (targetOffset - prev) * 0.3
+                } ?: targetOffset
+            }
+            val mslPressure = latestSeaLevelPressureHpa
+            val calibratedBaroAlt = when {
+                rawBaroAlt != null && barometricAltitudeOffsetMeters != null ->
+                    rawBaroAlt + barometricAltitudeOffsetMeters!!
+                latestPressureHpa != null && mslPressure != null && mslPressure in 900f..1100f ->
+                    SensorManager.getAltitude(mslPressure, latestPressureHpa!!).toDouble()
+                else -> null
+            }
+            val fallbackGpsAlt = if (isGpsProvider && location.hasAltitude() && location.altitude.isFinite()) {
+                location.altitude
+            } else null
+            val resolvedAlt = calibratedBaroAlt ?: fallbackGpsAlt ?: rawBaroAlt
+            val barometerFresh = pressureSensor != null && (now - lastAltitudeSensorMillis) <= 10_000L
+            _uiState.update { state ->
+                state.copy(
                     currentLatitude = location.latitude,
                     currentLongitude = location.longitude,
+                    currentAltitude = resolvedAlt ?: state.currentAltitude,
+                    hasAltitudeData = resolvedAlt != null || state.hasAltitudeData,
+                    altitudeSourceLabel = when {
+                        barometerFresh && barometricAltitudeOffsetMeters != null -> "气压(GPS校准)"
+                        barometerFresh && mslPressure != null && mslPressure in 900f..1100f -> "气压(气象校准)"
+                        fallbackGpsAlt != null -> "GPS 海拔"
+                        barometerFresh -> "气压计(未校准)"
+                        else -> state.altitudeSourceLabel
+                    },
+                    currentSpeedMps = if (location.hasSpeed()) location.speed.toDouble() else state.currentSpeedMps,
                     hasLocationFix = true,
                     locationAccuracyMeters = if (location.hasAccuracy()) location.accuracy else null,
-                    breadcrumbTrail = breadcrumbTrail.toList(),
-                    activeBacktrackNodes = activeBacktrackNodes.toList(),
                 )
             }
             refreshWeatherSnapshot(location)
+            evaluateOffRoute(location)
+            updateTrackBackGuidance(location)
         }
 
         override fun onProviderEnabled(provider: String) = Unit
         override fun onProviderDisabled(provider: String) = Unit
+        @Deprecated("Deprecated in Java")
         override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
     }
 
@@ -246,7 +316,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             val z = event.values.getOrNull(2) ?: 0f
             latestGyroMagnitude = sqrt(x * x + y * y + z * z)
             lastGyroMillis = System.currentTimeMillis()
-            _uiState.update { it.copy(gyroRadPerSec = latestGyroMagnitude) }
         }
 
         override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
@@ -300,8 +369,22 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             lastAltitudeSensorMillis = System.currentTimeMillis()
             val pressure = event.values.getOrNull(0) ?: return
             latestPressureHpa = pressure
-            val altitude = SensorManager.getAltitude(SensorManager.PRESSURE_STANDARD_ATMOSPHERE, pressure).toDouble()
-            _uiState.update { it.copy(currentAltitude = altitude) }
+            val rawAlt = SensorManager.getAltitude(SensorManager.PRESSURE_STANDARD_ATMOSPHERE, pressure).toDouble()
+            val mslPressure = latestSeaLevelPressureHpa
+            val offset = barometricAltitudeOffsetMeters
+            val (altitude, label) = when {
+                offset != null -> (rawAlt + offset) to "气压(GPS校准)"
+                mslPressure != null && mslPressure in 900f..1100f ->
+                    SensorManager.getAltitude(mslPressure, pressure).toDouble() to "气压(气象校准)"
+                else -> rawAlt to "气压计(未校准)"
+            }
+            _uiState.update {
+                it.copy(
+                    currentAltitude = altitude,
+                    hasAltitudeData = true,
+                    altitudeSourceLabel = label,
+                )
+            }
             refreshWeatherSnapshot()
         }
 
@@ -311,436 +394,847 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     init {
         loadSettings()
         loadProfile()
-        refreshFromDatabase()
-        refreshBacktrackRoutes()
-        refreshBackupFiles()
+        _uiState.update { it.copy(hasLocationPermission = hasLocationPermission()) }
+        refreshGpsLogFiles()
+        refreshPermissionStatuses()
+        loadFavoriteWeatherLocations()
+        refreshOfflineRegions()
+        syncOffRouteSettingsToSession()
+        observeRecordingSession()
+        observeNetworkStatus()
+        observeBleHeartRate()
         startInputs(forceRestartLocation = true)
-        refreshWeatherSnapshot(force = true)
+        startSensorStatusMonitor()
     }
 
-    fun selectExerciseType(type: ExerciseType) {
-        _uiState.update { it.copy(selectedType = type) }
-    }
-
-    fun startWorkout(enablePathRecording: Boolean = _uiState.value.startWithPathRecordingOnWorkout) {
-        if (_uiState.value.recordingStatus == RecordingStatus.RECORDING) return
-
-        startTimeMillis = System.currentTimeMillis()
-        if (enablePathRecording) {
-            prepareBacktrackNodesForMode()
-        }
-        _uiState.update {
-            it.copy(
-                recordingStatus = RecordingStatus.RECORDING,
-                elapsedSeconds = 0,
-                distanceMeters = 0.0,
-                averagePaceSecondsPerKm = 0,
-                currentAltitude = 16.0,
-                totalElevationGain = 0.0,
-                currentHeartRate = 96,
-                currentSpeedMps = 0.0,
-                lowSpeedSeconds = 0,
-                movementDetected = false,
-                trackPoints = emptyList(),
-                markerPoints = emptyList(),
-                summaryDialogVisible = false,
-                pendingRecord = null,
-                workoutPathRecordingEnabled = enablePathRecording,
-                compassBacktrackMode = enablePathRecording && activeBacktrackNodes.size >= 2,
-                activeBacktrackNodeCount = activeBacktrackNodes.size,
-            )
-        }
-        if (enablePathRecording) {
-            setNearestBacktrackTarget()
-            updateBacktrackFromLocation(latestLocation)
-        }
-        startTicker()
-    }
-
-    fun togglePause() {
-        _uiState.update { state ->
-            when (state.recordingStatus) {
-                RecordingStatus.RECORDING -> state.copy(recordingStatus = RecordingStatus.PAUSED)
-                RecordingStatus.PAUSED, RecordingStatus.AUTO_PAUSED -> state.copy(
-                    recordingStatus = RecordingStatus.RECORDING,
-                    lowSpeedSeconds = 0,
-                )
-                else -> state
+    private fun observeNetworkStatus() {
+        networkMonitor.start()
+        viewModelScope.launch {
+            networkMonitor.isOnline.collect { online ->
+                _uiState.update { it.copy(isOffline = !online) }
             }
         }
     }
 
-    fun pauseWorkout() {
-        _uiState.update { state ->
-            if (state.recordingStatus == RecordingStatus.RECORDING) {
-                state.copy(recordingStatus = RecordingStatus.PAUSED)
-            } else {
-                state
+    private fun observeBleHeartRate() {
+        viewModelScope.launch {
+            bleHeartRateManager.state.collect { hrState ->
+                _uiState.update {
+                    it.copy(
+                        bleHeartRate = hrState,
+                        currentHeartRate = hrState.heartRateBpm,
+                    )
+                }
+                GpsRecordingSession.update {
+                    it.copy(currentHeartRateBpm = hrState.heartRateBpm)
+                }
             }
         }
     }
 
-    fun resumeWorkout() {
-        _uiState.update { state ->
-            if (state.recordingStatus == RecordingStatus.PAUSED || state.recordingStatus == RecordingStatus.AUTO_PAUSED) {
-                state.copy(recordingStatus = RecordingStatus.RECORDING, lowSpeedSeconds = 0)
-            } else {
-                state
-            }
-        }
+    fun startBleHrScan() {
+        bleHeartRateManager.startScan()
     }
 
-    fun endWorkout() {
-        stopTickerOnly()
-        val now = System.currentTimeMillis()
+    fun stopBleHrScan() {
+        bleHeartRateManager.stopScan()
+    }
+
+    fun connectBleHrDevice(device: BleHeartRateDevice) {
+        bleHeartRateManager.connect(device)
+    }
+
+    fun disconnectBleHrDevice() {
+        bleHeartRateManager.disconnect()
+    }
+
+    fun buildCurrentSosMessage(): String {
         val state = _uiState.value
-        if (state.elapsedSeconds < 3 || state.trackPoints.size < 2) {
+        return SosHelper.formatSosMessage(
+            SosPayload(
+                latitude = state.currentLatitude,
+                longitude = state.currentLongitude,
+                altitudeMeters = if (state.hasAltitudeData) state.currentAltitude else null,
+                accuracyMeters = state.locationAccuracyMeters,
+                addressText = state.currentAddressText,
+                isRecording = state.gpsLogAutoRunning || state.gpsRecordStep != GpsRecordStep.SELECT_MODE,
+                fileName = state.gpsLogCurrentFile,
+                offRouteDistanceMeters = state.offRouteDistanceMeters,
+                isOffline = state.isOffline,
+            )
+        )
+    }
+
+    fun sendSosEmail() {
+        val state = _uiState.value
+        val smtp = state.settings.serviceIntegration
+        val recipients = state.profile.shareRecipientEmails
+            .map { it.trim() }
+            .filter { it.isNotBlank() && Patterns.EMAIL_ADDRESS.matcher(it).matches() }
+            .distinct()
+
+        if (!smtp.smtpConfigured) {
             _uiState.update {
                 it.copy(
-                    recordingStatus = RecordingStatus.IDLE,
-                    summaryDialogVisible = false,
-                    pendingRecord = null,
+                    shareEmailStatus = "请先在「我的 → SMTP 邮件服务」完成配置",
+                    shareEmailStatusIsError = true,
                 )
             }
             return
         }
-
-        val averageHeartRate = state.trackPoints.mapNotNull { it.heartRate }.average()
-            .takeIf { !it.isNaN() }
-            ?.roundToInt()
-
-        val pending = WorkoutRecord(
-            type = state.selectedType,
-            startTimeMillis = startTimeMillis,
-            endTimeMillis = now,
-            totalDistanceMeters = state.distanceMeters,
-            totalElevationGainMeters = state.totalElevationGain,
-            averageHeartRate = averageHeartRate,
-            trackFilePath = "track_${now}.json",
-        )
-
-        _uiState.update {
-            it.copy(
-                recordingStatus = RecordingStatus.FINISHED,
-                summaryDialogVisible = true,
-                pendingRecord = pending,
-            )
-        }
-    }
-
-    fun saveWorkout() {
-        val state = _uiState.value
-        val record = state.pendingRecord ?: return
-        val savedWorkoutId = repository.saveWorkout(record, state.trackPoints, state.markerPoints)
-        val routeNodes = state.trackPoints.map {
-            BreadcrumbPoint(
-                timestampMillis = it.timestampMillis,
-                latitude = it.latitude,
-                longitude = it.longitude,
-            )
-        }
-        if (state.workoutPathRecordingEnabled && routeNodes.size >= 2) {
-            repository.saveBacktrackRoute(
-                routeName = "回溯_运动_${savedWorkoutId}",
-                sourceWorkoutId = savedWorkoutId,
-                nodes = routeNodes,
-            )
-        }
-        _uiState.update {
-            it.copy(
-                recordingStatus = RecordingStatus.IDLE,
-                summaryDialogVisible = false,
-                pendingRecord = null,
-                workoutPathRecordingEnabled = false,
-            )
-        }
-        refreshFromDatabase()
-        refreshBacktrackRoutes()
-    }
-
-    fun discardWorkout() {
-        stopTickerOnly()
-        _uiState.update {
-            it.copy(
-                recordingStatus = RecordingStatus.IDLE,
-                summaryDialogVisible = false,
-                pendingRecord = null,
-                trackPoints = emptyList(),
-                markerPoints = emptyList(),
-                workoutPathRecordingEnabled = false,
-            )
-        }
-    }
-
-    fun addMarker(type: String = "营地", note: String = "手动标记") {
-        val state = _uiState.value
-        val lastPoint = state.trackPoints.lastOrNull() ?: return
-        val marker = MarkerPoint(
-            workoutId = 0,
-            type = type,
-            latitude = lastPoint.latitude,
-            longitude = lastPoint.longitude,
-            photoPath = null,
-            note = note,
-        )
-        _uiState.update { it.copy(markerPoints = it.markerPoints + marker) }
-    }
-
-    fun openWorkoutDetail(workoutId: Long) {
-        val track = repository.loadTrackPoints(workoutId)
-        val summary = _uiState.value.history.firstOrNull { it.record.id == workoutId }
-        val analysis = analyzeWorkoutTrack(track)
-        val replayPoints = ReplayDomain.buildReplayPoints(track)
-        detailReplayJob?.cancel()
-        _uiState.update {
-            it.copy(
-                selectedWorkoutId = workoutId,
-                selectedWorkoutTrack = track,
-                selectedWorkoutReplayPoints = replayPoints,
-                selectedWorkoutSummary = summary,
-                selectedWorkoutSegmentPace = analysis.segmentPace,
-                selectedWorkoutHeartRateZones = analysis.heartRateZones,
-                selectedWorkoutPaceSeries = analysis.paceSeries,
-                selectedWorkoutHeartRateSeries = analysis.heartRateSeries,
-                detailReplayPanelVisible = false,
-                detailReplayAnchorIndex = -1,
-                detailReplayCurrentIndex = -1,
-                detailReplayDirection = DetailReplayDirection.FORWARD,
-                detailReplayPlaying = false,
-            )
-        }
-    }
-
-    fun closeWorkoutDetail() {
-        detailReplayJob?.cancel()
-        _uiState.update {
-            it.copy(
-                selectedWorkoutId = null,
-                selectedWorkoutTrack = emptyList(),
-                selectedWorkoutReplayPoints = emptyList(),
-                selectedWorkoutSummary = null,
-                selectedWorkoutSegmentPace = emptyList(),
-                selectedWorkoutHeartRateZones = emptyList(),
-                selectedWorkoutPaceSeries = emptyList(),
-                selectedWorkoutHeartRateSeries = emptyList(),
-                detailReplayPanelVisible = false,
-                detailReplayAnchorIndex = -1,
-                detailReplayCurrentIndex = -1,
-                detailReplayPlaying = false,
-            )
-        }
-    }
-
-    fun clearDetailReplayNotice() {
-        _uiState.update { it.copy(detailReplayNotice = "") }
-    }
-
-    fun selectReplayAnchorByMapLongPress(latitude: Double, longitude: Double) {
-        val points = _uiState.value.selectedWorkoutReplayPoints
-        if (points.size < 2) {
-            notifyDetailReplay("轨迹数据不足")
+        if (recipients.isEmpty()) {
+            _uiState.update {
+                it.copy(
+                    shareEmailStatus = "请先在「我的 → 共享联系人邮箱」添加有效收件人",
+                    shareEmailStatusIsError = true,
+                )
+            }
             return
         }
-        val nearest = points.minByOrNull { p ->
-            haversineMeters(latitude, longitude, p.latitude, p.longitude)
-        } ?: return
-        val nearestDistance = haversineMeters(latitude, longitude, nearest.latitude, nearest.longitude)
-        if (nearestDistance > 30.0) {
-            notifyDetailReplay("附近无轨迹点，请长按轨迹线附近")
-            return
-        }
-        detailReplayJob?.cancel()
+        if (state.shareEmailSending) return
+
+        val body = buildCurrentSosMessage()
         _uiState.update {
             it.copy(
-                detailReplayPanelVisible = true,
-                detailReplayAnchorIndex = nearest.index,
-                detailReplayCurrentIndex = nearest.index,
-                detailReplayDirection = DetailReplayDirection.FORWARD,
-                detailReplayPlaying = false,
+                shareEmailSending = true,
+                shareEmailStatus = "正在发送求助邮件...",
+                shareEmailStatusIsError = false,
             )
         }
-    }
-
-    fun startDetailReplayForward() {
-        val state = _uiState.value
-        val points = state.selectedWorkoutReplayPoints
-        val anchor = state.detailReplayAnchorIndex
-        if (points.size < 2 || anchor !in points.indices) {
-            notifyDetailReplay("轨迹数据不足")
-            return
-        }
-        if (anchor >= points.lastIndex) {
-            notifyDetailReplay("已位于终点")
-            return
-        }
-        _uiState.update {
-            it.copy(
-                detailReplayPanelVisible = true,
-                detailReplayDirection = DetailReplayDirection.FORWARD,
-                detailReplayCurrentIndex = anchor,
-                detailReplayPlaying = true,
+        viewModelScope.launch(Dispatchers.IO) {
+            val result = SmtpEmailSender.send(
+                host = smtp.smtpHost,
+                port = smtp.smtpPort,
+                useTls = smtp.smtpUseTls,
+                username = smtp.smtpUsername,
+                password = smtp.smtpPassword,
+                fromEmail = smtp.smtpFromEmail,
+                toEmails = recipients,
+                subject = "【SOS 求助】AppGo 户外位置共享",
+                body = body,
             )
-        }
-        startDetailReplayLoop()
-    }
-
-    fun startDetailReplayReverse() {
-        val state = _uiState.value
-        val points = state.selectedWorkoutReplayPoints
-        val anchor = state.detailReplayAnchorIndex
-        if (points.size < 2 || anchor !in points.indices) {
-            notifyDetailReplay("轨迹数据不足")
-            return
-        }
-        if (anchor <= 0) {
-            notifyDetailReplay("已位于起点")
-            return
-        }
-        _uiState.update {
-            it.copy(
-                detailReplayPanelVisible = true,
-                detailReplayDirection = DetailReplayDirection.REVERSE,
-                detailReplayCurrentIndex = anchor,
-                detailReplayPlaying = true,
-            )
-        }
-        startDetailReplayLoop()
-    }
-
-    fun toggleDetailReplayPlayPause() {
-        val state = _uiState.value
-        if (state.detailReplayAnchorIndex !in state.selectedWorkoutReplayPoints.indices) return
-        val next = !state.detailReplayPlaying
-        _uiState.update { it.copy(detailReplayPlaying = next) }
-        if (next) startDetailReplayLoop() else detailReplayJob?.cancel()
-    }
-
-    fun setDetailReplaySpeed(speed: DetailReplaySpeed) {
-        _uiState.update { it.copy(detailReplaySpeed = speed) }
-    }
-
-    fun switchDetailReplayDirection() {
-        _uiState.update {
-            it.copy(
-                detailReplayDirection = if (it.detailReplayDirection == DetailReplayDirection.FORWARD) {
-                    DetailReplayDirection.REVERSE
+            _uiState.update {
+                if (result.isSuccess) {
+                    it.copy(
+                        shareEmailSending = false,
+                        shareEmailStatus = "求助邮件已发送给 ${recipients.size} 位联系人",
+                        shareEmailStatusIsError = false,
+                    )
                 } else {
-                    DetailReplayDirection.FORWARD
+                    it.copy(
+                        shareEmailSending = false,
+                        shareEmailStatus = "发送失败: ${result.exceptionOrNull()?.message ?: "请检查网络或改用短信"}",
+                        shareEmailStatusIsError = true,
+                    )
                 }
-            )
+            }
         }
     }
 
-    fun seekDetailReplayByProgress(progress: Float) {
+    fun startTrackBackFromCurrent() {
+        val points = _uiState.value.gpsLogLivePoints
+        if (points.size < 2) {
+            _uiState.update {
+                it.copy(
+                    gpsLogStatus = "当前轨迹点不足（至少需 2 个点），无法原路返航",
+                    gpsLogStatusIsError = true,
+                )
+            }
+            return
+        }
+        val reversed = points.reversed()
+        _uiState.update {
+            it.copy(
+                referenceRouteFileName = "原路返航（当前轨迹）",
+                referenceRoutePoints = reversed,
+                trackBackActive = true,
+                offRouteAlertEnabled = true,
+                gpsLogStatus = "已开启原路返航，橙色虚线为返回路径（终点即起点）",
+                gpsLogStatusIsError = false,
+            )
+        }
+        syncOffRouteSettingsToSession()
+        latestLocation?.let {
+            evaluateOffRoute(it)
+            updateTrackBackGuidance(it)
+        }
+    }
+
+    private fun updateTrackBackGuidance(location: Location) {
         val state = _uiState.value
-        val points = state.selectedWorkoutReplayPoints
-        if (points.isEmpty()) return
-        val index = ((points.lastIndex) * progress.coerceIn(0f, 1f)).roundToInt().coerceIn(0, points.lastIndex)
-        detailReplayJob?.cancel()
+        if (!state.trackBackActive || state.referenceRoutePoints.isEmpty()) return
+        val start = state.referenceRoutePoints.last()
+        val guidance = SosHelper.computeTrackBackGuidance(
+            currentLat = location.latitude,
+            currentLon = location.longitude,
+            startLat = start.latitude,
+            startLon = start.longitude,
+            pointCount = state.referenceRoutePoints.size,
+        )
+        _uiState.update { it.copy(trackBackGuidance = guidance) }
+    }
+
+    private fun isBatteryOptimizationIgnored(): Boolean {
+        val pm = getApplication<Application>().getSystemService(Context.POWER_SERVICE) as PowerManager
+        return runCatching { pm.isIgnoringBatteryOptimizations(getApplication<Application>().packageName) }.getOrDefault(false)
+    }
+
+    private fun observeRecordingSession() {
+        viewModelScope.launch {
+            GpsRecordingSession.state.collect { session ->
+                var needLoadExisting = false
+                var loadTargetFile: String? = null
+                _uiState.update { state ->
+                    val shouldAdoptRunningFile = session.isRunning && session.fileName != null
+                    val nextCurrentFile = if (shouldAdoptRunningFile) session.fileName else state.gpsLogCurrentFile
+                    val matchesCurrent = session.fileName != null && session.fileName == nextCurrentFile
+                    val updatedLivePoints = if (matchesCurrent && session.lastRecordedPoint != null) {
+                        val lastExisting = state.gpsLogLivePoints.lastOrNull()
+                        if (lastExisting != session.lastRecordedPoint) {
+                            if (state.gpsLogLivePoints.isEmpty() && session.pointCount > 1) {
+                                needLoadExisting = true
+                                loadTargetFile = session.fileName
+                            }
+                            state.gpsLogLivePoints + session.lastRecordedPoint
+                        } else {
+                            state.gpsLogLivePoints
+                        }
+                    } else {
+                        state.gpsLogLivePoints
+                    }
+                    state.copy(
+                        gpsLogAutoRunning = session.isRunning,
+                        gpsLogCurrentFile = nextCurrentFile,
+                        gpsLogLivePoints = updatedLivePoints,
+                        batteryPercent = session.batteryPercent ?: state.batteryPercent,
+                        lowBatteryWarning = if (session.batteryPercent != null) session.lowBatteryWarning else state.lowBatteryWarning,
+                        offRouteDistanceMeters = session.offRouteDistanceMeters ?: state.offRouteDistanceMeters,
+                        isOffRoute = if (session.offRouteDistanceMeters != null) session.isOffRoute else state.isOffRoute,
+                        gpsLogPointCount = if (session.isRunning || session.fileName == state.gpsLogCurrentFile) {
+                            max(state.gpsLogPointCount, session.pointCount)
+                        } else {
+                            state.gpsLogPointCount
+                        },
+                        gpsLogStatus = session.statusMessage.ifBlank { state.gpsLogStatus },
+                        gpsLogStatusIsError = if (session.statusMessage.isNotBlank()) session.isError else state.gpsLogStatusIsError,
+                        gpsRecordStep = if (session.isRunning && state.gpsRecordStep == GpsRecordStep.SELECT_MODE) {
+                            GpsRecordStep.AUTO_RUNNING
+                        } else {
+                            state.gpsRecordStep
+                        },
+                        gpsLogMode = if (session.isRunning) GpsLogMode.AUTO else state.gpsLogMode,
+                    )
+                }
+                if (needLoadExisting && loadTargetFile != null) {
+                    val fileName = loadTargetFile!!
+                    gpsLogRepository.readFileDetail(fileName).onSuccess { detail ->
+                        _uiState.update { st ->
+                            if (st.gpsLogCurrentFile == fileName) {
+                                st.copy(gpsLogLivePoints = detail.points)
+                            } else st
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fun refreshWeatherNow() {
+        refreshWeatherSnapshot(latestLocation, force = true)
+    }
+
+    fun onLocationPermissionResult(granted: Boolean) {
+        val actual = granted && hasLocationPermission()
         _uiState.update {
             it.copy(
-                detailReplayCurrentIndex = index,
-                detailReplayPlaying = false,
+                hasLocationPermission = actual,
+                hasLocationFix = if (actual) it.hasLocationFix else false,
+            )
+        }
+        refreshPermissionStatuses()
+        if (actual) {
+            startInputs(forceRestartLocation = true)
+        }
+    }
+
+    fun onAppResumed() {
+        val granted = hasLocationPermission()
+        val wasGranted = _uiState.value.hasLocationPermission
+        _uiState.update { it.copy(hasLocationPermission = granted) }
+        refreshPermissionStatuses()
+        if (granted && !wasGranted) {
+            startInputs(forceRestartLocation = true)
+        } else if (granted) {
+            startInputs(forceRestartLocation = false)
+        }
+        updateSensorStatuses()
+    }
+
+    fun refreshPermissionStatuses() {
+        val ctx = getApplication<Application>()
+        fun isGranted(perm: String) =
+            ContextCompat.checkSelfPermission(ctx, perm) == PackageManager.PERMISSION_GRANTED
+
+        val list = buildList {
+            add(
+                AppPermissionStatus(
+                    permission = Manifest.permission.ACCESS_FINE_LOCATION,
+                    label = "精确位置权限",
+                    description = "GPS 轨迹记录、海拔与偏航检测",
+                    granted = isGranted(Manifest.permission.ACCESS_FINE_LOCATION),
+                )
+            )
+            add(
+                AppPermissionStatus(
+                    permission = Manifest.permission.ACCESS_COARSE_LOCATION,
+                    label = "大致位置权限",
+                    description = "天气定位与基础位置获取",
+                    granted = isGranted(Manifest.permission.ACCESS_COARSE_LOCATION),
+                )
+            )
+            add(
+                AppPermissionStatus(
+                    permission = Manifest.permission.ACCESS_BACKGROUND_LOCATION,
+                    label = "后台位置权限",
+                    description = "息屏持续定位（需在系统设置选“始终允许”）",
+                    granted = isGranted(Manifest.permission.ACCESS_BACKGROUND_LOCATION),
+                    requestableDirectly = Build.VERSION.SDK_INT < Build.VERSION_CODES.R,
+                )
+            )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                add(
+                    AppPermissionStatus(
+                        permission = Manifest.permission.POST_NOTIFICATIONS,
+                        label = "通知权限",
+                        description = "后台记录常驻通知、偏航与低电量提醒",
+                        granted = isGranted(Manifest.permission.POST_NOTIFICATIONS),
+                    )
+                )
+            }
+            add(
+                AppPermissionStatus(
+                    permission = Manifest.permission.ACTIVITY_RECOGNITION,
+                    label = "物理活动识别",
+                    description = "辅助判断静止与运动状态",
+                    granted = isGranted(Manifest.permission.ACTIVITY_RECOGNITION),
+                )
+            )
+            add(
+                AppPermissionStatus(
+                    permission = Manifest.permission.CAMERA,
+                    label = "相机权限",
+                    description = "用于后续航点拍照备注",
+                    granted = isGranted(Manifest.permission.CAMERA),
+                )
+            )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                add(
+                    AppPermissionStatus(
+                        permission = Manifest.permission.BLUETOOTH_SCAN,
+                        label = "蓝牙扫描权限",
+                        description = "扫描标准 BLE 心率带 (GATT 0x180D)",
+                        granted = isGranted(Manifest.permission.BLUETOOTH_SCAN),
+                    )
+                )
+                add(
+                    AppPermissionStatus(
+                        permission = Manifest.permission.BLUETOOTH_CONNECT,
+                        label = "蓝牙连接权限",
+                        description = "连接心率带并实时接收心率数据",
+                        granted = isGranted(Manifest.permission.BLUETOOTH_CONNECT),
+                    )
+                )
+            }
+        }
+        _uiState.update {
+            it.copy(
+                permissionStatuses = list,
+                batteryOptimizationIgnored = isBatteryOptimizationIgnored(),
             )
         }
     }
 
-    fun exitDetailReplayPanel() {
-        detailReplayJob?.cancel()
-        _uiState.update {
-            it.copy(
-                detailReplayPanelVisible = false,
-                detailReplayAnchorIndex = -1,
-                detailReplayCurrentIndex = -1,
-                detailReplayPlaying = false,
+    fun refreshOfflineRegions() {
+        offlineMapManager.listRegions(
+            onResult = { items ->
+                _uiState.update { it.copy(offlineRegions = items) }
+                syncRegionWeathers(items, forceRefresh = false)
+            },
+            onError = { err ->
+                _uiState.update {
+                    it.copy(
+                        offlineMapStatus = "读取离线地图失败: $err",
+                        offlineMapStatusIsError = true,
+                    )
+                }
+            },
+        )
+    }
+
+    fun selectWeatherRegion(regionId: Long?) {
+        _uiState.update { state ->
+            val valid = if (regionId == null || state.regionWeathers.any { it.regionId == regionId }) regionId else null
+            state.copy(
+                selectedWeatherRegionId = valid,
+                selectedFavoriteLocationId = null,
+                isPreviewWeatherActive = false,
             )
         }
     }
 
-    fun shiftWeek(step: Long) {
-        _uiState.update { it.copy(weekAnchorDate = it.weekAnchorDate.plusDays(7 * step)) }
-        refreshDerivedStatsAndFilters()
-    }
-
-    fun setWeekAnchorDate(date: LocalDate) {
-        _uiState.update { it.copy(weekAnchorDate = date) }
-        refreshDerivedStatsAndFilters()
-    }
-
-    fun shiftMonth(step: Long) {
-        _uiState.update { it.copy(monthAnchor = it.monthAnchor.plusMonths(step)) }
-        refreshDerivedStatsAndFilters()
-    }
-
-    fun setMonthAnchor(month: YearMonth) {
-        _uiState.update { it.copy(monthAnchor = month) }
-        refreshDerivedStatsAndFilters()
-    }
-
-    fun shiftYear(step: Long) {
-        _uiState.update { it.copy(yearAnchor = it.yearAnchor + step.toInt()) }
-        refreshDerivedStatsAndFilters()
-    }
-
-    fun setYearAnchor(year: Int) {
-        _uiState.update { it.copy(yearAnchor = year) }
-        refreshDerivedStatsAndFilters()
-    }
-
-    fun shiftHistoryDate(step: Long) {
-        _uiState.update {
-            val nextDate = it.historyFilterDate.plusDays(step)
-            it.copy(
-                historyFilterDate = nextDate,
-                historyVisibleCount = 5,
-                weekAnchorDate = nextDate,
-                monthAnchor = YearMonth.from(nextDate),
-                yearAnchor = nextDate.year,
-            )
+    fun selectFavoriteWeatherLocation(locationId: Long) {
+        _uiState.update { state ->
+            if (state.favoriteWeatherLocations.any { it.id == locationId }) {
+                state.copy(
+                    selectedFavoriteLocationId = locationId,
+                    selectedWeatherRegionId = null,
+                    isPreviewWeatherActive = false,
+                )
+            } else state
         }
-        refreshDerivedStatsAndFilters()
     }
 
-    fun setHistoryFilterDate(date: LocalDate) {
+    fun openSearchResultWeather(result: WeatherLocationResult) {
+        val existingFav = _uiState.value.favoriteWeatherLocations.firstOrNull { it.id == result.id }
+        if (existingFav != null) {
+            _uiState.update {
+                it.copy(
+                    selectedFavoriteLocationId = existingFav.id,
+                    selectedWeatherRegionId = null,
+                    isPreviewWeatherActive = false,
+                    weatherSearchQuery = "",
+                    weatherSearchResults = emptyList(),
+                )
+            }
+            if (existingFav.snapshot.updateTimeMillis <= 0L) {
+                fetchFavoriteWeatherAsync(existingFav)
+            }
+            return
+        }
+        val preview = FavoriteWeatherLocation(
+            id = result.id,
+            name = result.name,
+            subtitle = result.displaySubtitle,
+            latitude = result.latitude,
+            longitude = result.longitude,
+            elevationMeters = result.elevationMeters,
+            isLoading = true,
+        )
         _uiState.update {
             it.copy(
-                historyFilterDate = date,
-                historyVisibleCount = 5,
-                weekAnchorDate = date,
-                monthAnchor = YearMonth.from(date),
-                yearAnchor = date.year,
+                previewWeatherLocation = preview,
+                isPreviewWeatherActive = true,
+                selectedWeatherRegionId = null,
+                selectedFavoriteLocationId = null,
+                weatherSearchQuery = "",
+                weatherSearchResults = emptyList(),
             )
         }
-        refreshDerivedStatsAndFilters()
+        fetchPreviewWeatherAsync(preview)
     }
 
-    fun setCustomRangeStartDate(date: LocalDate) {
-        _uiState.update {
-            val end = if (date.isAfter(it.customRangeEndDate)) date else it.customRangeEndDate
-            it.copy(customRangeStartDate = date, customRangeEndDate = end, historyVisibleCount = 5)
+    fun refreshPreviewWeather() {
+        val preview = _uiState.value.previewWeatherLocation ?: return
+        fetchPreviewWeatherAsync(preview)
+    }
+
+    fun savePreviewWeatherAsFavorite() {
+        val preview = _uiState.value.previewWeatherLocation ?: return
+        val existing = _uiState.value.favoriteWeatherLocations.firstOrNull { it.id == preview.id }
+        if (existing != null) {
+            selectFavoriteWeatherLocation(existing.id)
+            return
         }
-        refreshDerivedStatsAndFilters()
-    }
-
-    fun setCustomRangeEndDate(date: LocalDate) {
+        val updated = _uiState.value.favoriteWeatherLocations + preview.copy(isLoading = false)
+        weatherCacheStore.saveFavorites(updated)
         _uiState.update {
-            val start = if (date.isBefore(it.customRangeStartDate)) date else it.customRangeStartDate
-            it.copy(customRangeStartDate = start, customRangeEndDate = date, historyVisibleCount = 5)
+            it.copy(
+                favoriteWeatherLocations = updated,
+                selectedFavoriteLocationId = preview.id,
+                selectedWeatherRegionId = null,
+                isPreviewWeatherActive = false,
+                previewWeatherLocation = null,
+            )
         }
-        refreshDerivedStatsAndFilters()
     }
 
-    fun setHistoryTypeFilter(type: ExerciseType?) {
-        _uiState.update { it.copy(historyTypeFilter = type, historyVisibleCount = 5) }
-        refreshDerivedStatsAndFilters()
+    private fun fetchPreviewWeatherAsync(preview: FavoriteWeatherLocation) {
+        _uiState.update {
+            it.copy(
+                previewWeatherLocation = (it.previewWeatherLocation ?: preview).copy(isLoading = true, errorMessage = ""),
+            )
+        }
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            OpenMeteoWeatherClient.fetchWeather(preview.latitude, preview.longitude, nowMillis = now)
+                .onSuccess { res ->
+                    _uiState.update { state ->
+                        if (state.previewWeatherLocation?.id == preview.id) {
+                            state.copy(
+                                previewWeatherLocation = preview.copy(
+                                    snapshot = res.snapshot,
+                                    hourly24h = res.hourly24h,
+                                    forecast7d = res.forecast7d,
+                                    isLoading = false,
+                                    errorMessage = "",
+                                ),
+                            )
+                        } else state
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update { state ->
+                        if (state.previewWeatherLocation?.id == preview.id) {
+                            state.copy(
+                                previewWeatherLocation = preview.copy(
+                                    isLoading = false,
+                                    errorMessage = err.message ?: "无法获取该地点天气",
+                                ),
+                            )
+                        } else state
+                    }
+                }
+        }
     }
 
-    fun loadMoreHistory() {
-        _uiState.update { it.copy(historyVisibleCount = (it.historyVisibleCount + 5).coerceAtMost(200)) }
+    fun updateWeatherSearchQuery(query: String) {
+        _uiState.update { it.copy(weatherSearchQuery = query, weatherSearchError = "") }
     }
 
-    fun resetHistoryVisibleCount() {
-        _uiState.update { it.copy(historyVisibleCount = 5) }
+    fun searchWeatherLocations(query: String = _uiState.value.weatherSearchQuery) {
+        val clean = query.trim()
+        if (clean.length < 2) {
+            _uiState.update {
+                it.copy(weatherSearchResults = emptyList(), weatherSearching = false, weatherSearchError = "请输入至少 2 个字符的地名")
+            }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(weatherSearching = true, weatherSearchError = "") }
+            OpenMeteoGeocodingClient.search(clean)
+                .onSuccess { list ->
+                    _uiState.update {
+                        it.copy(
+                            weatherSearching = false,
+                            weatherSearchResults = list,
+                            weatherSearchError = if (list.isEmpty()) "未找到匹配地点，请换个关键词试试" else "",
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            weatherSearching = false,
+                            weatherSearchError = "查询失败：${err.message ?: "请检查网络"}",
+                        )
+                    }
+                }
+        }
+    }
+
+    fun addFavoriteWeatherLocation(result: WeatherLocationResult) {
+        val existing = _uiState.value.favoriteWeatherLocations.firstOrNull { it.id == result.id }
+        if (existing != null) {
+            selectFavoriteWeatherLocation(existing.id)
+            return
+        }
+        val entry = FavoriteWeatherLocation(
+            id = result.id,
+            name = result.name,
+            subtitle = result.displaySubtitle,
+            latitude = result.latitude,
+            longitude = result.longitude,
+            elevationMeters = result.elevationMeters,
+        )
+        val updated = _uiState.value.favoriteWeatherLocations + entry
+        weatherCacheStore.saveFavorites(updated)
+        _uiState.update {
+            it.copy(
+                favoriteWeatherLocations = updated,
+                selectedFavoriteLocationId = entry.id,
+                selectedWeatherRegionId = null,
+                weatherSearchQuery = "",
+                weatherSearchResults = emptyList(),
+            )
+        }
+        fetchFavoriteWeatherAsync(entry)
+    }
+
+    fun removeFavoriteWeatherLocation(locationId: Long) {
+        val updated = _uiState.value.favoriteWeatherLocations.filterNot { it.id == locationId }
+        weatherCacheStore.saveFavorites(updated)
+        _uiState.update { state ->
+            state.copy(
+                favoriteWeatherLocations = updated,
+                selectedFavoriteLocationId = if (state.selectedFavoriteLocationId == locationId) null else state.selectedFavoriteLocationId,
+            )
+        }
+    }
+
+    fun refreshFavoriteWeatherLocation(locationId: Long) {
+        val target = _uiState.value.favoriteWeatherLocations.firstOrNull { it.id == locationId } ?: return
+        fetchFavoriteWeatherAsync(target)
+    }
+
+    private fun loadFavoriteWeatherLocations() {
+        val cached = weatherCacheStore.loadFavorites()
+        _uiState.update { it.copy(favoriteWeatherLocations = cached) }
+        val now = System.currentTimeMillis()
+        val staleThresholdMs = 30 * 60_000L
+        cached.forEach { fav ->
+            val stale = fav.snapshot.updateTimeMillis <= 0L || (now - fav.snapshot.updateTimeMillis) > staleThresholdMs
+            if (stale) fetchFavoriteWeatherAsync(fav)
+        }
+    }
+
+    private fun fetchFavoriteWeatherAsync(entry: FavoriteWeatherLocation) {
+        _uiState.update { state ->
+            state.copy(
+                favoriteWeatherLocations = state.favoriteWeatherLocations.map {
+                    if (it.id == entry.id) it.copy(isLoading = true, errorMessage = "") else it
+                },
+            )
+        }
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            OpenMeteoWeatherClient.fetchWeather(entry.latitude, entry.longitude, nowMillis = now)
+                .onSuccess { res ->
+                    val updated = _uiState.value.favoriteWeatherLocations.map {
+                        if (it.id == entry.id) {
+                            it.copy(
+                                snapshot = res.snapshot,
+                                hourly24h = res.hourly24h,
+                                forecast7d = res.forecast7d,
+                                isLoading = false,
+                                errorMessage = "",
+                            )
+                        } else it
+                    }
+                    weatherCacheStore.saveFavorites(updated)
+                    _uiState.update { it.copy(favoriteWeatherLocations = updated) }
+                }
+                .onFailure { err ->
+                    _uiState.update { state ->
+                        state.copy(
+                            favoriteWeatherLocations = state.favoriteWeatherLocations.map {
+                                if (it.id == entry.id) {
+                                    it.copy(
+                                        isLoading = false,
+                                        errorMessage = err.message ?: "离线状态下保留上次缓存",
+                                    )
+                                } else it
+                            },
+                        )
+                    }
+                }
+        }
+    }
+
+    fun refreshAllRegionWeathers() {
+        syncRegionWeathers(_uiState.value.offlineRegions, forceRefresh = true)
+        _uiState.value.favoriteWeatherLocations.forEach { fetchFavoriteWeatherAsync(it) }
+    }
+
+    fun refreshRegionWeather(regionId: Long) {
+        val target = _uiState.value.regionWeathers.firstOrNull { it.regionId == regionId } ?: return
+        fetchRegionWeatherAsync(target)
+    }
+
+    private fun syncRegionWeathers(regions: List<OfflineMapRegionItem>, forceRefresh: Boolean) {
+        val cachedMap = weatherCacheStore.loadAll()
+        val currentMap = _uiState.value.regionWeathers.associateBy { it.regionId }
+        val merged = regions.map { region ->
+            val existing = currentMap[region.id] ?: cachedMap[region.id]
+            if (existing != null) {
+                existing.copy(
+                    regionName = region.name,
+                    latitude = region.centerLat,
+                    longitude = region.centerLon,
+                )
+            } else {
+                RegionWeatherEntry(
+                    regionId = region.id,
+                    regionName = region.name,
+                    latitude = region.centerLat,
+                    longitude = region.centerLon,
+                )
+            }
+        }
+        weatherCacheStore.saveAll(merged)
+        _uiState.update { state ->
+            val selectedValid = if (state.selectedWeatherRegionId != null &&
+                merged.any { it.regionId == state.selectedWeatherRegionId }
+            ) state.selectedWeatherRegionId else null
+            state.copy(
+                regionWeathers = merged,
+                selectedWeatherRegionId = selectedValid,
+            )
+        }
+        val now = System.currentTimeMillis()
+        val staleThresholdMs = 30 * 60_000L
+        merged.forEach { entry ->
+            val isStale = entry.snapshot.updateTimeMillis <= 0L ||
+                (now - entry.snapshot.updateTimeMillis) > staleThresholdMs
+            if (forceRefresh || isStale) {
+                fetchRegionWeatherAsync(entry)
+            }
+        }
+    }
+
+    private fun fetchRegionWeatherAsync(entry: RegionWeatherEntry) {
+        if (entry.isLoading) return
+        _uiState.update { state ->
+            state.copy(
+                regionWeathers = state.regionWeathers.map {
+                    if (it.regionId == entry.regionId) it.copy(isLoading = true, errorMessage = "") else it
+                },
+            )
+        }
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            OpenMeteoWeatherClient.fetchWeather(entry.latitude, entry.longitude, nowMillis = now)
+                .onSuccess { result ->
+                    val updatedList = _uiState.value.regionWeathers.map {
+                        if (it.regionId == entry.regionId) {
+                            it.copy(
+                                snapshot = result.snapshot,
+                                hourly24h = result.hourly24h,
+                                forecast7d = result.forecast7d,
+                                isLoading = false,
+                                errorMessage = "",
+                            )
+                        } else it
+                    }
+                    weatherCacheStore.saveAll(updatedList)
+                    _uiState.update { it.copy(regionWeathers = updatedList) }
+                }
+                .onFailure { err ->
+                    _uiState.update { state ->
+                        state.copy(
+                            regionWeathers = state.regionWeathers.map {
+                                if (it.regionId == entry.regionId) {
+                                    it.copy(
+                                        isLoading = false,
+                                        errorMessage = err.message ?: "离线状态下保留上次缓存",
+                                    )
+                                } else it
+                            },
+                        )
+                    }
+                }
+        }
+    }
+
+    fun downloadOfflineRegion(request: OfflineDownloadRequest) {
+        if (request.centerLat !in -85.0..85.0 || request.centerLon !in -180.0..180.0) {
+            _uiState.update {
+                it.copy(
+                    offlineMapStatus = "中心坐标超出有效范围（纬度 -85~85，经度 -180~180）",
+                    offlineMapStatusIsError = true,
+                )
+            }
+            return
+        }
+        if (_uiState.value.offlineMapDownloading) return
+
+        val safeRadius = request.radiusKm.coerceIn(1, 50)
+        val safeRequest = request.copy(
+            name = request.name.trim().ifBlank { "${request.basemap.label}_${safeRadius}km" },
+            radiusKm = safeRadius,
+        )
+        _uiState.update {
+            it.copy(
+                offlineMapDownloading = true,
+                offlineMapProgressPercent = 0,
+                offlineMapStatus = "正在准备下载「${safeRequest.name}」（${safeRequest.basemap.label}, 半径${safeRadius}km, Z${safeRequest.minZoom}~Z${safeRequest.maxZoom}）...",
+                offlineMapStatusIsError = false,
+            )
+        }
+        offlineMapManager.downloadRegion(
+            request = safeRequest,
+            onProgress = { percent, completed, required ->
+                _uiState.update {
+                    it.copy(
+                        offlineMapProgressPercent = percent,
+                        offlineMapStatus = "正在下载：$percent%（$completed/$required 瓦片）",
+                        offlineMapStatusIsError = false,
+                    )
+                }
+            },
+            onComplete = {
+                _uiState.update {
+                    it.copy(
+                        offlineMapDownloading = false,
+                        offlineMapProgressPercent = 100,
+                        offlineMapStatus = "「${safeRequest.name}」下载完成，点击“预览”即可查看离线效果",
+                        offlineMapStatusIsError = false,
+                    )
+                }
+                refreshOfflineRegions()
+            },
+            onError = { err ->
+                _uiState.update {
+                    it.copy(
+                        offlineMapDownloading = false,
+                        offlineMapStatus = "离线下载失败: $err",
+                        offlineMapStatusIsError = true,
+                    )
+                }
+            },
+        )
+    }
+
+    fun renameOfflineRegion(regionId: Long, newName: String) {
+        offlineMapManager.renameRegion(
+            regionId = regionId,
+            newName = newName,
+            onDone = {
+                _uiState.update {
+                    it.copy(
+                        offlineMapStatus = "已重命名离线区域为「${newName.trim()}」",
+                        offlineMapStatusIsError = false,
+                    )
+                }
+                refreshOfflineRegions()
+            },
+            onError = { err ->
+                _uiState.update {
+                    it.copy(
+                        offlineMapStatus = "重命名失败: $err",
+                        offlineMapStatusIsError = true,
+                    )
+                }
+            },
+        )
+    }
+
+    fun deleteOfflineRegion(regionId: Long) {
+        offlineMapManager.deleteRegion(
+            regionId = regionId,
+            onDone = {
+                _uiState.update {
+                    it.copy(
+                        offlineMapStatus = "已删除离线地图区域",
+                        offlineMapStatusIsError = false,
+                    )
+                }
+                refreshOfflineRegions()
+            },
+            onError = { err ->
+                _uiState.update {
+                    it.copy(
+                        offlineMapStatus = "删除离线地图失败: $err",
+                        offlineMapStatusIsError = true,
+                    )
+                }
+            },
+        )
+    }
+
+    fun reorderBottomNav(newOrder: List<String>) {
+        val normalized = normalizeBottomNavOrder(newOrder)
+        _uiState.update { it.copy(settings = it.settings.copy(bottomNavOrder = normalized)) }
+        persistSettings()
     }
 
     fun updateProfile(profile: UserProfile) {
@@ -754,41 +1248,775 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         persistProfile()
     }
 
-    fun toggleBluetoothConnection() {
-        _uiState.update { it.copy(bluetoothConnected = !it.bluetoothConnected) }
+    fun updateGpsLogFileName(value: String) {
+        _uiState.update { it.copy(gpsLogFileName = value) }
     }
 
-    fun setMetricVisible(metric: RecordingMetric, visible: Boolean) {
-        _uiState.update { state ->
-            val next = state.settings.visibleMetrics.toMutableSet()
-            if (visible) {
-                next.add(metric)
-            } else {
-                if (next.size == 1 && next.contains(metric)) return@update state
-                next.remove(metric)
+    fun updateGpsLogDateTime(value: LocalDateTime) {
+        _uiState.update { it.copy(gpsLogDateTime = value) }
+    }
+
+    fun setGpsLogMode(mode: GpsLogMode) {
+        _uiState.update { it.copy(gpsLogMode = mode) }
+    }
+
+    fun setGpsRecordStep(step: GpsRecordStep) {
+        _uiState.update { it.copy(gpsRecordStep = step) }
+    }
+
+    fun enterRecordMode(mode: GpsLogMode) {
+        val state = _uiState.value
+        val hasInputName = state.gpsLogFileName.isNotBlank()
+        val targetStep = if (mode == GpsLogMode.MANUAL) {
+            GpsRecordStep.MANUAL_RUNNING
+        } else {
+            GpsRecordStep.AUTO_SETUP
+        }
+        _uiState.update { it.copy(gpsLogMode = mode) }
+
+        if (state.gpsLogCurrentFile != null && !hasInputName) {
+            _uiState.update { it.copy(gpsRecordStep = targetStep) }
+            return
+        }
+        if (state.gpsLogCurrentFile != null && hasInputName &&
+            GpsLogRepository.normalizeGpxFileName(state.gpsLogFileName) == state.gpsLogCurrentFile
+        ) {
+            _uiState.update { it.copy(gpsRecordStep = targetStep) }
+            return
+        }
+        if (!hasInputName) {
+            _uiState.update {
+                it.copy(
+                    gpsLogStatus = "请先输入记录名称并创建文件",
+                    gpsLogStatusIsError = true,
+                )
             }
-            state.copy(settings = state.settings.copy(visibleMetrics = next))
+            return
+        }
+
+        viewModelScope.launch {
+            val fileName = ensureActiveGpsFileCreated()
+            if (fileName != null) {
+                _uiState.update { it.copy(gpsRecordStep = targetStep) }
+            }
+        }
+    }
+
+    fun setGpsLogPeriodSeconds(value: Int) {
+        _uiState.update { it.copy(gpsLogPeriodSeconds = value.coerceIn(5, 3600)) }
+    }
+
+    fun setGpsLogFrequencyPerPeriod(value: Int) {
+        _uiState.update { it.copy(gpsLogFrequencyPerPeriod = value.coerceIn(1, 20)) }
+    }
+
+    fun updateGpsLogImportPath(value: String) {
+        _uiState.update { it.copy(gpsLogImportPath = value) }
+    }
+
+    fun createGpsLogFile() {
+        val state = _uiState.value
+        if (state.gpsLogFileName.isBlank()) {
+            _uiState.update {
+                it.copy(
+                    gpsLogStatus = "请先输入记录名称",
+                    gpsLogStatusIsError = true,
+                )
+            }
+            return
+        }
+        viewModelScope.launch {
+            ensureActiveGpsFileCreated()
+        }
+    }
+
+    fun appendManualGpsPoint() {
+        val location = latestLocation
+        if (location == null) {
+            _uiState.update {
+                it.copy(
+                    gpsLogStatus = if (hasLocationPermission()) {
+                        "当前无定位信号，请移至开阔处重试"
+                    } else {
+                        "缺少位置权限，请先授权"
+                    },
+                    gpsLogStatusIsError = true,
+                )
+            }
+            return
+        }
+        viewModelScope.launch {
+            val fileName = _uiState.value.gpsLogCurrentFile ?: ensureActiveGpsFileCreated() ?: return@launch
+            appendTrackPointToGpx(fileName, location)
+        }
+    }
+
+    fun toggleAutoGpsRecording() {
+        if (_uiState.value.gpsLogAutoRunning) {
+            stopAutoGpsRecording()
+        } else {
+            startAutoGpsRecording()
+        }
+    }
+
+    fun startAutoGpsRecording() {
+        if (_uiState.value.gpsLogAutoRunning || GpsRecordingSession.state.value.isRunning) {
+            _uiState.update { it.copy(gpsRecordStep = GpsRecordStep.AUTO_RUNNING) }
+            return
+        }
+        if (!hasLocationPermission()) {
+            _uiState.update {
+                it.copy(
+                    gpsLogStatus = "缺少位置权限，请先授予位置权限后再开始自动记录",
+                    gpsLogStatusIsError = true,
+                )
+            }
+            return
+        }
+        viewModelScope.launch {
+            val fileName = _uiState.value.gpsLogCurrentFile ?: ensureActiveGpsFileCreated() ?: return@launch
+            val periodSeconds = _uiState.value.gpsLogPeriodSeconds.coerceIn(5, 3600)
+            val frequency = _uiState.value.gpsLogFrequencyPerPeriod.coerceIn(1, 20)
+            val initialPoints = _uiState.value.gpsLogPointCount
+
+            GpsRecordingService.start(
+                context = getApplication(),
+                fileName = fileName,
+                periodSeconds = periodSeconds,
+                frequencyPerPeriod = frequency,
+                initialPointCount = initialPoints,
+            )
+            _uiState.update {
+                it.copy(
+                    gpsLogAutoRunning = true,
+                    gpsRecordStep = GpsRecordStep.AUTO_RUNNING,
+                    gpsLogMode = GpsLogMode.AUTO,
+                    gpsLogCurrentFile = fileName,
+                    gpsLogStatus = "正在启动后台记录服务...",
+                    gpsLogStatusIsError = false,
+                )
+            }
+        }
+    }
+
+    fun stopAutoGpsRecording() {
+        GpsRecordingService.stop(getApplication())
+        _uiState.update {
+            it.copy(
+                gpsLogAutoRunning = false,
+                gpsLogStatus = "自动记录已停止",
+                gpsLogStatusIsError = false,
+            )
+        }
+    }
+
+    fun finishGpsRecording() {
+        val wasRunning = _uiState.value.gpsLogAutoRunning || GpsRecordingSession.state.value.isRunning
+        if (wasRunning) {
+            GpsRecordingService.stop(getApplication())
+        }
+        GpsRecordingSession.resetStatus()
+        refreshGpsLogFiles()
+        _uiState.update {
+            it.copy(
+                gpsLogAutoRunning = false,
+                gpsLogStatus = "记录已结束并保存",
+                gpsLogStatusIsError = false,
+                gpsLogCurrentFile = null,
+                gpsLogFileName = "",
+                gpsLogPointCount = 0,
+                gpsLogLivePoints = emptyList(),
+                gpsLogLiveWaypoints = emptyList(),
+                gpsLogMode = GpsLogMode.MANUAL,
+                gpsRecordStep = GpsRecordStep.SELECT_MODE,
+            )
+        }
+    }
+
+    fun refreshGpsLogFiles() {
+        viewModelScope.launch {
+            val rawFiles = gpsLogRepository.listFiles()
+            val filesWithCache = rawFiles.map { item ->
+                val cached = locationCachePrefs.getString(item.name, null)
+                val fallback = if (item.startLatitude != null && item.startLongitude != null) {
+                    "${"%.4f".format(Locale.US, item.startLatitude)}, ${"%.4f".format(Locale.US, item.startLongitude)}"
+                } else {
+                    ""
+                }
+                item.copy(locationLabel = cached?.takeIf { it.isNotBlank() } ?: fallback)
+            }
+            _uiState.update { state ->
+                val selected = when {
+                    state.gpsLogSelectedFile != null && filesWithCache.any { it.name == state.gpsLogSelectedFile } -> state.gpsLogSelectedFile
+                    else -> filesWithCache.firstOrNull()?.name
+                }
+                val active = state.gpsLogCurrentFile?.takeIf { cur -> filesWithCache.any { it.name == cur } }
+                state.copy(
+                    gpsLogFiles = filesWithCache,
+                    gpsLogSelectedFile = selected,
+                    gpsLogCurrentFile = active,
+                )
+            }
+            resolveMissingGpxLocations(rawFiles)
+            computeGpxFileSummaries(rawFiles)
+        }
+    }
+
+    private fun computeGpxFileSummaries(files: List<GpsLogFileItem>) {
+        if (files.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val summaries = mutableMapOf<String, Triple<Double, Double, Long>>()
+            files.forEach { item ->
+                gpsLogRepository.readFileDetail(item.name).onSuccess { detail ->
+                    summaries[item.name] = Triple(
+                        detail.totalDistanceMeters,
+                        detail.elevationGainMeters,
+                        detail.durationSeconds,
+                    )
+                }
+            }
+            if (summaries.isNotEmpty()) {
+                _uiState.update { state ->
+                    state.copy(
+                        gpsLogFiles = state.gpsLogFiles.map { f ->
+                            val s = summaries[f.name]
+                            if (s != null) {
+                                f.copy(
+                                    totalDistanceMeters = s.first,
+                                    totalElevationGainMeters = s.second,
+                                    durationSeconds = s.third,
+                                )
+                            } else f
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    private fun resolveMissingGpxLocations(files: List<GpsLogFileItem>) {
+        val pending = files.filter { item ->
+            item.startLatitude != null &&
+                item.startLongitude != null &&
+                locationCachePrefs.getString(item.name, null).isNullOrBlank()
+        }
+        if (pending.isEmpty()) return
+
+        viewModelScope.launch(Dispatchers.IO) {
+            pending.forEach { item ->
+                val lat = item.startLatitude ?: return@forEach
+                val lon = item.startLongitude ?: return@forEach
+                val tempLocation = Location("gpx-start").apply {
+                    latitude = lat
+                    longitude = lon
+                }
+                val resolved = runCatching { resolveAddressText(tempLocation) }.getOrDefault("")
+                if (resolved.isNotBlank()) {
+                    locationCachePrefs.edit().putString(item.name, resolved).apply()
+                    _uiState.update { state ->
+                        state.copy(
+                            gpsLogFiles = state.gpsLogFiles.map { f ->
+                                if (f.name == item.name) f.copy(locationLabel = resolved) else f
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun selectGpsLogFile(fileName: String) {
+        viewModelScope.launch {
+            val count = gpsLogRepository.countTrackPoints(fileName)
+            _uiState.update {
+                it.copy(
+                    gpsLogSelectedFile = fileName,
+                    gpsLogStatus = "已选中 $fileName（$count 个轨迹点）",
+                    gpsLogStatusIsError = false,
+                )
+            }
+        }
+    }
+
+    fun openGpsLogDetail(fileName: String) {
+        _uiState.update {
+            it.copy(
+                gpsLogSelectedFile = fileName,
+                gpsLogDetailLoading = true,
+            )
+        }
+        viewModelScope.launch {
+            gpsLogRepository.readFileDetail(fileName)
+                .onSuccess { detail ->
+                    _uiState.update {
+                        it.copy(
+                            gpsLogDetail = detail,
+                            gpsLogDetailLoading = false,
+                            gpsLogStatus = "已加载轨迹预览：$fileName（${detail.points.size} 点）",
+                            gpsLogStatusIsError = false,
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            gpsLogDetailLoading = false,
+                            gpsLogStatus = "解析 GPX 失败: ${err.message ?: "格式异常"}",
+                            gpsLogStatusIsError = true,
+                        )
+                    }
+                }
+        }
+    }
+
+    fun cleanGpxTrack(fileName: String) {
+        val currentDetail = _uiState.value.gpsLogDetail ?: return
+        if (currentDetail.fileName != fileName) return
+        val cleanResult = TrackCleaner.clean(currentDetail.points)
+        if (cleanResult.totalRemoved == 0) {
+            _uiState.update {
+                it.copy(gpsLogStatus = "轨迹质量良好，未检测到漂移飞点或重复点", gpsLogStatusIsError = false)
+            }
+            return
+        }
+        viewModelScope.launch {
+            gpsLogRepository.rewriteCleanedTrack(
+                fileName = fileName,
+                trackName = currentDetail.trackName,
+                points = cleanResult.cleanedPoints,
+                waypoints = currentDetail.waypoints,
+            ).onSuccess { remaining ->
+                _uiState.update {
+                    it.copy(
+                        gpsLogStatus = "已清理 ${cleanResult.removedSpikes} 个飞点、${cleanResult.removedDuplicates} 个重复点（保留 $remaining 点）",
+                        gpsLogStatusIsError = false,
+                    )
+                }
+                openGpsLogDetail(fileName)
+                refreshGpsLogFiles()
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        gpsLogStatus = "清理失败: ${err.message ?: "写入异常"}",
+                        gpsLogStatusIsError = true,
+                    )
+                }
+            }
+        }
+    }
+
+    fun closeGpsLogDetail() {
+        _uiState.update { it.copy(gpsLogDetail = null, gpsLogDetailLoading = false) }
+    }
+
+    fun setReferenceRoute(fileName: String) {
+        viewModelScope.launch {
+            gpsLogRepository.readFileDetail(fileName)
+                .onSuccess { detail ->
+                    _uiState.update {
+                        it.copy(
+                            referenceRouteFileName = fileName,
+                            referenceRoutePoints = detail.points,
+                            gpsLogDetail = null,
+                            gpsLogStatus = "已加载参考导航轨迹：$fileName（${detail.points.size} 点）",
+                            gpsLogStatusIsError = false,
+                        )
+                    }
+                    syncOffRouteSettingsToSession()
+                    latestLocation?.let { evaluateOffRoute(it) }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            gpsLogStatus = "加载参考轨迹失败: ${err.message ?: "格式异常"}",
+                            gpsLogStatusIsError = true,
+                        )
+                    }
+                }
+        }
+    }
+
+    fun clearReferenceRoute() {
+        _uiState.update {
+            it.copy(
+                referenceRouteFileName = null,
+                referenceRoutePoints = emptyList(),
+                offRouteDistanceMeters = null,
+                isOffRoute = false,
+                trackBackActive = false,
+                trackBackGuidance = null,
+                gpsLogStatus = "已清除参考导航轨迹",
+                gpsLogStatusIsError = false,
+            )
+        }
+        syncOffRouteSettingsToSession()
+    }
+
+    fun setOffRouteAlertEnabled(enabled: Boolean) {
+        _uiState.update {
+            it.copy(
+                offRouteAlertEnabled = enabled,
+                settings = it.settings.copy(offRouteAlertEnabled = enabled),
+            )
         }
         persistSettings()
+        syncOffRouteSettingsToSession()
     }
 
-    fun setHistoryFieldVisible(field: HistoryDisplayField, visible: Boolean) {
-        _uiState.update { state ->
-            val next = state.settings.visibleHistoryFields.toMutableSet()
-            if (visible) {
-                next.add(field)
-            } else {
-                if (next.size == 1 && next.contains(field)) return@update state
-                next.remove(field)
-            }
-            state.copy(settings = state.settings.copy(visibleHistoryFields = next))
+    fun setOffRouteThresholdMeters(meters: Int) {
+        val clamped = meters.coerceIn(10, 200)
+        _uiState.update {
+            it.copy(
+                offRouteThresholdMeters = clamped,
+                settings = it.settings.copy(offRouteThresholdMeters = clamped),
+            )
         }
         persistSettings()
+        syncOffRouteSettingsToSession()
+        latestLocation?.let { evaluateOffRoute(it) }
     }
 
-    fun setShowTrackArea(enabled: Boolean) {
-        _uiState.update { it.copy(settings = it.settings.copy(showTrackArea = enabled)) }
+    fun setThemeMode(mode: AppThemeMode) {
+        _uiState.update { it.copy(settings = it.settings.copy(themeMode = mode)) }
         persistSettings()
+    }
+
+    fun setVoiceMilestonesEnabled(enabled: Boolean) {
+        _uiState.update { it.copy(settings = it.settings.copy(voiceMilestonesEnabled = enabled)) }
+        persistSettings()
+        syncOffRouteSettingsToSession()
+    }
+
+    fun previewVoiceMilestone() {
+        getVoiceAnnouncer().speak(
+            VoiceMilestoneAnnouncer.formatMilestoneText(
+                kilometer = 1,
+                elapsedSeconds = 615L,
+                elevationGainMeters = 85.0,
+            )
+        )
+    }
+
+    fun enablePowerSavingSampling() {
+        _uiState.update {
+            it.copy(
+                gpsLogPeriodSeconds = 5,
+                gpsLogFrequencyPerPeriod = 1,
+                gpsLogStatus = "已切换省电采样模式（5秒/次）",
+                gpsLogStatusIsError = false,
+            )
+        }
+        val state = _uiState.value
+        if (state.gpsLogAutoRunning && state.gpsLogCurrentFile != null) {
+            GpsRecordingService.start(
+                context = getApplication(),
+                fileName = state.gpsLogCurrentFile,
+                periodSeconds = 5,
+                frequencyPerPeriod = 1,
+                initialPointCount = state.gpsLogPointCount,
+            )
+        }
+    }
+
+    private fun syncOffRouteSettingsToSession() {
+        val state = _uiState.value
+        GpsRecordingSession.update {
+            it.copy(
+                referenceRouteFileName = state.referenceRouteFileName,
+                referenceRoutePoints = state.referenceRoutePoints,
+                offRouteThresholdMeters = state.offRouteThresholdMeters,
+                offRouteAlertEnabled = state.offRouteAlertEnabled,
+                offRouteDistanceMeters = if (state.referenceRoutePoints.isEmpty()) null else it.offRouteDistanceMeters,
+                isOffRoute = if (state.referenceRoutePoints.isEmpty()) false else it.isOffRoute,
+                voiceMilestonesEnabled = state.settings.voiceMilestonesEnabled,
+            )
+        }
+    }
+
+    private fun evaluateOffRoute(location: Location) {
+        val state = _uiState.value
+        val refPoints = state.referenceRoutePoints
+        if (refPoints.isEmpty()) return
+        val evaluation = OffRouteDetector.evaluate(
+            latitude = location.latitude,
+            longitude = location.longitude,
+            referencePoints = refPoints,
+            thresholdMeters = state.offRouteThresholdMeters.toDouble(),
+        ) ?: return
+
+        _uiState.update {
+            it.copy(
+                offRouteDistanceMeters = evaluation.distanceMeters,
+                isOffRoute = evaluation.isOffRoute,
+            )
+        }
+
+        val now = System.currentTimeMillis()
+        if (evaluation.isOffRoute && state.offRouteAlertEnabled && (now - lastOffRouteVibrateMillis) >= 30_000L) {
+            lastOffRouteVibrateMillis = now
+            triggerOffRouteVibration()
+        }
+    }
+
+    private fun triggerOffRouteVibration() {
+        val app = getApplication<Application>()
+        runCatching {
+            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                (app.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                app.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+            }
+            if (vibrator.hasVibrator()) {
+                vibrator.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 250, 120, 250), -1))
+            }
+        }
+    }
+
+    fun resumeRecordingFile(fileName: String) {
+        viewModelScope.launch {
+            val detail = gpsLogRepository.readFileDetail(fileName).getOrNull()
+            val count = detail?.points?.size ?: gpsLogRepository.countTrackPoints(fileName)
+            _uiState.update {
+                it.copy(
+                    gpsLogSelectedFile = fileName,
+                    gpsLogCurrentFile = fileName,
+                    gpsLogFileName = fileName.removeSuffix(".gpx"),
+                    gpsLogPointCount = count,
+                    gpsLogLivePoints = detail?.points ?: emptyList(),
+                    gpsLogLiveWaypoints = detail?.waypoints ?: emptyList(),
+                    gpsLogStatus = "已加载 $fileName，可继续追加记录（已有 $count 点）",
+                    gpsLogStatusIsError = false,
+                )
+            }
+        }
+    }
+
+    fun renameGpsLogFile(oldName: String, newNameInput: String) {
+        viewModelScope.launch {
+            gpsLogRepository.renameFile(oldName, newNameInput)
+                .onSuccess { newName ->
+                    val cached = locationCachePrefs.getString(oldName, null)
+                    if (cached != null) {
+                        locationCachePrefs.edit().remove(oldName).putString(newName, cached).apply()
+                    }
+                    _uiState.update {
+                        it.copy(
+                            gpsLogStatus = if (newName == oldName) "文件名未变化" else "重命名成功: $oldName -> $newName",
+                            gpsLogStatusIsError = false,
+                            gpsLogCurrentFile = if (it.gpsLogCurrentFile == oldName) newName else it.gpsLogCurrentFile,
+                            gpsLogSelectedFile = if (it.gpsLogSelectedFile == oldName) newName else it.gpsLogSelectedFile,
+                        )
+                    }
+                    refreshGpsLogFiles()
+                }
+                .onFailure { throwable ->
+                    _uiState.update {
+                        it.copy(
+                            gpsLogStatus = "重命名失败: ${throwable.message ?: "未知错误"}",
+                            gpsLogStatusIsError = true,
+                        )
+                    }
+                }
+        }
+    }
+
+    fun deleteGpsLogFile(fileName: String) {
+        if (_uiState.value.gpsLogCurrentFile == fileName && _uiState.value.gpsLogAutoRunning) {
+            stopAutoGpsRecording()
+        }
+        viewModelScope.launch {
+            gpsLogRepository.deleteFile(fileName)
+                .onSuccess {
+                    locationCachePrefs.edit().remove(fileName).apply()
+                    _uiState.update {
+                        it.copy(
+                            gpsLogStatus = "删除成功: $fileName",
+                            gpsLogStatusIsError = false,
+                            gpsLogCurrentFile = if (it.gpsLogCurrentFile == fileName) null else it.gpsLogCurrentFile,
+                            gpsLogSelectedFile = if (it.gpsLogSelectedFile == fileName) null else it.gpsLogSelectedFile,
+                        )
+                    }
+                    refreshGpsLogFiles()
+                }
+                .onFailure { throwable ->
+                    _uiState.update {
+                        it.copy(
+                            gpsLogStatus = "删除失败: ${throwable.message ?: "未知错误"}",
+                            gpsLogStatusIsError = true,
+                        )
+                    }
+                }
+        }
+    }
+
+    fun shareGpsLogFile(fileName: String) {
+        viewModelScope.launch {
+            gpsLogRepository.resolveShareFile(fileName)
+                .onSuccess { file ->
+                    val ctx = getApplication<Application>()
+                    runCatching {
+                        val authority = "${ctx.packageName}.fileprovider"
+                        val uri = FileProvider.getUriForFile(ctx, authority, file)
+                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "application/gpx+xml"
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            putExtra(Intent.EXTRA_SUBJECT, file.name)
+                            clipData = ClipData.newRawUri(file.name, uri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        val chooser = Intent.createChooser(sendIntent, "分享 GPX 轨迹").apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        ctx.startActivity(chooser)
+                    }.onFailure { err ->
+                        _uiState.update {
+                            it.copy(
+                                gpsLogStatus = "分享失败: ${err.message ?: "无法打开分享面板"}",
+                                gpsLogStatusIsError = true,
+                            )
+                        }
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            gpsLogStatus = "分享失败: ${err.message ?: "文件不存在"}",
+                            gpsLogStatusIsError = true,
+                        )
+                    }
+                }
+        }
+    }
+
+    fun exportGpsLogFile(fileName: String) {
+        viewModelScope.launch {
+            gpsLogRepository.exportToInternal(fileName)
+                .onSuccess { target ->
+                    _uiState.update {
+                        it.copy(
+                            gpsLogStatus = "已导出至应用目录: ${target.absolutePath}",
+                            gpsLogStatusIsError = false,
+                        )
+                    }
+                }
+                .onFailure { throwable ->
+                    _uiState.update {
+                        it.copy(
+                            gpsLogStatus = "导出失败: ${throwable.message ?: "未知错误"}",
+                            gpsLogStatusIsError = true,
+                        )
+                    }
+                }
+        }
+    }
+
+    fun exportGpsLogFileToUri(fileName: String, uri: Uri) {
+        viewModelScope.launch {
+            val resolver = getApplication<Application>().contentResolver
+            val streamResult = withContext(Dispatchers.IO) {
+                runCatching {
+                    resolver.openOutputStream(uri) ?: error("无法打开导出目标")
+                }
+            }
+            streamResult.fold(
+                onSuccess = { out ->
+                    gpsLogRepository.exportToStream(fileName, out)
+                        .onSuccess {
+                            _uiState.update {
+                                it.copy(
+                                    gpsLogStatus = "导出成功: $fileName",
+                                    gpsLogStatusIsError = false,
+                                )
+                            }
+                        }
+                        .onFailure { err ->
+                            _uiState.update {
+                                it.copy(
+                                    gpsLogStatus = "导出失败: ${err.message ?: "未知错误"}",
+                                    gpsLogStatusIsError = true,
+                                )
+                            }
+                        }
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(
+                            gpsLogStatus = "导出失败: ${err.message ?: "无法写入所选位置"}",
+                            gpsLogStatusIsError = true,
+                        )
+                    }
+                },
+            )
+        }
+    }
+
+    fun importGpsLogFileFromUri(uri: Uri, convertGcj02ToWgs84: Boolean = false) {
+        viewModelScope.launch {
+            val resolver = getApplication<Application>().contentResolver
+            val name = withContext(Dispatchers.IO) { queryDisplayName(uri) ?: "imported.gpx" }
+            val streamResult = withContext(Dispatchers.IO) {
+                runCatching { resolver.openInputStream(uri) ?: error("无法读取所选文件") }
+            }
+            streamResult.fold(
+                onSuccess = { input ->
+                    gpsLogRepository.importFromStream(name, input, convertGcj02ToWgs84)
+                        .onSuccess { result ->
+                            val convTag = if (result.convertedFromGcj02) " · 已转 WGS-84" else ""
+                            _uiState.update {
+                                it.copy(
+                                    gpsLogStatus = "导入成功 (${result.importFormat.label}${convTag}): ${result.fileItem.name}（${result.pointCount} 个轨迹点）",
+                                    gpsLogStatusIsError = false,
+                                    gpsLogSelectedFile = result.fileItem.name,
+                                )
+                            }
+                            refreshGpsLogFiles()
+                        }
+                        .onFailure { err ->
+                            _uiState.update {
+                                it.copy(
+                                    gpsLogStatus = "导入失败: ${err.message ?: "未知错误"}",
+                                    gpsLogStatusIsError = true,
+                                )
+                            }
+                        }
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(
+                            gpsLogStatus = "导入失败: ${err.message ?: "未知错误"}",
+                            gpsLogStatusIsError = true,
+                        )
+                    }
+                },
+            )
+        }
+    }
+
+    fun importGpsLogFile(convertGcj02ToWgs84: Boolean = false) {
+        val path = _uiState.value.gpsLogImportPath
+        viewModelScope.launch {
+            gpsLogRepository.importFromPath(path, convertGcj02ToWgs84)
+                .onSuccess { result ->
+                    val convTag = if (result.convertedFromGcj02) " · 已转 WGS-84" else ""
+                    _uiState.update {
+                        it.copy(
+                            gpsLogStatus = "导入成功 (${result.importFormat.label}${convTag}): ${result.fileItem.name}（${result.pointCount} 个轨迹点）",
+                            gpsLogStatusIsError = false,
+                            gpsLogSelectedFile = result.fileItem.name,
+                        )
+                    }
+                    refreshGpsLogFiles()
+                }
+                .onFailure { throwable ->
+                    _uiState.update {
+                        it.copy(
+                            gpsLogStatus = "导入失败: ${throwable.message ?: "未知错误"}",
+                            gpsLogStatusIsError = true,
+                        )
+                    }
+                }
+        }
     }
 
     fun setPanelRefreshIntervalSeconds(seconds: Int) {
@@ -828,219 +2056,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         updateAzimuthDisplay()
     }
 
-    fun toggleCompassBacktrackMode(enabled: Boolean) {
-        if (enabled) {
-            prepareBacktrackNodesForMode()
-            if (activeBacktrackNodes.size < 2) {
-                _uiState.update {
-                    it.copy(
-                        compassBacktrackMode = false,
-                        compassBacktrackTargetIndex = -1,
-                        activeBacktrackNodeCount = activeBacktrackNodes.size,
-                    )
-                }
-                return
-            }
-            _uiState.update {
-                it.copy(
-                    compassBacktrackMode = true,
-                    activeBacktrackNodeCount = activeBacktrackNodes.size,
-                )
-            }
-            setNearestBacktrackTarget()
-            updateBacktrackFromLocation(latestLocation)
-            return
-        }
-
-        _uiState.update {
-            it.copy(
-                compassBacktrackMode = false,
-                compassBacktrackTargetIndex = -1,
-                compassBacktrackBearingDegree = null,
-                compassBacktrackDistanceMeters = null,
-                compassBacktrackDeviationMeters = null,
-            )
-        }
-    }
-
-    fun backtrackToPreviousPoint() {
-        _uiState.update {
-            if (!it.compassBacktrackMode || activeBacktrackNodes.isEmpty()) return@update it
-            val nextIndex = (it.compassBacktrackTargetIndex - 1).coerceAtLeast(0)
-            it.copy(compassBacktrackTargetIndex = nextIndex)
-        }
-        updateBacktrackFromLocation(latestLocation)
-    }
-
-    fun backtrackToNextPoint() {
-        _uiState.update {
-            if (!it.compassBacktrackMode || activeBacktrackNodes.isEmpty()) return@update it
-            val maxIndex = (activeBacktrackNodes.size - 1).coerceAtLeast(0)
-            val nextIndex = (it.compassBacktrackTargetIndex + 1).coerceAtMost(maxIndex)
-            it.copy(compassBacktrackTargetIndex = nextIndex)
-        }
-        updateBacktrackFromLocation(latestLocation)
-    }
-
-    fun setBacktrackTargetIndex(index: Int) {
-        _uiState.update {
-            val maxIndex = (activeBacktrackNodes.size - 1).coerceAtLeast(0)
-            it.copy(compassBacktrackTargetIndex = index.coerceIn(0, maxIndex))
-        }
-        updateBacktrackFromLocation(latestLocation)
-    }
-
-    fun startBacktrackFromHistory(routeId: Long, direction: BacktrackDirection) {
-        selectBacktrackRoute(routeId)
-        setBacktrackDirection(direction)
-        toggleCompassBacktrackMode(true)
-    }
-
-    fun setBacktrackDirection(direction: BacktrackDirection) {
-        _uiState.update { it.copy(backtrackDirection = direction) }
-        if (_uiState.value.compassBacktrackMode) {
-            setNearestBacktrackTarget()
-            updateBacktrackFromLocation(latestLocation)
-        }
-    }
-
-    fun setStartWithPathRecordingOnWorkout(enabled: Boolean) {
-        _uiState.update { it.copy(startWithPathRecordingOnWorkout = enabled) }
-    }
-
-    fun refreshBacktrackRoutes() {
-        val routes = repository.loadBacktrackRoutes()
-        _uiState.update { state ->
-            val selected = when {
-                state.selectedBacktrackRouteId != null &&
-                    routes.any { it.id == state.selectedBacktrackRouteId } -> state.selectedBacktrackRouteId
-                else -> routes.firstOrNull()?.id
-            }
-            val activeName = routes.firstOrNull { it.id == selected }?.name ?: "实时轨迹"
-            state.copy(
-                backtrackRoutes = routes,
-                selectedBacktrackRouteId = selected,
-                activeBacktrackRouteName = activeName,
-            )
-        }
-        prepareBacktrackNodesForMode()
-    }
-
-    fun selectBacktrackRoute(routeId: Long?) {
-        _uiState.update { state ->
-            val selected = if (routeId == null || state.backtrackRoutes.any { it.id == routeId }) routeId else state.selectedBacktrackRouteId
-            val name = state.backtrackRoutes.firstOrNull { it.id == selected }?.name ?: "实时轨迹"
-            state.copy(
-                selectedBacktrackRouteId = selected,
-                activeBacktrackRouteName = name,
-            )
-        }
-        prepareBacktrackNodesForMode()
-        if (_uiState.value.compassBacktrackMode) {
-            setNearestBacktrackTarget()
-            updateBacktrackFromLocation(latestLocation)
-        }
-    }
-
-    fun saveCurrentBreadcrumbAsBacktrackRoute() {
-        if (breadcrumbTrail.size < 2 || _uiState.value.isBacktrackRoutePersisting) return
-        viewModelScope.launch {
-            _uiState.update { it.copy(isBacktrackRoutePersisting = true) }
-            val name = "回溯_手动_${LocalDateTime.now().format(routeNameFormatter)}"
-            val routeId = repository.saveBacktrackRoute(
-                routeName = name,
-                sourceWorkoutId = null,
-                nodes = breadcrumbTrail.toList(),
-            )
-            refreshBacktrackRoutes()
-            _uiState.update { it.copy(isBacktrackRoutePersisting = false) }
-            if (routeId > 0) {
-                selectBacktrackRoute(routeId)
-            }
-            prepareBacktrackNodesForMode()
-        }
-    }
-
-    fun moveBottomNavItem(tabKey: String, direction: Int) {
-        _uiState.update { state ->
-            val order = state.settings.bottomNavOrder.toMutableList()
-            val index = order.indexOf(tabKey)
-            if (index == -1) return@update state
-            val target = (index + direction).coerceIn(0, order.lastIndex)
-            if (target == index) return@update state
-            val item = order.removeAt(index)
-            order.add(target, item)
-            state.copy(settings = state.settings.copy(bottomNavOrder = order))
-        }
-        persistSettings()
-    }
-
     fun resetBottomNavOrder() {
         _uiState.update {
-            it.copy(settings = it.settings.copy(bottomNavOrder = listOf("PANEL", "HOME", "RECORD", "PROFILE")))
+            it.copy(settings = it.settings.copy(bottomNavOrder = listOf("PANEL", "WEATHER", "HOME", "RECORD", "PROFILE")))
         }
         persistSettings()
-    }
-
-    fun moveMyPageItem(sectionKey: String, direction: Int) {
-        _uiState.update { state ->
-            val order = state.settings.myPageOrder.toMutableList()
-            val index = order.indexOf(sectionKey)
-            if (index == -1) return@update state
-            val target = (index + direction).coerceIn(0, order.lastIndex)
-            if (target == index) return@update state
-            val item = order.removeAt(index)
-            order.add(target, item)
-            state.copy(settings = state.settings.copy(myPageOrder = order))
-        }
-        persistSettings()
-    }
-
-    fun resetMyPageOrder() {
-        _uiState.update {
-            it.copy(settings = it.settings.copy(myPageOrder = listOf("device", "history", "settings")))
-        }
-        persistSettings()
-    }
-
-    fun setWeeklyGoalKm(km: Int) {
-        _uiState.update { it.copy(settings = it.settings.copy(weeklyGoalKm = km.coerceIn(1, 500))) }
-        persistSettings()
-        refreshDerivedStatsAndFilters()
-    }
-
-    fun updateMapApiKey(key: String) {
-        updateServiceSettings { it.copy(mapApiKey = key, mapEnabled = it.mapEnabled && key.isNotBlank()) }
-    }
-
-    fun setMapUseSystemService(enabled: Boolean) {
-        updateServiceSettings { it.copy(mapUseSystemService = enabled) }
-    }
-
-    fun setMapEnabled(enabled: Boolean) {
-        updateServiceSettings {
-            it.copy(mapEnabled = enabled && it.mapApiKey.isNotBlank())
-        }
-    }
-
-    fun updateWeatherApiKey(key: String) {
-        updateServiceSettings { it.copy(weatherApiKey = key, weatherEnabled = it.weatherEnabled && key.isNotBlank()) }
-    }
-
-    fun setWeatherEnabled(enabled: Boolean) {
-        updateServiceSettings {
-            it.copy(weatherEnabled = enabled && it.weatherApiKey.isNotBlank())
-        }
-    }
-
-    fun updateShareApiKey(key: String) {
-        updateServiceSettings { it.copy(shareApiKey = key, shareEnabled = it.shareEnabled && key.isNotBlank()) }
-    }
-
-    fun setShareEnabled(enabled: Boolean) {
-        updateServiceSettings {
-            it.copy(shareEnabled = enabled && it.shareApiKey.isNotBlank())
-        }
     }
 
     fun updateSmtpHost(value: String) {
@@ -1071,19 +2091,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         updateServiceSettings { it.copy(smtpEnabled = enabled && it.smtpConfigured) }
     }
 
-    fun toggleOnlineSharing(enabled: Boolean) {
-        _uiState.update {
-            it.copy(
-                onlineSharingEnabled = enabled,
-                shareEmailStatus = if (!enabled) "在线轨迹共享已关闭" else it.shareEmailStatus,
-            )
-        }
-        if (enabled) {
-            sendOnlineShareEmail()
-        }
-    }
-
-    private fun sendOnlineShareEmail() {
+    fun sendTestSmtpEmail() {
         val state = _uiState.value
         val smtp = state.settings.serviceIntegration
         val recipients = state.profile.shareRecipientEmails
@@ -1091,32 +2099,33 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             .filter { it.isNotBlank() && Patterns.EMAIL_ADDRESS.matcher(it).matches() }
             .distinct()
 
-        if (!smtp.smtpActive) {
-            _uiState.update { it.copy(shareEmailStatus = "SMTP 未配置完成，无法发送共享邮件") }
+        if (!smtp.smtpConfigured) {
+            _uiState.update {
+                it.copy(
+                    shareEmailStatus = "请先填写完整的 SMTP 配置（主机、端口、账号、密码、发件人）",
+                    shareEmailStatusIsError = true,
+                )
+            }
             return
         }
         if (recipients.isEmpty()) {
-            _uiState.update { it.copy(shareEmailStatus = "未配置有效共享邮箱，无法发送") }
+            _uiState.update {
+                it.copy(
+                    shareEmailStatus = "请先在上方添加至少一个有效的共享联系人邮箱",
+                    shareEmailStatusIsError = true,
+                )
+            }
             return
         }
+        if (state.shareEmailSending) return
 
-        val now = System.currentTimeMillis()
-        val lat = state.currentLatitude
-        val lon = state.currentLongitude
-        val link = buildLiveShareLink(now, lat, lon)
-        val subject = "AppGo 在线轨迹共享 - ${state.selectedType.label}"
-        val body = buildString {
-            appendLine("你收到一条来自 AppGo 的在线轨迹共享。")
-            appendLine()
-            appendLine("运动类型: ${state.selectedType.label}")
-            appendLine("状态: ${state.recordingStatus.name}")
-            appendLine("里程: ${"%.2f".format(state.distanceMeters / 1000.0)} km")
-            appendLine("用时: ${state.elapsedSeconds} 秒")
-            appendLine("位置: ${lat?.let { "%.6f".format(it) } ?: "--"}, ${lon?.let { "%.6f".format(it) } ?: "--"}")
-            appendLine("共享链接: $link")
+        _uiState.update {
+            it.copy(
+                shareEmailSending = true,
+                shareEmailStatus = "正在发送测试邮件...",
+                shareEmailStatusIsError = false,
+            )
         }
-
-        _uiState.update { it.copy(shareEmailStatus = "正在发送共享邮件...") }
         viewModelScope.launch(Dispatchers.IO) {
             val result = SmtpEmailSender.send(
                 host = smtp.smtpHost,
@@ -1126,317 +2135,36 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 password = smtp.smtpPassword,
                 fromEmail = smtp.smtpFromEmail,
                 toEmails = recipients,
-                subject = subject,
-                body = body,
+                subject = "AppGo SMTP 测试邮件",
+                body = "这是一封来自 AppGo 的 SMTP 测试邮件，说明邮件发送配置已正常工作。",
             )
             _uiState.update {
                 if (result.isSuccess) {
-                    it.copy(shareEmailStatus = "共享邮件已发送（${recipients.size}人）")
+                    it.copy(
+                        shareEmailSending = false,
+                        shareEmailStatus = "测试邮件已发送（${recipients.size} 位收件人）",
+                        shareEmailStatusIsError = false,
+                    )
                 } else {
-                    it.copy(shareEmailStatus = "共享邮件发送失败: ${result.exceptionOrNull()?.message ?: "未知错误"}")
+                    it.copy(
+                        shareEmailSending = false,
+                        shareEmailStatus = "测试邮件发送失败: ${result.exceptionOrNull()?.message ?: "未知错误"}",
+                        shareEmailStatusIsError = true,
+                    )
                 }
             }
         }
     }
 
-    private fun buildLiveShareLink(now: Long, latitude: Double?, longitude: Double?): String {
-        val latText = latitude?.let { "%.6f".format(it) } ?: "0"
-        val lonText = longitude?.let { "%.6f".format(it) } ?: "0"
-        return "https://appgo.local/live?ts=$now&lat=$latText&lon=$lonText"
-    }
-
-    fun setLocalBackupEnabled(enabled: Boolean) {
-        updateBackupConfig { it.copy(localBackupEnabled = enabled) }
-    }
-
-    fun setCloudProvider(provider: BackupCloudProvider) {
-        updateBackupConfig {
-            it.copy(
-                cloudConfig = it.cloudConfig.copy(
-                    provider = provider,
-                    enabled = if (provider == BackupCloudProvider.NONE) false else it.cloudConfig.enabled,
-                )
-            )
-        }
-    }
-
-    fun setCloudBackupEnabled(enabled: Boolean) {
-        updateBackupConfig {
-            it.copy(
-                cloudConfig = it.cloudConfig.copy(
-                    enabled = enabled && it.cloudConfig.isConfigured,
-                )
-            )
-        }
-    }
-
-    fun updateCloudApiKey(value: String) {
-        updateBackupConfig {
-            it.copy(
-                cloudConfig = it.cloudConfig.copy(
-                    apiKey = value,
-                    enabled = it.cloudConfig.enabled && value.isNotBlank() && it.cloudConfig.bucketOrPath.isNotBlank(),
-                )
-            )
-        }
-    }
-
-    fun updateCloudSecret(value: String) {
-        updateBackupConfig {
-            it.copy(cloudConfig = it.cloudConfig.copy(secret = value))
-        }
-    }
-
-    fun updateCloudBucketOrPath(value: String) {
-        updateBackupConfig {
-            it.copy(
-                cloudConfig = it.cloudConfig.copy(
-                    bucketOrPath = value,
-                    enabled = it.cloudConfig.enabled && it.cloudConfig.apiKey.isNotBlank() && value.isNotBlank(),
-                )
-            )
-        }
-    }
-
-    fun updateCloudEndpoint(value: String) {
-        updateBackupConfig {
-            it.copy(cloudConfig = it.cloudConfig.copy(endpoint = value))
-        }
-    }
-
-    fun applyBackupTemplate(template: BackupStrategyTemplate) {
-        updateBackupConfig {
-            val strategy = if (template == BackupStrategyTemplate.CUSTOM) {
-                it.strategy
-            } else {
-                it.strategy.copy(
-                    intervalHours = template.intervalHours,
-                    wifiOnly = template.wifiOnly,
-                    chargingOnly = template.chargingOnly,
-                    retainDays = template.retainDays,
-                )
-            }
-            it.copy(strategyTemplate = template, strategy = strategy)
-        }
-    }
-
-    fun setBackupAutoEnabled(enabled: Boolean) {
-        updateBackupConfig {
-            it.copy(strategy = it.strategy.copy(autoBackupEnabled = enabled))
-        }
-    }
-
-    fun updateBackupIntervalHours(value: Int) {
-        updateBackupConfig {
-            it.copy(
-                strategyTemplate = BackupStrategyTemplate.CUSTOM,
-                strategy = it.strategy.copy(intervalHours = value.coerceIn(1, 168)),
-            )
-        }
-    }
-
-    fun updateBackupRetainDays(value: Int) {
-        updateBackupConfig {
-            it.copy(
-                strategyTemplate = BackupStrategyTemplate.CUSTOM,
-                strategy = it.strategy.copy(retainDays = value.coerceIn(1, 365)),
-            )
-        }
-    }
-
-    fun setBackupWifiOnly(enabled: Boolean) {
-        updateBackupConfig {
-            it.copy(
-                strategyTemplate = BackupStrategyTemplate.CUSTOM,
-                strategy = it.strategy.copy(wifiOnly = enabled),
-            )
-        }
-    }
-
-    fun setBackupChargingOnly(enabled: Boolean) {
-        updateBackupConfig {
-            it.copy(
-                strategyTemplate = BackupStrategyTemplate.CUSTOM,
-                strategy = it.strategy.copy(chargingOnly = enabled),
-            )
-        }
-    }
-
-    fun runManualBackup() {
-        if (_uiState.value.backupInProgress) return
-        viewModelScope.launch {
-            _uiState.update { it.copy(backupInProgress = true) }
-            val now = System.currentTimeMillis()
-            val backupConfig = _uiState.value.settings.backupConfig
-            val history = repository.loadWorkoutSummaries()
-            val targets = mutableListOf<String>()
-
-            val backupJson = buildString {
-                append("{\"backup_time_millis\":")
-                append(now)
-                append(",\"workout_count\":")
-                append(history.size)
-                append(",\"workouts\":[")
-                append(history.joinToString(",") { summary ->
-                    val record = summary.record
-                    "{\"id\":${record.id},\"type\":\"${record.type.name}\",\"start\":${record.startTimeMillis},\"end\":${record.endTimeMillis},\"distance\":${record.totalDistanceMeters},\"elevation\":${record.totalElevationGainMeters},\"track_points\":${summary.trackPointCount}}"
-                })
-                append("]}")
-            }
-
-            var localPath: String? = null
-            if (backupConfig.localBackupEnabled) {
-                val folder = backupFolder()
-                val file = File(folder, "backup_${now}.json")
-                file.writeText(backupJson)
-                localPath = file.absolutePath
-                targets += "本地"
-                pruneLocalBackups(folder, backupConfig.strategy.retainDays)
-            }
-
-            if (backupConfig.cloudConfig.isActive) {
-                val folder = backupFolder()
-                val task = File(folder, "cloud_task_${now}.json")
-                val cloud = backupConfig.cloudConfig
-                task.writeText(
-                    """
-                    {"provider":"${cloud.provider.name}","endpoint":"${cloud.endpoint}","bucket_or_path":"${cloud.bucketOrPath}","source_file":"${localPath ?: ""}","created_at":$now}
-                    """.trimIndent()
-                )
-                targets += "云端(${cloud.provider.label})"
-            }
-
-            val result = if (targets.isEmpty()) {
-                "备份失败：未启用本地或云端备份目标。"
-            } else {
-                "备份完成：${targets.joinToString("、")}"
-            }
-
-            updateBackupConfig {
-                it.copy(
-                    lastBackupTimeMillis = now,
-                    lastBackupResult = result,
-                )
-            }
-            refreshBackupFiles()
-            _uiState.update { it.copy(backupInProgress = false) }
-        }
-    }
-
-    fun refreshBackupFiles() {
-        val files = backupFolder().listFiles()
-            ?.filter { it.isFile && it.name.endsWith(".json") }
-            ?.sortedByDescending { it.lastModified() }
-            ?.map { it.name }
-            ?: emptyList()
-        _uiState.update { state ->
-            val selected = state.selectedBackupFileName
-            val nextSelected = if (selected != null && files.contains(selected)) selected else files.firstOrNull()
-            val nextContent = nextSelected?.let { fileName ->
-                runCatching { File(backupFolder(), fileName).readText() }.getOrDefault("")
-            } ?: ""
-            state.copy(
-                backupFiles = files,
-                selectedBackupFileName = nextSelected,
-                selectedBackupFileContent = nextContent,
-            )
-        }
-    }
-
-    fun openBackupFile(fileName: String) {
-        val content = runCatching { File(backupFolder(), fileName).readText() }.getOrDefault("")
-        _uiState.update {
-            it.copy(
-                selectedBackupFileName = fileName,
-                selectedBackupFileContent = content,
-            )
-        }
-    }
-
-    fun updateBackupFileContent(content: String) {
-        _uiState.update { it.copy(selectedBackupFileContent = content) }
-    }
-
-    fun saveBackupFileContent() {
-        val state = _uiState.value
-        val selected = state.selectedBackupFileName ?: return
-        val file = File(backupFolder(), selected)
-        runCatching { file.writeText(state.selectedBackupFileContent) }
-        refreshBackupFiles()
-    }
-
     override fun onCleared() {
         super.onCleared()
-        stopTickerOnly()
-        detailReplayJob?.cancel()
+        sensorStatusJob?.cancel()
+        weatherFetchJob?.cancel()
         stopInputs()
-    }
-
-    private fun refreshFromDatabase() {
-        val history = repository.loadWorkoutSummaries()
-        val defaultId: Long? = null
-        val defaultTrack = emptyList<TrackPoint>()
-        val replayPoints = emptyList<DetailReplayPoint>()
-        val analysis = analyzeWorkoutTrack(defaultTrack)
-        _uiState.update {
-            it.copy(
-                history = history,
-                lastWorkout = history.firstOrNull(),
-                selectedWorkoutId = defaultId,
-                selectedWorkoutTrack = defaultTrack,
-                selectedWorkoutReplayPoints = replayPoints,
-                selectedWorkoutSummary = null,
-                selectedWorkoutSegmentPace = analysis.segmentPace,
-                selectedWorkoutHeartRateZones = analysis.heartRateZones,
-                selectedWorkoutPaceSeries = analysis.paceSeries,
-                selectedWorkoutHeartRateSeries = analysis.heartRateSeries,
-                detailReplayPanelVisible = false,
-                detailReplayAnchorIndex = -1,
-                detailReplayCurrentIndex = -1,
-                detailReplayDirection = DetailReplayDirection.FORWARD,
-                detailReplayPlaying = false,
-            )
-        }
-        refreshDerivedStatsAndFilters()
-        refreshBacktrackRoutes()
-    }
-
-    private fun refreshDerivedStatsAndFilters() {
-        val state = _uiState.value
-        val derived = HistoryDomain.derive(
-            history = state.history,
-            historyFilterDate = state.historyFilterDate,
-            weekAnchorDate = state.weekAnchorDate,
-            monthAnchor = state.monthAnchor,
-            yearAnchor = state.yearAnchor,
-            customRangeStartDate = state.customRangeStartDate,
-            customRangeEndDate = state.customRangeEndDate,
-            historyTypeFilter = state.historyTypeFilter,
-        )
-
-        _uiState.update {
-            it.copy(
-                dailyStats = derived.dailyStats,
-                weeklyStats = derived.weeklyStats,
-                monthlyStats = derived.monthlyStats,
-                yearlyStats = derived.yearlyStats,
-                customRangeStats = derived.customRangeStats,
-                filteredHistory = derived.filteredHistory,
-                weeklyDistanceMeters = derived.weeklyStats.totalDistanceMeters,
-            )
-        }
-    }
-
-    private fun updateBackupConfig(transform: (BackupConfig) -> BackupConfig) {
-        _uiState.update { state ->
-            val changed = transform(state.settings.backupConfig)
-            val normalizedCloud = changed.cloudConfig.copy(
-                enabled = changed.cloudConfig.enabled && changed.cloudConfig.isConfigured,
-            )
-            val normalized = changed.copy(cloudConfig = normalizedCloud)
-            state.copy(settings = state.settings.copy(backupConfig = normalized))
-        }
-        persistSettings()
+        voiceAnnouncerInstance?.shutdown()
+        voiceAnnouncerInstance = null
+        bleHeartRateManager.release()
+        networkMonitor.stop()
     }
 
     private fun updateServiceSettings(transform: (ServiceIntegrationConfig) -> ServiceIntegrationConfig) {
@@ -1455,6 +2183,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun loadSettings() {
+        val themeMode = runCatching {
+            AppThemeMode.valueOf(
+                prefs.getString("app_theme_mode", AppThemeMode.SYSTEM.name) ?: AppThemeMode.SYSTEM.name
+            )
+        }.getOrElse { AppThemeMode.SYSTEM }
+        val offRouteAlertEnabled = prefs.getBoolean("off_route_alert_enabled", true)
+        val offRouteThresholdMeters = prefs.getInt("off_route_threshold_meters", 20).coerceIn(10, 200)
+        val voiceMilestonesEnabled = prefs.getBoolean("voice_milestones_enabled", false)
         val metricsRaw = prefs.getString("visible_metrics", null)
         val metrics = metricsRaw
             ?.split(",")
@@ -1462,29 +2198,21 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             ?.toSet()
             ?.takeIf { it.isNotEmpty() }
             ?: AppSettings().visibleMetrics
-        val historyFieldsRaw = prefs.getString("visible_history_fields", null)
-        val historyFields = historyFieldsRaw
-            ?.split(",")
-            ?.mapNotNull { name -> HistoryDisplayField.entries.find { it.name == name } }
-            ?.toSet()
-            ?.takeIf { it.isNotEmpty() }
-            ?: AppSettings().visibleHistoryFields
 
-        val mapApiKey = prefs.getString("map_api_key", "") ?: ""
+        val mapApiKey = SecureSecretStore.decrypt(prefs.getString("map_api_key", "") ?: "")
         val mapUseSystemService = prefs.getBoolean("map_use_system_service", true)
         val mapEnabled = prefs.getBoolean("map_enabled", false) && mapApiKey.isNotBlank()
-        val weatherApiKey = prefs.getString("weather_api_key", "") ?: ""
+        val weatherApiKey = SecureSecretStore.decrypt(prefs.getString("weather_api_key", "") ?: "")
         val weatherEnabled = prefs.getBoolean("weather_enabled", false) && weatherApiKey.isNotBlank()
-        val shareApiKey = prefs.getString("share_api_key", "") ?: ""
+        val shareApiKey = SecureSecretStore.decrypt(prefs.getString("share_api_key", "") ?: "")
         val shareEnabled = prefs.getBoolean("share_enabled", false) && shareApiKey.isNotBlank()
         val smtpHost = prefs.getString("smtp_host", "") ?: ""
         val smtpPort = prefs.getInt("smtp_port", 587).coerceIn(1, 65535)
         val smtpUsername = prefs.getString("smtp_username", "") ?: ""
-        val smtpPassword = prefs.getString("smtp_password", "") ?: ""
+        val smtpPassword = SecureSecretStore.decrypt(prefs.getString("smtp_password", "") ?: "")
         val smtpFromEmail = prefs.getString("smtp_from_email", "") ?: ""
         val smtpUseTls = prefs.getBoolean("smtp_use_tls", true)
         val smtpEnabled = prefs.getBoolean("smtp_enabled", false)
-        val showTrackArea = prefs.getBoolean("show_track_area", true)
         val panelRefreshIntervalSeconds = prefs.getInt("panel_refresh_interval_sec", 2).coerceIn(1, 30)
         val compassAutoCalibrationEnabled = prefs.getBoolean("compass_auto_calibration_enabled", true)
         val bottomNavOrder = normalizeBottomNavOrder(
@@ -1493,63 +2221,22 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 ?.map { it.trim().uppercase(Locale.ROOT) }
                 ?: emptyList()
         )
-        val myPageOrder = normalizeMyPageOrder(
-            prefs.getString("my_page_order", null)
-                ?.split(",")
-                ?.map { it.trim() }
-                ?: emptyList()
-        )
-        val weeklyGoalKm = prefs.getInt("weekly_goal_km", 30).coerceIn(1, 500)
         val compassCalibrationOffsetDegrees = prefs.getFloat("compass_calibration_offset_deg", 0f)
-
-        val localBackupEnabled = prefs.getBoolean("backup_local_enabled", true)
-        val cloudProvider = runCatching {
-            BackupCloudProvider.valueOf(
-                prefs.getString("backup_cloud_provider", BackupCloudProvider.NONE.name)
-                    ?: BackupCloudProvider.NONE.name
-            )
-        }.getOrElse { BackupCloudProvider.NONE }
-        val cloudApiKey = prefs.getString("backup_cloud_api_key", "") ?: ""
-        val cloudSecret = prefs.getString("backup_cloud_secret", "") ?: ""
-        val cloudBucketOrPath = prefs.getString("backup_cloud_bucket_path", "") ?: ""
-        val cloudEndpoint = prefs.getString("backup_cloud_endpoint", "") ?: ""
-        val cloudEnabledRaw = prefs.getBoolean("backup_cloud_enabled", false)
-        val strategyTemplate = runCatching {
-            BackupStrategyTemplate.valueOf(
-                prefs.getString("backup_template", BackupStrategyTemplate.SAFE_DAILY.name)
-                    ?: BackupStrategyTemplate.SAFE_DAILY.name
-            )
-        }.getOrElse { BackupStrategyTemplate.SAFE_DAILY }
-        val strategy = BackupStrategy(
-            autoBackupEnabled = prefs.getBoolean("backup_auto_enabled", false),
-            intervalHours = prefs.getInt("backup_interval_hours", strategyTemplate.intervalHours).coerceIn(1, 168),
-            wifiOnly = prefs.getBoolean("backup_wifi_only", strategyTemplate.wifiOnly),
-            chargingOnly = prefs.getBoolean("backup_charging_only", strategyTemplate.chargingOnly),
-            retainDays = prefs.getInt("backup_retain_days", strategyTemplate.retainDays).coerceIn(1, 365),
-        )
-        val cloudConfig = CloudBackupConfig(
-            provider = cloudProvider,
-            enabled = cloudEnabledRaw,
-            apiKey = cloudApiKey,
-            secret = cloudSecret,
-            bucketOrPath = cloudBucketOrPath,
-            endpoint = cloudEndpoint,
-        )
-        val lastBackupTimeMillis = prefs.getLong("backup_last_time", -1L).takeIf { it > 0 }
-        val lastBackupResult = prefs.getString("backup_last_result", "") ?: ""
 
         _uiState.update {
             it.copy(
+                offRouteAlertEnabled = offRouteAlertEnabled,
+                offRouteThresholdMeters = offRouteThresholdMeters,
                 settings = AppSettings(
+                    themeMode = themeMode,
+                    offRouteAlertEnabled = offRouteAlertEnabled,
+                    offRouteThresholdMeters = offRouteThresholdMeters,
+                    voiceMilestonesEnabled = voiceMilestonesEnabled,
                     visibleMetrics = metrics,
-                    showTrackArea = showTrackArea,
                     panelRefreshIntervalSeconds = panelRefreshIntervalSeconds,
                     compassAutoCalibrationEnabled = compassAutoCalibrationEnabled,
-                    weeklyGoalKm = weeklyGoalKm,
                     compassCalibrationOffsetDegrees = compassCalibrationOffsetDegrees,
                     bottomNavOrder = bottomNavOrder,
-                    myPageOrder = myPageOrder,
-                    visibleHistoryFields = historyFields,
                     serviceIntegration = ServiceIntegrationConfig(
                         mapUseSystemService = mapUseSystemService,
                         mapApiKey = mapApiKey,
@@ -1565,14 +2252,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         smtpFromEmail = smtpFromEmail,
                         smtpUseTls = smtpUseTls,
                         smtpEnabled = smtpEnabled,
-                    ),
-                    backupConfig = BackupConfig(
-                        localBackupEnabled = localBackupEnabled,
-                        cloudConfig = cloudConfig.copy(enabled = cloudConfig.enabled && cloudConfig.isConfigured),
-                        strategyTemplate = strategyTemplate,
-                        strategy = strategy,
-                        lastBackupTimeMillis = lastBackupTimeMillis,
-                        lastBackupResult = lastBackupResult,
                     ),
                 ),
             )
@@ -1592,44 +2271,22 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private fun persistSettings() {
         val settings = _uiState.value.settings
         prefs.edit()
+            .putString("app_theme_mode", settings.themeMode.name)
+            .putBoolean("off_route_alert_enabled", settings.offRouteAlertEnabled)
+            .putInt("off_route_threshold_meters", settings.offRouteThresholdMeters)
+            .putBoolean("voice_milestones_enabled", settings.voiceMilestonesEnabled)
             .putString("visible_metrics", settings.visibleMetrics.joinToString(",") { it.name })
-            .putString("visible_history_fields", settings.visibleHistoryFields.joinToString(",") { it.name })
-            .putBoolean("show_track_area", settings.showTrackArea)
             .putInt("panel_refresh_interval_sec", settings.panelRefreshIntervalSeconds)
             .putBoolean("compass_auto_calibration_enabled", settings.compassAutoCalibrationEnabled)
-            .putInt("weekly_goal_km", settings.weeklyGoalKm)
             .putFloat("compass_calibration_offset_deg", settings.compassCalibrationOffsetDegrees)
             .putString("bottom_nav_order", normalizeBottomNavOrder(settings.bottomNavOrder).joinToString(","))
-            .putString("my_page_order", normalizeMyPageOrder(settings.myPageOrder).joinToString(","))
-            .putBoolean("map_use_system_service", settings.serviceIntegration.mapUseSystemService)
-            .putString("map_api_key", settings.serviceIntegration.mapApiKey)
-            .putBoolean("map_enabled", settings.serviceIntegration.mapEnabled)
-            .putString("weather_api_key", settings.serviceIntegration.weatherApiKey)
-            .putBoolean("weather_enabled", settings.serviceIntegration.weatherEnabled)
-            .putString("share_api_key", settings.serviceIntegration.shareApiKey)
-            .putBoolean("share_enabled", settings.serviceIntegration.shareEnabled)
             .putString("smtp_host", settings.serviceIntegration.smtpHost)
             .putInt("smtp_port", settings.serviceIntegration.smtpPort)
             .putString("smtp_username", settings.serviceIntegration.smtpUsername)
-            .putString("smtp_password", settings.serviceIntegration.smtpPassword)
+            .putString("smtp_password", SecureSecretStore.encrypt(settings.serviceIntegration.smtpPassword))
             .putString("smtp_from_email", settings.serviceIntegration.smtpFromEmail)
             .putBoolean("smtp_use_tls", settings.serviceIntegration.smtpUseTls)
             .putBoolean("smtp_enabled", settings.serviceIntegration.smtpEnabled)
-            .putBoolean("backup_local_enabled", settings.backupConfig.localBackupEnabled)
-            .putString("backup_cloud_provider", settings.backupConfig.cloudConfig.provider.name)
-            .putBoolean("backup_cloud_enabled", settings.backupConfig.cloudConfig.enabled)
-            .putString("backup_cloud_api_key", settings.backupConfig.cloudConfig.apiKey)
-            .putString("backup_cloud_secret", settings.backupConfig.cloudConfig.secret)
-            .putString("backup_cloud_bucket_path", settings.backupConfig.cloudConfig.bucketOrPath)
-            .putString("backup_cloud_endpoint", settings.backupConfig.cloudConfig.endpoint)
-            .putString("backup_template", settings.backupConfig.strategyTemplate.name)
-            .putBoolean("backup_auto_enabled", settings.backupConfig.strategy.autoBackupEnabled)
-            .putInt("backup_interval_hours", settings.backupConfig.strategy.intervalHours)
-            .putBoolean("backup_wifi_only", settings.backupConfig.strategy.wifiOnly)
-            .putBoolean("backup_charging_only", settings.backupConfig.strategy.chargingOnly)
-            .putInt("backup_retain_days", settings.backupConfig.strategy.retainDays)
-            .putLong("backup_last_time", settings.backupConfig.lastBackupTimeMillis ?: -1L)
-            .putString("backup_last_result", settings.backupConfig.lastBackupResult)
             .apply()
     }
 
@@ -1640,18 +2297,178 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             .apply()
     }
 
-    private fun pruneLocalBackups(folder: File, retainDays: Int) {
-        val threshold = System.currentTimeMillis() - retainDays * 24L * 3600L * 1000L
-        folder.listFiles()
-            ?.filter { it.name.startsWith("backup_") && it.name.endsWith(".json") }
-            ?.filter { it.lastModified() < threshold }
-            ?.forEach { runCatching { it.delete() } }
+    fun addGpsWaypoint(category: WaypointCategory, nameInput: String, noteInput: String) {
+        val loc = latestLocation
+        if (loc == null) {
+            _uiState.update {
+                it.copy(
+                    gpsLogStatus = "当前无定位信号，无法标记航点",
+                    gpsLogStatusIsError = true,
+                )
+            }
+            return
+        }
+        viewModelScope.launch {
+            val fileName = _uiState.value.gpsLogCurrentFile ?: ensureActiveGpsFileCreated() ?: return@launch
+            val state = _uiState.value
+            val alt = when {
+                loc.hasAltitude() -> loc.altitude
+                state.hasAltitudeData -> state.currentAltitude
+                else -> null
+            }
+            val waypoint = GpsWaypoint(
+                name = nameInput.trim().ifBlank { category.label },
+                category = category,
+                note = noteInput.trim(),
+                latitude = loc.latitude,
+                longitude = loc.longitude,
+                altitudeMeters = alt,
+                timestampMillis = System.currentTimeMillis(),
+            )
+            gpsLogRepository.appendWaypoint(fileName, waypoint)
+                .onSuccess {
+                    _uiState.update {
+                        it.copy(
+                            gpsLogLiveWaypoints = it.gpsLogLiveWaypoints + waypoint,
+                            gpsLogStatus = "已标记航点「${waypoint.name}」（${category.label}）",
+                            gpsLogStatusIsError = false,
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            gpsLogStatus = "标记航点失败: ${err.message ?: "写入异常"}",
+                            gpsLogStatusIsError = true,
+                        )
+                    }
+                }
+        }
     }
 
-    private fun backupFolder(): File {
-        val folder = File(getApplication<Application>().filesDir, "backups")
-        folder.mkdirs()
-        return folder
+    private suspend fun ensureActiveGpsFileCreated(): String? {
+        val state = _uiState.value
+        val result = gpsLogRepository.createFile(state.gpsLogFileName, state.gpsLogDateTime)
+        return result.fold(
+            onSuccess = { created ->
+                val existingDetail = if (created.alreadyExisted) {
+                    gpsLogRepository.readFileDetail(created.fileItem.name).getOrNull()
+                } else null
+                _uiState.update {
+                    it.copy(
+                        gpsLogCurrentFile = created.fileItem.name,
+                        gpsLogSelectedFile = created.fileItem.name,
+                        gpsLogPointCount = created.pointCount,
+                        gpsLogLivePoints = existingDetail?.points ?: emptyList(),
+                        gpsLogLiveWaypoints = existingDetail?.waypoints ?: emptyList(),
+                        gpsLogStatus = if (created.alreadyExisted) {
+                            "已打开已有文件: ${created.fileItem.name}（已有 ${created.pointCount} 点）"
+                        } else {
+                            "已创建 GPX 文件: ${created.fileItem.name}"
+                        },
+                        gpsLogStatusIsError = false,
+                    )
+                }
+                refreshGpsLogFiles()
+                created.fileItem.name
+            },
+            onFailure = { err ->
+                _uiState.update {
+                    it.copy(
+                        gpsLogStatus = "创建失败: ${err.message ?: "未知错误"}",
+                        gpsLogStatusIsError = true,
+                    )
+                }
+                null
+            },
+        )
+    }
+
+    private suspend fun appendTrackPointToGpx(fileName: String, location: Location) {
+        val now = System.currentTimeMillis()
+        val barometerFresh = pressureSensor != null && (now - lastAltitudeSensorMillis) <= 10_000L
+        val altitude = when {
+            location.hasAltitude() -> location.altitude
+            barometerFresh -> _uiState.value.currentAltitude
+            else -> null
+        }
+        val speed = if (location.hasSpeed()) location.speed.toDouble() else null
+        val point = GpsTrackPoint(
+            latitude = location.latitude,
+            longitude = location.longitude,
+            altitudeMeters = altitude,
+            timestampMillis = location.time.takeIf { it > 0 } ?: now,
+            speedMps = speed,
+            pressureHpa = if (barometerFresh) latestPressureHpa else null,
+            heartRateBpm = _uiState.value.currentHeartRate,
+        )
+        gpsLogRepository.appendTrackPoint(fileName, point)
+            .onSuccess {
+                _uiState.update {
+                    val nextCount = it.gpsLogPointCount + 1
+                    it.copy(
+                        gpsLogPointCount = nextCount,
+                        gpsLogLivePoints = it.gpsLogLivePoints + point,
+                        gpsLogStatus = "已记录点 #$nextCount (${location.latitude.format6()}, ${location.longitude.format6()})",
+                        gpsLogStatusIsError = false,
+                    )
+                }
+            }
+            .onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        gpsLogStatus = "写入失败: ${err.message ?: "GPX 结构异常"}",
+                        gpsLogStatusIsError = true,
+                    )
+                }
+            }
+    }
+
+    private fun queryDisplayName(uri: Uri): String? {
+        val resolver = getApplication<Application>().contentResolver
+        return runCatching {
+            resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (idx >= 0) cursor.getString(idx) else null
+                } else null
+            }
+        }.getOrNull()
+    }
+
+    private fun startSensorStatusMonitor() {
+        sensorStatusJob?.cancel()
+        sensorStatusJob = viewModelScope.launch {
+            while (true) {
+                updateSensorStatuses()
+                delay(2_000L)
+            }
+        }
+    }
+
+    private fun updateSensorStatuses() {
+        val now = System.currentTimeMillis()
+        val hasPerm = hasLocationPermission()
+        val locationFresh = hasPerm && lastLocationMillis > 0 && (now - lastLocationMillis) <= 15_000L
+        val gyroStatus = workStatus(gyroscope != null, now, lastGyroMillis)
+        val azimuthStatus = workStatus(rotationVectorSensor != null, now, lastAzimuthMillis)
+        val compassStatus = workStatus(magneticSensor != null, now, lastCompassMillis)
+        val altitudeStatus = when {
+            pressureSensor != null && lastAltitudeSensorMillis > 0 -> workStatus(true, now, lastAltitudeSensorMillis)
+            latestLocation?.hasAltitude() == true -> workStatus(true, now, lastLocationMillis)
+            pressureSensor != null -> SensorWorkStatus.WARN
+            else -> SensorWorkStatus.BAD
+        }
+        _uiState.update {
+            it.copy(
+                hasLocationPermission = hasPerm,
+                hasLocationFix = if (hasPerm) locationFresh else false,
+                gyroWorkStatus = gyroStatus,
+                azimuthWorkStatus = azimuthStatus,
+                compassWorkStatus = compassStatus,
+                altitudeWorkStatus = altitudeStatus,
+            )
+        }
     }
 
     private fun startInputs(forceRestartLocation: Boolean = false) {
@@ -1701,10 +2518,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun stopTickerOnly() {
-        tickerJob?.cancel()
-    }
-
     private fun stopInputs() {
         sensorManager.unregisterListener(gyroListener)
         sensorManager.unregisterListener(rotationVectorListener)
@@ -1713,286 +2526,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         runCatching { locationManager.removeUpdates(locationListener) }
         monitoringInputs = false
     }
-
-    private fun startTicker() {
-        tickerJob?.cancel()
-        tickerJob = viewModelScope.launch {
-            while (true) {
-                delay(1000)
-                val state = _uiState.value
-
-                if (state.recordingStatus == RecordingStatus.FINISHED) {
-                    continue
-                }
-
-                val now = System.currentTimeMillis()
-                if (now - lastWeatherUpdateMillis >= 10_000) {
-                    refreshWeatherSnapshot(latestLocation, force = true)
-                }
-                val location = latestLocation
-                val speedFromLocation = if (location != null && location.hasSpeed()) location.speed.toDouble() else 0.0
-                val speedFromGyro = max(0.0, (latestGyroMagnitude - 0.06f) * 4.2).toDouble()
-                val derivedSpeed = max(speedFromLocation, speedFromGyro)
-                val locationMoving = speedFromLocation >= 0.7 && (now - lastLocationMillis) <= 8_000
-                val gyroMoving = latestGyroMagnitude >= 0.12f && (now - lastGyroMillis) <= 3_000
-                val movementDetected = locationMoving || gyroMoving
-                val gyroStatus = workStatus(gyroscope != null, now, lastGyroMillis)
-                val azimuthStatus = workStatus(rotationVectorSensor != null, now, lastAzimuthMillis)
-                val compassStatus = workStatus(magneticSensor != null, now, lastCompassMillis)
-                val altitudeStatus = workStatus(pressureSensor != null, now, lastAltitudeSensorMillis)
-
-                val nextLowSpeed = if (!movementDetected) state.lowSpeedSeconds + 1 else 0
-                val autoPause = nextLowSpeed >= 10
-
-                val nextStatus = when {
-                    state.recordingStatus == RecordingStatus.PAUSED -> RecordingStatus.PAUSED
-                    autoPause -> RecordingStatus.AUTO_PAUSED
-                    state.recordingStatus == RecordingStatus.AUTO_PAUSED && movementDetected -> RecordingStatus.RECORDING
-                    state.recordingStatus == RecordingStatus.AUTO_PAUSED -> RecordingStatus.AUTO_PAUSED
-                    else -> RecordingStatus.RECORDING
-                }
-
-                val recordingActive = nextStatus == RecordingStatus.RECORDING
-                val elapsed = if (recordingActive) state.elapsedSeconds + 1 else state.elapsedSeconds
-
-                val resolvedLat = location?.latitude ?: run {
-                    fallbackLat += Random.nextDouble(-0.000005, 0.000005)
-                    fallbackLat
-                }
-                val resolvedLon = location?.longitude ?: run {
-                    fallbackLon += Random.nextDouble(-0.000005, 0.000005)
-                    fallbackLon
-                }
-                val altitude = location?.altitude ?: state.currentAltitude + Random.nextDouble(-0.3, 0.6)
-                val heartRate = (112 + (derivedSpeed * 8.0) + Random.nextDouble(-3.0, 3.0)).roundToInt()
-
-                val nextDistance = if (recordingActive) state.distanceMeters + derivedSpeed else state.distanceMeters
-                val nextAscent = if (recordingActive) {
-                    state.totalElevationGain + max(0.0, altitude - state.currentAltitude)
-                } else {
-                    state.totalElevationGain
-                }
-                val pace = if (nextDistance > 1.0) {
-                    ((elapsed / (nextDistance / 1000.0)).roundToInt())
-                } else {
-                    0
-                }
-
-                val nextPoints = if (recordingActive) {
-                    state.trackPoints + TrackPoint(
-                        workoutId = 0,
-                        timestampMillis = now,
-                        latitude = resolvedLat,
-                        longitude = resolvedLon,
-                        altitude = altitude,
-                        heartRate = heartRate,
-                        speedMps = derivedSpeed,
-                    )
-                } else {
-                    state.trackPoints
-                }
-
-                _uiState.update {
-                    it.copy(
-                        recordingStatus = nextStatus,
-                        elapsedSeconds = elapsed,
-                        distanceMeters = nextDistance,
-                        averagePaceSecondsPerKm = pace,
-                        currentAltitude = altitude,
-                        totalElevationGain = nextAscent,
-                        currentHeartRate = heartRate,
-                        currentSpeedMps = derivedSpeed,
-                        lowSpeedSeconds = nextLowSpeed,
-                        movementDetected = movementDetected,
-                        azimuthDegree = latestAzimuthDegrees,
-                        pitchDegree = latestPitchDegrees,
-                        rollDegree = latestRollDegrees,
-                        gyroWorkStatus = gyroStatus,
-                        azimuthWorkStatus = azimuthStatus,
-                        compassWorkStatus = compassStatus,
-                        altitudeWorkStatus = altitudeStatus,
-                        trackPoints = nextPoints,
-                    )
-                }
-            }
-        }
-    }
-
-    private fun startDetailReplayLoop() {
-        detailReplayJob?.cancel()
-        detailReplayJob = viewModelScope.launch {
-            while (true) {
-                val state = _uiState.value
-                val points = state.selectedWorkoutReplayPoints
-                if (!state.detailReplayPlaying || !state.detailReplayPanelVisible || points.size < 2) break
-                val current = state.detailReplayCurrentIndex
-                if (current !in points.indices) break
-
-                val next = when (state.detailReplayDirection) {
-                    DetailReplayDirection.FORWARD -> {
-                        if (current >= points.lastIndex) {
-                            _uiState.update { it.copy(detailReplayPlaying = false) }
-                            notifyDetailReplay("已到达终点")
-                            break
-                        }
-                        ReplayDomain.nextIndex(
-                            current = current,
-                            lastIndex = points.lastIndex,
-                            direction = state.detailReplayDirection,
-                            isLongTrack = points.size > 20_000,
-                        )
-                    }
-                    DetailReplayDirection.REVERSE -> {
-                        if (current <= 0) {
-                            _uiState.update { it.copy(detailReplayPlaying = false) }
-                            notifyDetailReplay("已回到起点")
-                            break
-                        }
-                        ReplayDomain.nextIndex(
-                            current = current,
-                            lastIndex = points.lastIndex,
-                            direction = state.detailReplayDirection,
-                            isLongTrack = points.size > 20_000,
-                        )
-                    }
-                }
-                _uiState.update { it.copy(detailReplayCurrentIndex = next) }
-                delay(state.detailReplaySpeed.frameDelayMillis)
-            }
-        }
-    }
-
-    private fun notifyDetailReplay(message: String) {
-        _uiState.update {
-            it.copy(
-                detailReplayNotice = message,
-                detailReplayNoticeVersion = it.detailReplayNoticeVersion + 1,
-                detailReplayPlaying = false,
-            )
-        }
-    }
-
-    private data class WorkoutAnalysis(
-        val segmentPace: List<SegmentPace>,
-        val heartRateZones: List<HeartRateZoneStat>,
-        val paceSeries: List<Float>,
-        val heartRateSeries: List<Float>,
-    )
-
-    private fun analyzeWorkoutTrack(track: List<TrackPoint>): WorkoutAnalysis {
-        if (track.size < 2) {
-            return WorkoutAnalysis(
-                segmentPace = emptyList(),
-                heartRateZones = defaultHeartRateZones(),
-                paceSeries = emptyList(),
-                heartRateSeries = emptyList(),
-            )
-        }
-
-        val segmentPace = mutableListOf<SegmentPace>()
-        var segDistance = 0.0
-        var segDuration = 0L
-        var segIndex = 1
-
-        val paceSeries = mutableListOf<Float>()
-        val heartRateSeries = mutableListOf<Float>()
-        val zones = mutableMapOf(
-            "Z1(<=119)" to 0L,
-            "Z2(120-139)" to 0L,
-            "Z3(140-159)" to 0L,
-            "Z4(160-179)" to 0L,
-            "Z5(>=180)" to 0L,
-        )
-
-        for (i in 1 until track.size) {
-            val prev = track[i - 1]
-            val cur = track[i]
-            val deltaSec = ((cur.timestampMillis - prev.timestampMillis) / 1000L).coerceAtLeast(1L)
-            val deltaDistance = distanceMeters(prev.latitude, prev.longitude, cur.latitude, cur.longitude)
-
-            segDistance += deltaDistance
-            segDuration += deltaSec
-
-            val instantPace = if (deltaDistance > 1.0) {
-                ((deltaSec / (deltaDistance / 1000.0)).coerceIn(120.0, 2000.0)).toFloat()
-            } else {
-                0f
-            }
-            paceSeries += instantPace
-            heartRateSeries += (cur.heartRate ?: 0).toFloat()
-
-            cur.heartRate?.let { hr ->
-                val zoneKey = when {
-                    hr <= 119 -> "Z1(<=119)"
-                    hr <= 139 -> "Z2(120-139)"
-                    hr <= 159 -> "Z3(140-159)"
-                    hr <= 179 -> "Z4(160-179)"
-                    else -> "Z5(>=180)"
-                }
-                zones[zoneKey] = (zones[zoneKey] ?: 0L) + deltaSec
-            }
-
-            if (segDistance >= 1000.0) {
-                val paceSecPerKm = if (segDistance > 1.0) ((segDuration / (segDistance / 1000.0)).roundToInt()) else 0
-                segmentPace += SegmentPace(
-                    segmentIndex = segIndex,
-                    distanceMeters = segDistance,
-                    durationSeconds = segDuration,
-                    paceSecondsPerKm = paceSecPerKm,
-                )
-                segIndex += 1
-                segDistance = 0.0
-                segDuration = 0L
-            }
-        }
-
-        if (segDistance > 10) {
-            val paceSecPerKm = if (segDistance > 1.0) ((segDuration / (segDistance / 1000.0)).roundToInt()) else 0
-            segmentPace += SegmentPace(
-                segmentIndex = segIndex,
-                distanceMeters = segDistance,
-                durationSeconds = segDuration,
-                paceSecondsPerKm = paceSecPerKm,
-            )
-        }
-
-        val heartRateZones = listOf(
-            HeartRateZoneStat("Z1(<=119)", 0, 119, zones["Z1(<=119)"] ?: 0),
-            HeartRateZoneStat("Z2(120-139)", 120, 139, zones["Z2(120-139)"] ?: 0),
-            HeartRateZoneStat("Z3(140-159)", 140, 159, zones["Z3(140-159)"] ?: 0),
-            HeartRateZoneStat("Z4(160-179)", 160, 179, zones["Z4(160-179)"] ?: 0),
-            HeartRateZoneStat("Z5(>=180)", 180, 255, zones["Z5(>=180)"] ?: 0),
-        )
-
-        return WorkoutAnalysis(
-            segmentPace = segmentPace,
-            heartRateZones = heartRateZones,
-            paceSeries = paceSeries,
-            heartRateSeries = heartRateSeries,
-        )
-    }
-
-    private fun defaultHeartRateZones(): List<HeartRateZoneStat> = listOf(
-        HeartRateZoneStat("Z1(<=119)", 0, 119, 0),
-        HeartRateZoneStat("Z2(120-139)", 120, 139, 0),
-        HeartRateZoneStat("Z3(140-159)", 140, 159, 0),
-        HeartRateZoneStat("Z4(160-179)", 160, 179, 0),
-        HeartRateZoneStat("Z5(>=180)", 180, 255, 0),
-    )
-
-    private fun distanceMeters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
-        val r = 6371000.0
-        val dLat = Math.toRadians(lat2 - lat1)
-        val dLon = Math.toRadians(lon2 - lon1)
-        val a = kotlin.math.sin(dLat / 2) * kotlin.math.sin(dLat / 2) +
-            kotlin.math.cos(Math.toRadians(lat1)) * kotlin.math.cos(Math.toRadians(lat2)) *
-            kotlin.math.sin(dLon / 2) * kotlin.math.sin(dLon / 2)
-        val c = 2 * kotlin.math.atan2(kotlin.math.sqrt(a), kotlin.math.sqrt(1 - a))
-        return r * c
-    }
-
-    private fun haversineMeters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double =
-        ReplayDomain.haversineMeters(lat1, lon1, lat2, lon2)
 
     private fun workStatus(sensorAvailable: Boolean, nowMillis: Long, lastMillis: Long): SensorWorkStatus {
         if (!sensorAvailable) return SensorWorkStatus.BAD
@@ -2006,28 +2539,58 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun refreshWeatherSnapshot(location: Location? = latestLocation, force: Boolean = false) {
+        val lat = location?.latitude ?: _uiState.value.currentLatitude
+        val lon = location?.longitude ?: _uiState.value.currentLongitude
+        if (lat == null || lon == null) {
+            if (force) {
+                _uiState.update {
+                    it.copy(weatherError = "暂无定位坐标，无法获取实时天气")
+                }
+            }
+            return
+        }
+
         val now = System.currentTimeMillis()
-        if (!force && now - lastWeatherUpdateMillis < 10_000) return
-        lastWeatherUpdateMillis = now
+        if (!force && now - lastWeatherUpdateMillis < 600_000L) return
+        if (weatherFetchJob?.isActive == true) return
 
-        val state = _uiState.value
-        val humidity = (58 + Random.nextInt(-8, 12)).coerceIn(20, 98)
-        val weather = WeatherDomain.buildLocationDrivenWeather(
-            now = now,
-            latitude = location?.latitude ?: state.currentLatitude,
-            longitude = location?.longitude ?: state.currentLongitude,
-            altitude = state.currentAltitude,
-            currentSpeedMps = state.currentSpeedMps,
-            pressureHpa = latestPressureHpa,
-            windDirectionDegree = location?.bearing?.roundToInt()?.let { b -> ((b % 360) + 360) % 360 },
-            humidity = humidity,
-        )
-
-        _uiState.update {
-            it.copy(
-                weather = weather,
-                weatherForecast3d = WeatherDomain.buildThreeDayForecast(weather, now),
-            )
+        weatherFetchJob = viewModelScope.launch {
+            _uiState.update { it.copy(weatherLoading = true, weatherError = "") }
+            OpenMeteoWeatherClient.fetchWeather(lat, lon, nowMillis = now)
+                .onSuccess { result ->
+                    lastWeatherUpdateMillis = now
+                    val msl = result.snapshot.seaLevelPressureHpa
+                    if (msl != null && msl in 900f..1100f) {
+                        latestSeaLevelPressureHpa = msl
+                    }
+                    val pressureNow = latestPressureHpa
+                    val updatedAlt = if (barometricAltitudeOffsetMeters == null &&
+                        msl != null && msl in 900f..1100f && pressureNow != null
+                    ) {
+                        SensorManager.getAltitude(msl, pressureNow).toDouble()
+                    } else null
+                    _uiState.update {
+                        it.copy(
+                            weather = result.snapshot,
+                            weatherHourly24h = result.hourly24h,
+                            weatherForecast3d = result.forecast3d,
+                            weatherForecast7d = result.forecast7d,
+                            weatherLoading = false,
+                            weatherError = "",
+                            currentAltitude = updatedAlt ?: it.currentAltitude,
+                            hasAltitudeData = updatedAlt != null || it.hasAltitudeData,
+                            altitudeSourceLabel = if (updatedAlt != null) "气压(气象校准)" else it.altitudeSourceLabel,
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            weatherLoading = false,
+                            weatherError = "天气更新失败：${err.message ?: "请检查网络（离线时保留上次数据）"}",
+                        )
+                    }
+                }
         }
     }
 
@@ -2057,7 +2620,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         } else {
             target
         }
-        _uiState.update { it.copy(azimuthDegree = latestAzimuthDegrees) }
+        _uiState.update {
+            it.copy(
+                azimuthDegree = latestAzimuthDegrees,
+                magneticDeclinationDegrees = declination,
+            )
+        }
     }
 
     private fun normalizeDegrees(degrees: Float): Float {
@@ -2073,42 +2641,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun normalizeBottomNavOrder(raw: List<String>): List<String> {
-        val default = listOf("PANEL", "HOME", "RECORD", "PROFILE")
+        val default = listOf("PANEL", "WEATHER", "HOME", "RECORD", "PROFILE")
         if (raw.isEmpty()) return default
         val filtered = raw.filter { it in default }.distinct().toMutableList()
+        // If upgrading from 4-tab order, insert WEATHER right after PANEL for clean discovery
+        if ("WEATHER" !in filtered) {
+            val panelIdx = filtered.indexOf("PANEL")
+            if (panelIdx >= 0) filtered.add(panelIdx + 1, "WEATHER") else filtered.add(0, "WEATHER")
+        }
         default.forEach { if (!filtered.contains(it)) filtered.add(it) }
         return filtered.take(default.size)
-    }
-
-    private fun normalizeMyPageOrder(raw: List<String>): List<String> {
-        val default = listOf("device", "history", "settings")
-        if (raw.isEmpty()) return default
-        val filtered = raw.map { it.lowercase(Locale.ROOT) }.filter { it in default }.distinct().toMutableList()
-        default.forEach { if (!filtered.contains(it)) filtered.add(it) }
-        return filtered.take(default.size)
-    }
-
-    private fun appendBreadcrumb(location: Location) {
-        val now = System.currentTimeMillis()
-        val last = breadcrumbTrail.lastOrNull()
-        var changed = false
-        if (last == null) {
-            breadcrumbTrail += BreadcrumbPoint(now, location.latitude, location.longitude)
-            changed = true
-        } else {
-            val distance = distanceMeters(last.latitude, last.longitude, location.latitude, location.longitude)
-            val timeDelta = now - last.timestampMillis
-            if (distance >= 8.0 || timeDelta >= 15_000) {
-                breadcrumbTrail += BreadcrumbPoint(now, location.latitude, location.longitude)
-                if (breadcrumbTrail.size > 400) {
-                    breadcrumbTrail.removeAt(0)
-                }
-                changed = true
-            }
-        }
-        if (changed && _uiState.value.selectedBacktrackRouteId == null) {
-            prepareBacktrackNodesForMode()
-        }
     }
 
     private fun maybeResolveAddress(location: Location) {
@@ -2164,144 +2706,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 first.subLocality,
                 first.thoroughfare,
                 first.featureName,
-            ).joinToString(" ").trim()
+            ).map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString(" ")
         }
     }
 
-    private fun updateBacktrackFromLocation(location: Location?) {
-        val state = _uiState.value
-        if (!state.compassBacktrackMode || activeBacktrackNodes.isEmpty() || location == null) {
-            _uiState.update {
-                it.copy(
-                    compassBacktrackBearingDegree = null,
-                    compassBacktrackDistanceMeters = null,
-                    compassBacktrackDeviationMeters = null,
-                    compassBacktrackPointerDeviationDegree = null,
-                )
-            }
-            return
-        }
-
-        val targetIndex = state.compassBacktrackTargetIndex.coerceIn(0, activeBacktrackNodes.lastIndex)
-        val target = activeBacktrackNodes[targetIndex]
-        val targetLocation = Location("backtrack-target").apply {
-            latitude = target.latitude
-            longitude = target.longitude
-        }
-        val bearing = location.bearingTo(targetLocation)
-        val distance = location.distanceTo(targetLocation).toDouble()
-        val step = if (state.backtrackDirection == BacktrackDirection.REVERSE) -1 else 1
-        val nextIndex = targetIndex + step
-        val deviation = if (nextIndex in activeBacktrackNodes.indices) {
-            distancePointToSegmentMeters(
-                latitude = location.latitude,
-                longitude = location.longitude,
-                a = activeBacktrackNodes[targetIndex],
-                b = activeBacktrackNodes[nextIndex],
-            )
-        } else {
-            distance
-        }
-        val deviationStatus = when {
-            deviation <= 15.0 -> SensorWorkStatus.GOOD
-            deviation <= 40.0 -> SensorWorkStatus.WARN
-            else -> SensorWorkStatus.BAD
-        }
-        val pointerDeviation = kotlin.math.abs(signedAngleDelta(latestAzimuthDegrees, normalizeDegrees(bearing)))
-        val pointerStatus = when {
-            pointerDeviation <= 15f -> SensorWorkStatus.GOOD
-            pointerDeviation <= 45f -> SensorWorkStatus.WARN
-            else -> SensorWorkStatus.BAD
-        }
-        val progressedIndex = if (distance <= 12.0 && nextIndex in activeBacktrackNodes.indices) nextIndex else targetIndex
-
-        _uiState.update {
-            it.copy(
-                compassBacktrackTargetIndex = progressedIndex,
-                compassBacktrackBearingDegree = normalizeDegrees(bearing),
-                compassBacktrackDistanceMeters = distance,
-                compassBacktrackDeviationMeters = deviation,
-                compassBacktrackDeviationStatus = deviationStatus,
-                compassBacktrackPointerDeviationDegree = pointerDeviation,
-                compassBacktrackPointerDeviationStatus = pointerStatus,
-            )
-        }
-    }
-
-    private fun prepareBacktrackNodesForMode() {
-        val selectedRouteId = _uiState.value.selectedBacktrackRouteId
-        val nodes = if (selectedRouteId != null) {
-            repository.loadBacktrackNodes(selectedRouteId)
-        } else {
-            breadcrumbTrail.toList()
-        }
-        activeBacktrackNodes.clear()
-        activeBacktrackNodes.addAll(nodes)
-        _uiState.update { state ->
-            val routeName = state.backtrackRoutes.firstOrNull { it.id == state.selectedBacktrackRouteId }?.name ?: "实时轨迹"
-            val clampedIndex = if (activeBacktrackNodes.isEmpty()) -1 else state.compassBacktrackTargetIndex.coerceIn(0, activeBacktrackNodes.lastIndex)
-            state.copy(
-                activeBacktrackNodeCount = activeBacktrackNodes.size,
-                activeBacktrackRouteName = routeName,
-                compassBacktrackTargetIndex = clampedIndex,
-                activeBacktrackNodes = activeBacktrackNodes.toList(),
-            )
-        }
-    }
-
-    private fun setNearestBacktrackTarget() {
-        val location = latestLocation
-        val state = _uiState.value
-        if (activeBacktrackNodes.isEmpty()) {
-            _uiState.update { it.copy(compassBacktrackTargetIndex = -1) }
-            return
-        }
-        val fallback = if (state.backtrackDirection == BacktrackDirection.REVERSE) {
-            (activeBacktrackNodes.size - 1).coerceAtLeast(0)
-        } else {
-            0
-        }
-        if (location == null) {
-            _uiState.update { it.copy(compassBacktrackTargetIndex = fallback) }
-            return
-        }
-        val nearestIndex = activeBacktrackNodes.indices.minByOrNull { idx ->
-            val node = activeBacktrackNodes[idx]
-            distanceMeters(location.latitude, location.longitude, node.latitude, node.longitude)
-        } ?: fallback
-        _uiState.update { it.copy(compassBacktrackTargetIndex = nearestIndex) }
-    }
-
-    private fun distancePointToSegmentMeters(
-        latitude: Double,
-        longitude: Double,
-        a: BreadcrumbPoint,
-        b: BreadcrumbPoint,
-    ): Double {
-        val meanLat = Math.toRadians((a.latitude + b.latitude + latitude) / 3.0)
-        val scaleX = 111320.0 * cos(meanLat)
-        val scaleY = 110540.0
-        val px = longitude * scaleX
-        val py = latitude * scaleY
-        val ax = a.longitude * scaleX
-        val ay = a.latitude * scaleY
-        val bx = b.longitude * scaleX
-        val by = b.latitude * scaleY
-
-        val abx = bx - ax
-        val aby = by - ay
-        val ab2 = abx * abx + aby * aby
-        if (ab2 <= 1e-6) {
-            return sqrt((px - ax).pow(2) + (py - ay).pow(2))
-        }
-        val apx = px - ax
-        val apy = py - ay
-        val t = (apx * abx + apy * aby) / ab2
-        val clampedT = t.coerceIn(0.0, 1.0)
-        val closestX = ax + abx * clampedT
-        val closestY = ay + aby * clampedT
-        return sqrt((px - closestX).pow(2) + (py - closestY).pow(2))
-    }
+    private fun Double.format6(): String = String.format(Locale.US, "%.6f", this)
 
     private fun hasLocationPermission(): Boolean {
         val context = getApplication<Application>()
@@ -2310,4 +2719,26 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         return fine || coarse
     }
 
+    companion object {
+        /**
+         * Returns true only when a location fix is safe to use for calibrating
+         * the barometric altimeter. Rejects NETWORK_PROVIDER fixes (which frequently
+         * report a bogus 0.0m altitude indoors) and poor horizontal/vertical accuracy.
+         */
+        fun shouldTrustGpsAltitude(
+            provider: String?,
+            hasAltitude: Boolean,
+            altitudeMeters: Double,
+            hasAccuracy: Boolean,
+            accuracyMeters: Float,
+            hasVerticalAccuracy: Boolean,
+            verticalAccuracyMeters: Float,
+        ): Boolean {
+            if (provider != LocationManager.GPS_PROVIDER) return false
+            if (!hasAltitude || !altitudeMeters.isFinite()) return false
+            if (hasAccuracy && accuracyMeters > 35f) return false
+            if (hasVerticalAccuracy && verticalAccuracyMeters > 25f) return false
+            return true
+        }
+    }
 }

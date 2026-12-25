@@ -1,3 +1,67 @@
 <resources>
     <string name="app_name">AppGo</string>
+
+    <!-- Bottom navigation -->
+    <string name="nav_panel">数据面板</string>
+    <string name="nav_weather">天气</string>
+    <string name="nav_record">记录</string>
+    <string name="nav_history">历史</string>
+    <string name="nav_profile">我的</string>
+
+    <!-- Common actions -->
+    <string name="action_refresh">刷新</string>
+    <string name="action_save">保存</string>
+    <string name="action_cancel">取消</string>
+    <string name="action_confirm">确认</string>
+    <string name="action_discard">丢弃</string>
+    <string name="action_delete">删除</string>
+    <string name="action_rename">改名</string>
+    <string name="action_preview">预览</string>
+    <string name="action_resume">续记</string>
+    <string name="action_export">导出</string>
+    <string name="action_share">分享</string>
+    <string name="action_set_ref">设参考</string>
+    <string name="action_connect">连接</string>
+    <string name="action_disconnect">断开</string>
+    <string name="action_audio_test">试听</string>
+    <string name="action_settings">去设置</string>
+    <string name="status_offline">离线无网</string>
+    <string name="sos_button">SOS 求助</string>
+
+    <!-- Record screen -->
+    <string name="record_gpx_name_label">GPX 文件名称</string>
+    <string name="record_gpx_name_hint">例如: 2026_西山徒步</string>
+    <string name="record_mode_manual">手动打点记录</string>
+    <string name="record_mode_auto">自动轨迹记录</string>
+
+    <!-- History & Rename -->
+    <string name="history_import_title">导入轨迹文件</string>
+    <string name="history_import_subtitle">支持 GPX / KML / GeoJSON，自动转为标准 WGS-84 GPX</string>
+    <string name="history_import_gcj02_title">GCJ-02 → WGS-84 纠偏</string>
+    <string name="history_import_gcj02_hint">导入国内地图/App 导出的火星坐标轨迹时开启</string>
+    <string name="history_import_pick_file">选择 GPX/KML/GeoJSON</string>
+    <string name="history_import_show_path">路径导入</string>
+    <string name="history_import_hide_path">隐藏路径</string>
+    <string name="history_import_by_path">按路径导入</string>
+    <string name="history_rename_title">重命名轨迹</string>
+    <string name="history_rename_label">新文件名（不含 .gpx）</string>
+    <string name="history_delete_title">确认删除</string>
+    <string name="history_elevation_hr_title">海拔与心率曲线（与地图联动）</string>
+    <string name="history_elevation_only_title">海拔变化曲线（与地图联动）</string>
+    <string name="history_corridor_offline_btn">下载此轨迹沿线离线地图（±2km 走廊）</string>
+    <string name="history_set_nav_ref">设为导航参考</string>
+    <string name="history_chart_slider_hint">拖动滑条查看对应位置，上方地图同步显示黄色高亮游标</string>
+
+    <!-- BLE Heart Rate -->
+    <string name="ble_hr_title">蓝牙心率带 (BLE)</string>
+    <string name="ble_hr_subtitle_default">纯原生 BluetoothGatt 连接，自动写入 GPX &lt;hr&gt;</string>
+    <string name="ble_hr_scan">扫描心率带</string>
+    <string name="ble_hr_stop_scan">停止扫描</string>
+    <string name="ble_hr_connected_badge">已连接</string>
+
+    <!-- Voice Milestones & Safety -->
+    <string name="voice_milestones_title">语音里程播报（离线 TTS）</string>
+    <string name="voice_milestones_hint">后台记录时每满 1 公里播报用时与爬升</string>
+    <string name="off_route_alert_title">偏航震动与通知提醒</string>
+    <string name="settings_appearance_safety_title">外观与户外安全</string>
 </resources>

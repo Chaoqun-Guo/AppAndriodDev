@@ -28,6 +28,19 @@ data class TrackPoint(
     val speedMps: Double,
 )
 
+data class GpsLogFileItem(
+    val name: String,
+    val createdAtMillis: Long,
+    val lastModifiedMillis: Long,
+    val sizeBytes: Long,
+    val startLatitude: Double? = null,
+    val startLongitude: Double? = null,
+    val locationLabel: String = "",
+    val totalDistanceMeters: Double = 0.0,
+    val totalElevationGainMeters: Double = 0.0,
+    val durationSeconds: Long = 0L,
+)
+
 data class MarkerPoint(
     val id: Long = 0,
     val workoutId: Long,
@@ -185,6 +198,7 @@ data class WeatherSnapshot(
     val precipitationMm: Float? = null,
     val humidityPercent: Int? = null,
     val pressureHpa: Float? = null,
+    val seaLevelPressureHpa: Float? = null,
     val windSpeedMs: Float? = null,
     val windGustMs: Float? = null,
     val windDirectionDegree: Int? = null,
@@ -203,27 +217,75 @@ data class WeatherDailyForecast(
     val minTempC: Float,
     val maxTempC: Float,
     val precipitationMm: Float,
+    val precipProbabilityPercent: Int? = null,
     val windSpeedMs: Float,
     val windDirectionDegree: Int?,
     val windGustMs: Float,
     val visibilityKm: Float,
+    val uvIndexMax: Float? = null,
+    val sunriseTimeText: String = "--",
+    val sunsetTimeText: String = "--",
 )
 
+data class WeatherHourlyPoint(
+    val timeText: String,
+    val temperatureC: Float?,
+    val precipProbabilityPercent: Int?,
+    val windSpeedMs: Float?,
+    val weatherCode: Int = -1,
+    val weatherLabel: String = "",
+)
+
+data class RegionWeatherEntry(
+    val regionId: Long,
+    val regionName: String,
+    val latitude: Double,
+    val longitude: Double,
+    val snapshot: WeatherSnapshot = WeatherSnapshot(source = "等待联网更新"),
+    val hourly24h: List<WeatherHourlyPoint> = emptyList(),
+    val forecast7d: List<WeatherDailyForecast> = emptyList(),
+    val isLoading: Boolean = false,
+    val errorMessage: String = "",
+)
+
+data class FavoriteWeatherLocation(
+    val id: Long,
+    val name: String,
+    val subtitle: String,
+    val latitude: Double,
+    val longitude: Double,
+    val elevationMeters: Double? = null,
+    val snapshot: WeatherSnapshot = WeatherSnapshot(source = "等待联网更新"),
+    val hourly24h: List<WeatherHourlyPoint> = emptyList(),
+    val forecast7d: List<WeatherDailyForecast> = emptyList(),
+    val isLoading: Boolean = false,
+    val errorMessage: String = "",
+)
+
+enum class AppThemeMode(val label: String) {
+    SYSTEM("跟随系统"),
+    LIGHT("浅色"),
+    DARK("深色"),
+}
+
 data class AppSettings(
+    val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    val offRouteAlertEnabled: Boolean = true,
+    val offRouteThresholdMeters: Int = 20,
+    val voiceMilestonesEnabled: Boolean = false,
     val visibleMetrics: Set<RecordingMetric> = setOf(
         RecordingMetric.DISTANCE,
         RecordingMetric.DURATION,
         RecordingMetric.PACE,
         RecordingMetric.ALTITUDE,
         RecordingMetric.ELEVATION,
-        RecordingMetric.HEART_RATE,
     ),
     val showTrackArea: Boolean = true,
     val panelRefreshIntervalSeconds: Int = 2,
     val compassAutoCalibrationEnabled: Boolean = true,
     val weeklyGoalKm: Int = 30,
     val compassCalibrationOffsetDegrees: Float = 0f,
-    val bottomNavOrder: List<String> = listOf("PANEL", "HOME", "RECORD", "PROFILE"),
+    val bottomNavOrder: List<String> = listOf("PANEL", "WEATHER", "HOME", "RECORD", "PROFILE"),
     val myPageOrder: List<String> = listOf("device", "history", "settings"),
     val visibleHistoryFields: Set<HistoryDisplayField> = setOf(
         HistoryDisplayField.DISTANCE,

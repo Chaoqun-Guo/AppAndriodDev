@@ -1,0 +1,67 @@
+<resources>
+    <string name="app_name">AppGo</string>
+
+    <!-- Bottom navigation -->
+    <string name="nav_panel">Dashboard</string>
+    <string name="nav_weather">Weather</string>
+    <string name="nav_record">Record</string>
+    <string name="nav_history">History</string>
+    <string name="nav_profile">Profile</string>
+
+    <!-- Common actions -->
+    <string name="action_refresh">Refresh</string>
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_confirm">Confirm</string>
+    <string name="action_discard">Discard</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_rename">Rename</string>
+    <string name="action_preview">View</string>
+    <string name="action_resume">Resume</string>
+    <string name="action_export">Export</string>
+    <string name="action_share">Share</string>
+    <string name="action_set_ref">Ref</string>
+    <string name="action_connect">Connect</string>
+    <string name="action_disconnect">Disconnect</string>
+    <string name="action_audio_test">Test</string>
+    <string name="action_settings">Settings</string>
+    <string name="status_offline">Offline</string>
+    <string name="sos_button">SOS</string>
+
+    <!-- Record screen -->
+    <string name="record_gpx_name_label">GPX File Name</string>
+    <string name="record_gpx_name_hint">e.g. 2026_Ridge_Hike</string>
+    <string name="record_mode_manual">Manual Waypoint</string>
+    <string name="record_mode_auto">Auto Track</string>
+
+    <!-- History & Rename -->
+    <string name="history_import_title">Import Track File</string>
+    <string name="history_import_subtitle">Supports GPX / KML / GeoJSON, normalized to WGS-84 GPX</string>
+    <string name="history_import_gcj02_title">GCJ-02 → WGS-84 Convert</string>
+    <string name="history_import_gcj02_hint">Enable when importing GCJ-02 tracks from Chinese apps</string>
+    <string name="history_import_pick_file">Pick GPX/KML/GeoJSON</string>
+    <string name="history_import_show_path">By Path</string>
+    <string name="history_import_hide_path">Hide Path</string>
+    <string name="history_import_by_path">Import Path</string>
+    <string name="history_rename_title">Rename Track</string>
+    <string name="history_rename_label">New name (without .gpx)</string>
+    <string name="history_delete_title">Confirm Delete</string>
+    <string name="history_elevation_hr_title">Elevation &amp; Heart Rate (Map-linked)</string>
+    <string name="history_elevation_only_title">Elevation Profile (Map-linked)</string>
+    <string name="history_corridor_offline_btn">Download Trail Corridor Map (±2km)</string>
+    <string name="history_set_nav_ref">Use as Reference</string>
+    <string name="history_chart_slider_hint">Drag slider to sync the yellow cursor on the map above</string>
+
+    <!-- BLE Heart Rate -->
+    <string name="ble_hr_title">BLE Heart Rate Strap</string>
+    <string name="ble_hr_subtitle_default">Native BluetoothGatt 0x180D, saved to GPX &lt;hr&gt;</string>
+    <string name="ble_hr_scan">Scan HR Straps</string>
+    <string name="ble_hr_stop_scan">Stop Scan</string>
+    <string name="ble_hr_connected_badge">Connected</string>
+
+    <!-- Voice Milestones & Safety -->
+    <string name="voice_milestones_title">Voice Milestones (Offline TTS)</string>
+    <string name="voice_milestones_hint">Announce elapsed time and climb every 1 km in background</string>
+    <string name="off_route_alert_title">Off-route Vibration &amp; Alerts</string>
+    <string name="settings_appearance_safety_title">Appearance &amp; Outdoor Safety</string>
+</resources>

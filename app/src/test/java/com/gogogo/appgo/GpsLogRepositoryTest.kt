@@ -1,0 +1,130 @@
+package com.gogogo.appgo
+
+import com.gogogo.appgo.data.GpsLogRepository
+import com.gogogo.appgo.model.GpsTrackPoint
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.nio.charset.StandardCharsets
+import java.time.LocalDateTime
+
+class GpsLogRepositoryTest {
+
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
+    private fun createRepo(): Pair<GpsLogRepository, File> {
+        val logs = tempFolder.newFolder("gps_logs")
+        val exports = tempFolder.newFolder("gps_exports")
+        return GpsLogRepository(logs, exports) to logs
+    }
+
+    @Test
+    fun normalizeGpxFileName_sanitizesAndAppendsExtension() {
+        assertEquals("morning_hike.gpx", GpsLogRepository.normalizeGpxFileName("morning hike"))
+        assertEquals("西山徒步.gpx", GpsLogRepository.normalizeGpxFileName("西山徒步.gpx"))
+        assertEquals("a_b_c.gpx", GpsLogRepository.normalizeGpxFileName("../a/b\\c"))
+        assertTrue(GpsLogRepository.normalizeGpxFileName("   ").endsWith(".gpx"))
+        assertTrue(GpsLogRepository.normalizeGpxFileName("...").startsWith("gps_"))
+    }
+
+    @Test
+    fun createAndAppendTrackPoints_preservesValidGpxWithoutFakeWeather() = runBlocking {
+        val (repo, logs) = createRepo()
+        val created = repo.createFile("trail_01", LocalDateTime.of(2026, 4, 24, 9, 30, 0)).getOrThrow()
+        assertFalse(created.alreadyExisted)
+        assertEquals("trail_01.gpx", created.fileItem.name)
+        assertEquals(0, created.pointCount)
+
+        repo.appendTrackPoint(
+            "trail_01.gpx",
+            GpsTrackPoint(
+                latitude = 31.230416,
+                longitude = 121.473701,
+                altitudeMeters = 12.34,
+                timestampMillis = 1_776_994_200_000L,
+                speedMps = 1.5,
+                pressureHpa = 1011.2f,
+            ),
+        ).getOrThrow()
+
+        repo.appendTrackPoint(
+            "trail_01.gpx",
+            GpsTrackPoint(
+                latitude = 31.230516,
+                longitude = 121.473801,
+                altitudeMeters = null,
+                timestampMillis = 1_776_994_260_000L,
+                speedMps = null,
+                pressureHpa = null,
+            ),
+        ).getOrThrow()
+
+        assertEquals(2, repo.countTrackPoints("trail_01.gpx"))
+        val xml = File(logs, "trail_01.gpx").readText(StandardCharsets.UTF_8)
+        assertTrue(xml.contains("lat=\"31.2304160\""))
+        assertTrue(xml.contains("lon=\"121.4737010\""))
+        assertTrue(xml.contains("<pressure_hpa>1011.20</pressure_hpa>"))
+        assertFalse(xml.contains("temperature_c"))
+        assertFalse(xml.contains("wind_speed_ms"))
+        assertFalse(xml.contains("precipitation_mm"))
+        assertTrue(xml.trimEnd().endsWith("</gpx>"))
+    }
+
+    @Test
+    fun appendTrackPoint_fallsBackForExternalGpxFormat() = runBlocking {
+        val (repo, logs) = createRepo()
+        val externalGpx = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <gpx version="1.1"><trk><trkseg><trkpt lat="30.0" lon="120.0"><time>2026-01-01T00:00:00Z</time></trkpt></trkseg></trk></gpx>
+        """.trimIndent()
+        File(logs, "ext.gpx").writeText(externalGpx, StandardCharsets.UTF_8)
+
+        repo.appendTrackPoint(
+            "ext.gpx",
+            GpsTrackPoint(30.1, 120.1, 50.0, 1_776_994_200_000L, 2.0),
+        ).getOrThrow()
+
+        assertEquals(2, repo.countTrackPoints("ext.gpx"))
+    }
+
+    @Test
+    fun renameDeleteImportExport_workSafely() = runBlocking {
+        val (repo, _) = createRepo()
+        repo.createFile("one", LocalDateTime.of(2026, 4, 24, 10, 0, 0)).getOrThrow()
+
+        // Same-name rename is a no-op success
+        assertEquals("one.gpx", repo.renameFile("one.gpx", "one").getOrThrow())
+
+        // Rename to new name
+        assertEquals("two.gpx", repo.renameFile("one.gpx", "two").getOrThrow())
+        assertEquals(listOf("two.gpx"), repo.listFiles().map { it.name })
+
+        // Export to stream
+        val out = ByteArrayOutputStream()
+        repo.exportToStream("two.gpx", out).getOrThrow()
+        assertTrue(out.toString(StandardCharsets.UTF_8).contains("<gpx"))
+
+        // Import valid GPX avoids overwriting existing file name
+        val imported = repo.importFromStream("two.gpx", ByteArrayInputStream(out.toByteArray())).getOrThrow()
+        assertEquals("two_1.gpx", imported.fileItem.name)
+
+        // Import invalid content fails
+        val bad = repo.importFromStream("bad.gpx", ByteArrayInputStream("hello world".toByteArray()))
+        assertTrue(bad.isFailure)
+
+        // Reject path traversal
+        assertTrue(repo.deleteFile("../secret.gpx").isFailure)
+
+        // Delete works
+        repo.deleteFile("two.gpx").getOrThrow()
+        assertEquals(listOf("two_1.gpx"), repo.listFiles().map { it.name })
+    }
+}

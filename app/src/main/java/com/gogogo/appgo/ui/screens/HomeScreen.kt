@@ -1,136 +1,1148 @@
 package com.gogogo.appgo.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.gogogo.appgo.model.ExerciseType
-import com.gogogo.appgo.model.RecordingStatus
+import androidx.compose.ui.window.Dialog
+import com.gogogo.appgo.R
+import com.gogogo.appgo.data.GpxParser
+import com.gogogo.appgo.domain.navigation.GpxNamePreset
+import com.gogogo.appgo.domain.navigation.GpxNameTemplate
+import com.gogogo.appgo.model.GpsLogMode
+import com.gogogo.appgo.model.GpsRecordStep
+import com.gogogo.appgo.model.WaypointCategory
 import com.gogogo.appgo.ui.AppUiState
+import com.gogogo.appgo.ui.common.CollapsibleSectionCard
+import com.gogogo.appgo.ui.common.MapLibreTrackView
+import com.gogogo.appgo.ui.common.TrackMapBasemap
+import com.gogogo.appgo.ui.common.azimuthDirection
+import com.gogogo.appgo.ui.common.formatDistance
+import com.gogogo.appgo.ui.common.formatDuration
+import com.gogogo.appgo.ui.theme.appSemanticColors
+import com.gogogo.appgo.ui.common.formatPace
+import kotlin.math.roundToInt
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 
 @Composable
 fun HomeScreen(
     modifier: Modifier = Modifier,
     uiState: AppUiState,
-    onSelectType: (ExerciseType) -> Unit,
-    onStartWithPathRecordingChange: (Boolean) -> Unit,
-    onStart: (Boolean) -> Unit,
+    onRequestLocationPermission: () -> Unit,
+    onFileNameChange: (String) -> Unit,
+    onDateTimeChange: (LocalDateTime) -> Unit,
+    onCreateFile: () -> Unit,
+    onEnterMode: (GpsLogMode) -> Unit,
+    onStepChange: (GpsRecordStep) -> Unit,
+    onManualRecord: () -> Unit,
+    onStartAutoRecord: () -> Unit,
+    onToggleAutoRecord: () -> Unit,
+    onPeriodSecondsChange: (Int) -> Unit,
+    onFrequencyChange: (Int) -> Unit,
+    onToggleOffRouteAlert: (Boolean) -> Unit,
+    onClearReferenceRoute: () -> Unit,
+    onStartTrackBack: () -> Unit,
+    onOpenSosDialog: () -> Unit,
+    onAddWaypoint: (WaypointCategory, String, String) -> Unit,
+    onEnablePowerSaving: () -> Unit,
+    onFinishRecording: () -> Unit,
 ) {
-    val workoutActive = uiState.recordingStatus == RecordingStatus.RECORDING ||
-        uiState.recordingStatus == RecordingStatus.PAUSED ||
-        uiState.recordingStatus == RecordingStatus.AUTO_PAUSED
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(
-                brush = Brush.verticalGradient(
-                    colors = listOf(Color(0xFF0E293B), Color(0xFF164A67), Color(0xFFEBF4F6))
-                )
-            )
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(text = "运动", style = MaterialTheme.typography.headlineMedium, color = Color.White, fontWeight = FontWeight.Bold)
-        Text(text = "今天也适合出发，先确认状态再开始。", style = MaterialTheme.typography.bodyMedium, color = Color(0xFFD6E8F0))
+    var periodInput by remember(uiState.gpsLogPeriodSeconds) { mutableStateOf(uiState.gpsLogPeriodSeconds.toString()) }
+    var frequencyInput by remember(uiState.gpsLogFrequencyPerPeriod) { mutableStateOf(uiState.gpsLogFrequencyPerPeriod.toString()) }
+    var timeDrawerExpanded by rememberSaveable { mutableStateOf(false) }
+    var customSamplingExpanded by rememberSaveable { mutableStateOf(false) }
+    var refDrawerExpanded by rememberSaveable { mutableStateOf(false) }
+    var selectedTemplate by rememberSaveable { mutableStateOf(GpxNameTemplate.DATE) }
+    var selectedActivity by rememberSaveable { mutableStateOf(GpxNamePreset.ACTIVITY_TAGS.first()) }
 
-        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.1f))) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+    when (uiState.gpsRecordStep) {
+        GpsRecordStep.SELECT_MODE -> {
+            val effectiveInterval = ((uiState.gpsLogPeriodSeconds.coerceAtLeast(5) * 1000L) /
+                uiState.gpsLogFrequencyPerPeriod.coerceAtLeast(1)).coerceAtLeast(1000L)
+            val previewName = (uiState.gpsLogFileName.trim().ifBlank {
+                GpxNamePreset.build(
+                    template = selectedTemplate,
+                    dateTime = uiState.gpsLogDateTime,
+                    addressText = uiState.currentAddressText,
+                    activityTag = selectedActivity,
+                    fallbackLat = uiState.currentLatitude,
+                    fallbackLon = uiState.currentLongitude,
+                )
+            }).removeSuffix(".gpx") + ".gpx"
+
+            Column(
+                modifier = modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Column {
-                    Text("当前定位", color = Color(0xFFD6E8F0), style = MaterialTheme.typography.bodySmall)
-                    Text(uiState.currentAddressText.ifBlank { "定位中..." }, color = Color.White, fontWeight = FontWeight.SemiBold)
+                // Header with live GPS fix pill
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(stringResource(R.string.nav_record), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (uiState.hasLocationFix) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.surfaceContainerHigh,
+                    ) {
+                        Text(
+                            text = if (uiState.hasLocationFix) {
+                                "GPS 已锁定" + (uiState.locationAccuracyMeters?.let { " ±${it.roundToInt()}m" } ?: "")
+                            } else "等待定位",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (uiState.hasLocationFix) MaterialTheme.colorScheme.onPrimaryContainer
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        )
+                    }
                 }
-                Column(horizontalAlignment = Alignment.End) {
-                    Text("天气", color = Color(0xFFD6E8F0), style = MaterialTheme.typography.bodySmall)
+
+                if (!uiState.hasLocationPermission) {
+                    LocationPermissionCard(onRequestLocationPermission = onRequestLocationPermission)
+                }
+
+                // Resume banner when an active file already exists
+                if (uiState.gpsLogCurrentFile != null) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    "当前未结束：${uiState.gpsLogCurrentFile}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    maxLines = 1,
+                                )
+                                Text(
+                                    "已记录 ${uiState.gpsLogPointCount} 点" + if (uiState.gpsLogAutoRunning) " · 后台运行中" else "",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
+                            }
+                            Button(
+                                onClick = {
+                                    onStepChange(
+                                        if (uiState.gpsLogMode == GpsLogMode.MANUAL) GpsRecordStep.MANUAL_RUNNING
+                                        else GpsRecordStep.AUTO_RUNNING
+                                    )
+                                },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                            ) {
+                                Text("继续")
+                            }
+                        }
+                    }
+                }
+
+                // UNIFIED FILE NAMING + PRESETS + TIMESTAMP CARD
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text("轨迹命名与预置", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        OutlinedTextField(
+                            value = uiState.gpsLogFileName,
+                            onValueChange = onFileNameChange,
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            label = { Text(stringResource(R.string.record_gpx_name_label)) },
+                            placeholder = { Text(previewName.removeSuffix(".gpx")) },
+                        )
+                        Text(
+                            "将保存为：$previewName",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                        )
+
+                        // Preset Template Chips
+                        Text("命名模板（点击自动生成）", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            GpxNameTemplate.entries.forEach { tpl ->
+                                AssistChip(
+                                    onClick = {
+                                        selectedTemplate = tpl
+                                        val now = LocalDateTime.now()
+                                        onDateTimeChange(now)
+                                        onFileNameChange(
+                                            GpxNamePreset.build(
+                                                template = tpl,
+                                                dateTime = now,
+                                                addressText = uiState.currentAddressText,
+                                                activityTag = selectedActivity,
+                                                fallbackLat = uiState.currentLatitude,
+                                                fallbackLon = uiState.currentLongitude,
+                                            )
+                                        )
+                                    },
+                                    label = { Text(tpl.label) },
+                                    border = if (selectedTemplate == tpl) {
+                                        BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                                    } else AssistChipDefaults.assistChipBorder(enabled = true),
+                                )
+                            }
+                        }
+
+                        // Activity Tag Chips
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            GpxNamePreset.ACTIVITY_TAGS.forEach { tag ->
+                                AssistChip(
+                                    onClick = {
+                                        selectedActivity = tag
+                                        onFileNameChange(
+                                            GpxNamePreset.build(
+                                                template = selectedTemplate,
+                                                dateTime = uiState.gpsLogDateTime,
+                                                addressText = uiState.currentAddressText,
+                                                activityTag = tag,
+                                                fallbackLat = uiState.currentLatitude,
+                                                fallbackLon = uiState.currentLongitude,
+                                            )
+                                        )
+                                    },
+                                    label = { Text(tag) },
+                                    border = if (selectedActivity == tag) {
+                                        BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                                    } else AssistChipDefaults.assistChipBorder(enabled = true),
+                                )
+                            }
+                        }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                        // Inline collapsible timestamp & pre-create file controls
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { timeDrawerExpanded = !timeDrawerExpanded }
+                                .padding(vertical = 2.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "时间戳：${uiState.gpsLogDateTime.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                if (timeDrawerExpanded) "收起 ▾" else "更多 ▸",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        AnimatedVisibility(visible = timeDrawerExpanded) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                OutlinedButton(
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { onDateTimeChange(LocalDateTime.now()) },
+                                ) { Text("刷新当前时间") }
+                                OutlinedButton(
+                                    modifier = Modifier.weight(1f),
+                                    onClick = onCreateFile,
+                                ) { Text("仅预先建档") }
+                            }
+                        }
+                    }
+                }
+
+                // OUTDOOR SAMPLING SCENE PRESETS CARD
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("户外采样策略", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "约 ${"%.1f".format(effectiveInterval / 1000.0)}s / 点",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            val presets = listOf(
+                                Triple("精细 1s", 1, "越野/技术"),
+                                Triple("标准 5s", 5, "徒步推荐"),
+                                Triple("省电 15s", 15, "重装多日"),
+                            )
+                            presets.forEach { (label, sec, _) ->
+                                val isSelected = !customSamplingExpanded &&
+                                    ((sec == 1 && uiState.gpsLogPeriodSeconds == 5 && uiState.gpsLogFrequencyPerPeriod == 5) ||
+                                        (sec != 1 && uiState.gpsLogPeriodSeconds == sec && uiState.gpsLogFrequencyPerPeriod == 1))
+                                AssistChip(
+                                    onClick = {
+                                        customSamplingExpanded = false
+                                        if (sec == 1) {
+                                            // Minimum periodSeconds is 5, so 5s/5 times = 1s interval
+                                            onPeriodSecondsChange(5)
+                                            onFrequencyChange(5)
+                                        } else {
+                                            onPeriodSecondsChange(sec)
+                                            onFrequencyChange(1)
+                                        }
+                                    },
+                                    label = { Text(label) },
+                                    border = if (isSelected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                                    else AssistChipDefaults.assistChipBorder(enabled = true),
+                                )
+                            }
+                            AssistChip(
+                                onClick = { customSamplingExpanded = !customSamplingExpanded },
+                                label = { Text("自定义") },
+                                border = if (customSamplingExpanded) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                                else AssistChipDefaults.assistChipBorder(enabled = true),
+                            )
+                        }
+                        AnimatedVisibility(visible = customSamplingExpanded) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                OutlinedTextField(
+                                    value = periodInput,
+                                    onValueChange = {
+                                        periodInput = it
+                                        it.toIntOrNull()?.let(onPeriodSecondsChange)
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    label = { Text("周期(秒≥5)") },
+                                )
+                                OutlinedTextField(
+                                    value = frequencyInput,
+                                    onValueChange = {
+                                        frequencyInput = it
+                                        it.toIntOrNull()?.let(onFrequencyChange)
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    label = { Text("频率(次/周期)") },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // ONE-TAP GLOVE-FRIENDLY START ACTIONS
+                Button(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    onClick = {
+                        if (uiState.gpsLogFileName.isBlank()) {
+                            onFileNameChange(previewName.removeSuffix(".gpx"))
+                        }
+                        onStartAutoRecord()
+                    },
+                ) {
+                    Text("开始自动轨迹记录（后台保活）", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                }
+                OutlinedButton(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    onClick = {
+                        if (uiState.gpsLogFileName.isBlank()) {
+                            onFileNameChange(previewName.removeSuffix(".gpx"))
+                        }
+                        onEnterMode(GpsLogMode.MANUAL)
+                    },
+                ) {
+                    Text(stringResource(R.string.record_mode_manual))
+                }
+
+                if (uiState.gpsLogStatus.isNotBlank()) {
                     Text(
-                        "${uiState.weather.temperatureC?.let { "%.1f".format(it) } ?: "--"}°C / 风 ${uiState.weather.windSpeedMs?.let { "%.1f".format(it) } ?: "--"}m/s",
-                        color = Color.White,
-                        fontWeight = FontWeight.SemiBold,
+                        uiState.gpsLogStatus,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (uiState.gpsLogStatusIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    )
+                }
+
+                // Reference route drawer (shown when a reference GPX is active)
+                if (uiState.referenceRouteFileName != null) {
+                    ReferenceRouteDrawer(
+                        uiState = uiState,
+                        expanded = refDrawerExpanded,
+                        onToggle = { refDrawerExpanded = !refDrawerExpanded },
+                        onToggleAlert = onToggleOffRouteAlert,
+                        onClear = onClearReferenceRoute,
                     )
                 }
             }
         }
 
-        if (workoutActive) {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("运动中", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color(0xFFC62828))
-                    Text("当前运动进行中，本页面操作已锁定。请前往「记录」页进行继续/暂停/结束。")
+        GpsRecordStep.MANUAL_RUNNING -> {
+            RecordRunningLayout(
+                modifier = modifier,
+                title = "手动记录中",
+                uiState = uiState,
+                primaryText = "记录当前定位点",
+                onRequestLocationPermission = onRequestLocationPermission,
+                onPrimary = onManualRecord,
+                onToggleOffRouteAlert = onToggleOffRouteAlert,
+                onClearReferenceRoute = onClearReferenceRoute,
+                onStartTrackBack = onStartTrackBack,
+                onOpenSosDialog = onOpenSosDialog,
+                onAddWaypoint = onAddWaypoint,
+                onEnablePowerSaving = onEnablePowerSaving,
+                onFinish = onFinishRecording,
+                onBack = { onStepChange(GpsRecordStep.SELECT_MODE) },
+            )
+        }
+
+        GpsRecordStep.AUTO_SETUP -> {
+            val effectiveInterval = ((uiState.gpsLogPeriodSeconds.coerceAtLeast(5) * 1000L) /
+                uiState.gpsLogFrequencyPerPeriod.coerceAtLeast(1)).coerceAtLeast(1000L)
+            Column(
+                modifier = modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text("自动记录设置", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                if (!uiState.hasLocationPermission) {
+                    LocationPermissionCard(onRequestLocationPermission = onRequestLocationPermission)
+                }
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    ),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            "目标文件: ${uiState.gpsLogCurrentFile ?: "将在开始时创建"}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = periodInput,
+                                onValueChange = {
+                                    periodInput = it
+                                    it.toIntOrNull()?.let(onPeriodSecondsChange)
+                                },
+                                modifier = Modifier.weight(1f),
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                label = { Text("周期(秒)") },
+                            )
+                            OutlinedTextField(
+                                value = frequencyInput,
+                                onValueChange = {
+                                    frequencyInput = it
+                                    it.toIntOrNull()?.let(onFrequencyChange)
+                                },
+                                modifier = Modifier.weight(1f),
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                label = { Text("频率(次/周期)") },
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                        ) {
+                            Text(
+                                "实际采样间隔: ${"%.1f".format(effectiveInterval / 1000.0)} 秒/点（支持锁屏后台记录）",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            )
+                        }
+                        Button(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp),
+                            onClick = onStartAutoRecord,
+                        ) {
+                            Text("开始后台记录")
+                        }
+                        OutlinedButton(
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { onStepChange(GpsRecordStep.SELECT_MODE) },
+                        ) {
+                            Text("返回")
+                        }
+                    }
                 }
             }
         }
 
-        Spacer(modifier = Modifier.weight(1f))
+        GpsRecordStep.AUTO_RUNNING -> {
+            RecordRunningLayout(
+                modifier = modifier,
+                title = if (uiState.gpsLogAutoRunning) "自动记录中" else "自动记录已暂停",
+                uiState = uiState,
+                primaryText = if (uiState.gpsLogAutoRunning) "停止自动记录" else "继续自动记录",
+                onRequestLocationPermission = onRequestLocationPermission,
+                onPrimary = onToggleAutoRecord,
+                onToggleOffRouteAlert = onToggleOffRouteAlert,
+                onClearReferenceRoute = onClearReferenceRoute,
+                onStartTrackBack = onStartTrackBack,
+                onOpenSosDialog = onOpenSosDialog,
+                onAddWaypoint = onAddWaypoint,
+                onEnablePowerSaving = onEnablePowerSaving,
+                onFinish = onFinishRecording,
+                onBack = { onStepChange(GpsRecordStep.AUTO_SETUP) },
+            )
+        }
+    }
+}
 
-        ElevatedCard(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.elevatedCardColors(containerColor = Color.White.copy(alpha = 0.98f)),
+@Composable
+private fun LocationPermissionCard(onRequestLocationPermission: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("开始新活动", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(ExerciseType.entries) { type ->
-                        AssistChip(
-                            onClick = { if (!workoutActive) onSelectType(type) },
-                            label = { Text(type.label) },
-                            border = if (uiState.selectedType == type) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("需要位置权限", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onErrorContainer)
+                Text(
+                    "未授权无法获取 GPS 并记录轨迹。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                )
+            }
+            Button(onClick = onRequestLocationPermission) { Text("授权") }
+        }
+    }
+}
+
+@Composable
+private fun ReferenceRouteDrawer(
+    uiState: AppUiState,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onToggleAlert: (Boolean) -> Unit,
+    onClear: () -> Unit,
+) {
+    val dist = uiState.offRouteDistanceMeters
+    val tb = uiState.trackBackGuidance
+    val subtitle = buildString {
+        append(
+            when {
+                dist == null -> "等待定位计算偏航距离"
+                uiState.isOffRoute -> "⚠️ 偏航 ${"%.1f".format(dist)} m（阈值 ${uiState.offRouteThresholdMeters}m）"
+                else -> "✓ 在路线上（距参考 ${"%.1f".format(dist)} m）"
+            }
+        )
+        if (tb != null) {
+            append(" · 返航 ${formatDistance(tb.distanceToStartMeters)} ${azimuthDirection(tb.bearingToStartDegrees)}")
+        }
+    }
+    CollapsibleSectionCard(
+        title = "导航参考：${uiState.referenceRouteFileName ?: ""}",
+        subtitle = subtitle,
+        badgeText = if (uiState.isOffRoute) "偏航" else "导航中",
+        expanded = expanded,
+        onToggle = onToggle,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("偏航震动与通知提醒（>${uiState.offRouteThresholdMeters}m）", style = MaterialTheme.typography.bodySmall)
+            Switch(checked = uiState.offRouteAlertEnabled, onCheckedChange = onToggleAlert)
+        }
+        OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = onClear) {
+            Text("清除参考轨迹")
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun RecordRunningLayout(
+    modifier: Modifier = Modifier,
+    title: String,
+    uiState: AppUiState,
+    primaryText: String,
+    onRequestLocationPermission: () -> Unit,
+    onPrimary: () -> Unit,
+    onToggleOffRouteAlert: (Boolean) -> Unit,
+    onClearReferenceRoute: () -> Unit,
+    onStartTrackBack: () -> Unit,
+    onOpenSosDialog: () -> Unit,
+    onAddWaypoint: (WaypointCategory, String, String) -> Unit,
+    onEnablePowerSaving: () -> Unit,
+    onFinish: () -> Unit,
+    onBack: () -> Unit,
+) {
+    var mapExpanded by rememberSaveable { mutableStateOf(false) }
+    var refExpanded by rememberSaveable { mutableStateOf(false) }
+    var addWaypointVisible by remember { mutableStateOf(false) }
+    var keepScreenOn by rememberSaveable { mutableStateOf(false) }
+    var touchLocked by rememberSaveable { mutableStateOf(false) }
+    var selectedBasemap by rememberSaveable { mutableStateOf(TrackMapBasemap.OPENTOPO) }
+    var recenterTrigger by remember { mutableIntStateOf(0) }
+
+    val view = LocalView.current
+    DisposableEffect(view, keepScreenOn) {
+        view.keepScreenOn = keepScreenOn
+        onDispose { view.keepScreenOn = false }
+    }
+
+    val liveStats = remember(uiState.gpsLogLivePoints) {
+        GpxParser.buildDetail("", "", uiState.gpsLogLivePoints)
+    }
+
+    val currentLatLon = if (uiState.currentLatitude != null && uiState.currentLongitude != null) {
+        uiState.currentLatitude to uiState.currentLongitude
+    } else null
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                if (uiState.isOffline) {
+                    Surface(shape = RoundedCornerShape(8.dp), color = appSemanticColors().dangerBg) {
+                        Text(
+                            "无网",
+                            color = appSemanticColors().danger,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                         )
                     }
                 }
-                Button(
+            }
+            OutlinedButton(
+                onClick = onOpenSosDialog,
+                border = BorderStroke(1.dp, appSemanticColors().danger),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+            ) {
+                Text("SOS 求助", color = appSemanticColors().danger, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            }
+        }
+
+        // Offline + Off-route high-contrast safety alert (FR-19)
+        if (uiState.isOffline && uiState.isOffRoute) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFFC62828)),
+            ) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        "⚠️ 离线偏航安全警示",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        "当前处于无网络区域且已偏离参考轨迹。请立即核对离线地图、原路返回，必要时使用 SOS 短信求助。",
+                        color = Color.White,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        }
+
+        if (!uiState.hasLocationPermission) {
+            LocationPermissionCard(onRequestLocationPermission = onRequestLocationPermission)
+        }
+
+        if (uiState.lowBatteryWarning) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+            ) {
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(58.dp),
-                    onClick = { onStart(uiState.startWithPathRecordingOnWorkout) },
-                    enabled = !workoutActive,
-                    shape = RoundedCornerShape(18.dp),
+                        .padding(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(if (workoutActive) "运动中" else "开始 ${uiState.selectedType.label}", fontWeight = FontWeight.Bold)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("低电量预警（${uiState.batteryPercent ?: "--"}%）", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onErrorContainer)
+                        Text("建议降低至 5s/次省电采样", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                    }
+                    OutlinedButton(onClick = onEnablePowerSaving) { Text("省电") }
+                }
+            }
+        }
+
+        // Compact Core Metrics Card
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+            ),
+            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        uiState.gpsLogCurrentFile ?: "--",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                    ) {
+                        Text(
+                            "${uiState.gpsLogMode.label} · ${uiState.gpsLogPointCount} 点",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        )
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LiveStatCell(Modifier.weight(1f), "总距离", formatDistance(liveStats.totalDistanceMeters))
+                    LiveStatCell(
+                        Modifier.weight(1f),
+                        "用时",
+                        if (liveStats.durationSeconds > 0L) formatDuration(liveStats.durationSeconds) else "--",
+                    )
+                    LiveStatCell(Modifier.weight(1f), "累计爬升", "${liveStats.elevationGainMeters.roundToInt()} m")
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LiveStatCell(
+                        Modifier.weight(1f),
+                        "平均配速",
+                        liveStats.averagePaceSecondsPerKm?.let { formatPace(it) } ?: "--",
+                    )
+                    LiveStatCell(
+                        Modifier.weight(1f),
+                        "海拔",
+                        if (uiState.hasAltitudeData) "${"%.1f".format(uiState.currentAltitude)} m" else "--",
+                    )
+                    LiveStatCell(Modifier.weight(1f), "速度", "${"%.2f".format(uiState.currentSpeedMps)} m/s")
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("同步路径记录")
-                    Switch(
-                        checked = uiState.startWithPathRecordingOnWorkout,
-                        onCheckedChange = onStartWithPathRecordingChange,
-                        enabled = !workoutActive,
+                    Text(
+                        "屏幕常亮（防锁屏）",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    Switch(checked = keepScreenOn, onCheckedChange = { keepScreenOn = it })
                 }
                 Text(
-                    "开启后可在历史详情中做正反向回溯。",
+                    "坐标: ${uiState.currentLatitude?.let { "%.6f".format(it) } ?: "--"}, ${uiState.currentLongitude?.let { "%.6f".format(it) } ?: "--"}" +
+                        (uiState.locationAccuracyMeters?.let { " · ±${"%.0f".format(it)}m" } ?: ""),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (uiState.gpsLogStatus.isNotBlank()) {
+                    Text(
+                        uiState.gpsLogStatus,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (uiState.gpsLogStatusIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+        }
+
+        // DRAWER: Reference Route Status
+        if (uiState.referenceRouteFileName != null) {
+            ReferenceRouteDrawer(
+                uiState = uiState,
+                expanded = refExpanded,
+                onToggle = { refExpanded = !refExpanded },
+                onToggleAlert = onToggleOffRouteAlert,
+                onClear = onClearReferenceRoute,
+            )
+        }
+
+        // DRAWER: Live Map (default collapsed to save battery)
+        CollapsibleSectionCard(
+            title = "实时轨迹地图",
+            subtitle = if (mapExpanded) selectedBasemap.label else "默认折叠以节省户外电量",
+            expanded = mapExpanded,
+            onToggle = { mapExpanded = !mapExpanded },
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                TrackMapBasemap.entries
+                    .filter { it != TrackMapBasemap.OFFLINE_CANVAS }
+                    .forEach { basemap ->
+                        AssistChip(
+                            onClick = { selectedBasemap = basemap },
+                            label = { Text(basemap.label) },
+                            border = if (selectedBasemap == basemap) {
+                                BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                            } else AssistChipDefaults.assistChipBorder(enabled = true),
+                        )
+                    }
+                AssistChip(onClick = { recenterTrigger += 1 }, label = { Text("居中") })
+            }
+            MapLibreTrackView(
+                points = uiState.gpsLogLivePoints,
+                basemap = selectedBasemap,
+                referencePoints = uiState.referenceRoutePoints,
+                waypoints = uiState.gpsLogLiveWaypoints,
+                currentLocation = currentLatLon,
+                autoFollowCamera = false,
+                recenterTrigger = recenterTrigger,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(260.dp)
+                    .clip(RoundedCornerShape(12.dp)),
+            )
+            Text(
+                "蓝线：当前轨迹 · 橙虚线：参考路线 · 彩点：航点（${uiState.gpsLogLiveWaypoints.size}）",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            OutlinedButton(
+                modifier = Modifier.weight(1f),
+                onClick = { addWaypointVisible = true },
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+            ) {
+                Text("标记航点(${uiState.gpsLogLiveWaypoints.size})")
+            }
+            OutlinedButton(
+                modifier = Modifier.weight(1f),
+                onClick = onStartTrackBack,
+                enabled = uiState.gpsLogLivePoints.size >= 2,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+            ) {
+                Text(if (uiState.trackBackActive) "更新返航" else "原路返航")
+            }
+            OutlinedButton(
+                modifier = Modifier.weight(0.9f),
+                onClick = onOpenSosDialog,
+                border = BorderStroke(1.dp, appSemanticColors().danger),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+            ) {
+                Text("SOS", color = appSemanticColors().danger, fontWeight = FontWeight.Bold)
+            }
+        }
+        Spacer(modifier = Modifier.height(2.dp))
+        if (touchLocked) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .combinedClickable(
+                        onClick = {},
+                        onLongClick = { touchLocked = false },
+                    ),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "🔒 防误触已锁定 · 长按此处解锁操作",
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+        } else {
+            Button(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp),
+                onClick = onPrimary,
+            ) {
+                Text(primaryText)
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(46.dp),
+                    onClick = { touchLocked = true },
+                ) {
+                    Text("防误触锁定")
+                }
+                OutlinedButton(
+                    modifier = Modifier
+                        .weight(0.9f)
+                        .height(46.dp),
+                    onClick = onBack,
+                ) {
+                    Text("返回")
+                }
+                Button(
+                    modifier = Modifier
+                        .weight(1.1f)
+                        .height(46.dp),
+                    onClick = onFinish,
+                ) {
+                    Text("结束保存")
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+    }
+
+    if (addWaypointVisible) {
+        AddWaypointDialog(
+            latitude = uiState.currentLatitude,
+            longitude = uiState.currentLongitude,
+            altitude = if (uiState.hasAltitudeData) uiState.currentAltitude else null,
+            onDismiss = { addWaypointVisible = false },
+            onSave = { category, name, note ->
+                onAddWaypoint(category, name, note)
+                addWaypointVisible = false
+            },
+        )
+    }
+}
+
+@Composable
+private fun LiveStatCell(modifier: Modifier = Modifier, label: String, value: String) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+    ) {
+        Column(modifier = Modifier.padding(8.dp)) {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun AddWaypointDialog(
+    latitude: Double?,
+    longitude: Double?,
+    altitude: Double?,
+    onDismiss: () -> Unit,
+    onSave: (WaypointCategory, String, String) -> Unit,
+) {
+    var category by remember { mutableStateOf(WaypointCategory.WATER) }
+    var name by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text("标记航点（写入 GPX）", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    "位置: ${latitude?.let { "%.6f".format(it) } ?: "--"}, ${longitude?.let { "%.6f".format(it) } ?: "--"}" +
+                        (altitude?.let { " · ${"%.0f".format(it)}m" } ?: ""),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    WaypointCategory.entries.forEach { cat ->
+                        AssistChip(
+                            onClick = { category = cat },
+                            label = { Text(cat.label) },
+                            border = if (category == cat) {
+                                BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                            } else AssistChipDefaults.assistChipBorder(enabled = true),
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("航点名称（默认“${category.label}”）") },
+                )
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { note = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    maxLines = 3,
+                    label = { Text("备注说明（可选）") },
+                    placeholder = { Text("例如: 泉水清澈可直饮 / 右侧岔路上山") },
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedButton(modifier = Modifier.weight(1f), onClick = onDismiss) {
+                        Text("取消")
+                    }
+                    Button(
+                        modifier = Modifier.weight(1f),
+                        enabled = latitude != null && longitude != null,
+                        onClick = { onSave(category, name, note) },
+                    ) {
+                        Text("保存航点")
+                    }
+                }
             }
         }
     }

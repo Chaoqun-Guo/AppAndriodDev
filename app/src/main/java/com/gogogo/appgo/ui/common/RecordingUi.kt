@@ -12,6 +12,7 @@ import com.gogogo.appgo.model.RecordingMetric
 import com.gogogo.appgo.model.RecordingStatus
 import com.gogogo.appgo.model.SensorWorkStatus
 import com.gogogo.appgo.ui.AppUiState
+import com.gogogo.appgo.ui.theme.appSemanticColors
 import kotlin.math.roundToInt
 
 fun recordingStatusText(status: RecordingStatus): String = when (status) {
@@ -40,10 +41,11 @@ fun buildRecordingMetrics(uiState: AppUiState): List<Pair<String, String>> {
 
 @Composable
 fun SensorStatusDot(title: String, status: SensorWorkStatus) {
+    val sem = appSemanticColors()
     val color = when (status) {
-        SensorWorkStatus.GOOD -> Color(0xFF2E7D32)
-        SensorWorkStatus.WARN -> Color(0xFFF9A825)
-        SensorWorkStatus.BAD -> Color(0xFFC62828)
+        SensorWorkStatus.GOOD -> sem.safe
+        SensorWorkStatus.WARN -> sem.warn
+        SensorWorkStatus.BAD -> sem.danger
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("●", color = color)

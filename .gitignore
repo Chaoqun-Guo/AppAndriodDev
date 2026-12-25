@@ -15,19 +15,19 @@ local.properties
 
 # Log/OS Files
 
-\*.log
+*.log
 
 # Android Studio generated files and folders
 
 captures/
 .externalNativeBuild/
 .cxx/
-\*.apk
+*.apk
 output.json
 
 # IntelliJ
 
-\*.iml
+*.iml
 .idea/
 misc.xml
 deploymentTargetDropDown.xml
@@ -35,8 +35,9 @@ render.experimental.xml
 
 # Keystore files
 
-_.jks
-_.keystore
+*.jks
+*.keystore
+keystore.properties
 
 # Google Services (e.g. APIs or Firebase)
 
@@ -44,7 +45,7 @@ google-services.json
 
 # Android Profiling
 
-\*.hprof
+*.hprof
 
 ### Android Patch
 
@@ -96,16 +97,16 @@ gradle-app.setting
 
 # Built application files
 
-_.ap\_
-_.aab
+*.ap_
+*.aab
 
 # Files for the ART/Dalvik VM
 
-\*.dex
+*.dex
 
 # Java class files
 
-\*.class
+*.class
 
 # Generated files
 
@@ -135,9 +136,9 @@ proguard/
 /_/_/build
 /_/_/production
 .navigation/
-_.ipr
-_~
-_.swp
+*.ipr
+*~
+*.swp
 
 # Keystore files
 
@@ -157,7 +158,7 @@ obj/
 
 # IntelliJ IDEA
 
-\*.iws
+*.iws
 /out/
 
 # User-specific configurations
@@ -198,12 +199,12 @@ obj/
 
 # Package Files
 
-_.war
-_.ear
+*.war
+*.ear
 
 # virtual machine crash logs (Reference: http://www.java.com/en/download/help/error_hotspot.xml)
 
-hs_err_pid\*
+hs_err_pid*
 
 ## Plugin-specific files:
 

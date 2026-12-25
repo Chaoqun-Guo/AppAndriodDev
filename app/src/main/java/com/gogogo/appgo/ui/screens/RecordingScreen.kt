@@ -1,256 +1,1318 @@
 package com.gogogo.appgo.ui.screens
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import com.gogogo.appgo.model.RecordingStatus
-import com.gogogo.appgo.model.TrackPoint
+import com.gogogo.appgo.R
+import com.gogogo.appgo.data.GpxAnalytics
+import com.gogogo.appgo.data.GpxTrackDetail
+import com.gogogo.appgo.data.KmlExporter
+import com.gogogo.appgo.data.OfflineBasemapOption
+import com.gogogo.appgo.data.OfflineDownloadRequest
+import com.gogogo.appgo.data.OfflineMapEstimator
+import com.gogogo.appgo.domain.navigation.TrackCleaner
+import com.gogogo.appgo.model.GpsTrackPoint
 import com.gogogo.appgo.ui.AppUiState
-import com.gogogo.appgo.ui.common.SensorStatusDot
-import com.gogogo.appgo.ui.common.buildRecordingMetrics
+import com.gogogo.appgo.ui.common.CollapsibleSectionCard
+import com.gogogo.appgo.ui.common.MapLibreTrackView
+import com.gogogo.appgo.ui.common.OfflineMapPickerDialog
+import com.gogogo.appgo.ui.theme.appSemanticColors
+import com.gogogo.appgo.ui.common.TrackMapBasemap
+import com.gogogo.appgo.ui.common.formatDateTime
 import com.gogogo.appgo.ui.common.formatDistance
 import com.gogogo.appgo.ui.common.formatDuration
 import com.gogogo.appgo.ui.common.formatPace
-import com.gogogo.appgo.ui.common.recordingStatusText
-import com.google.android.gms.maps.model.CameraPosition
-import com.google.android.gms.maps.model.LatLng
-import com.google.maps.android.compose.GoogleMap
-import com.google.maps.android.compose.MapProperties
-import com.google.maps.android.compose.MapUiSettings
-import com.google.maps.android.compose.Marker
-import com.google.maps.android.compose.MarkerState
-import com.google.maps.android.compose.Polyline
-import com.google.maps.android.compose.rememberCameraPositionState
+import kotlin.math.cos
 import kotlin.math.roundToInt
 
 @Composable
 fun RecordingScreen(
     modifier: Modifier,
     uiState: AppUiState,
-    onResume: () -> Unit,
-    onPause: () -> Unit,
-    onEnd: () -> Unit,
-    onAddMarker: () -> Unit,
-    onToggleOnlineSharing: (Boolean) -> Unit,
+    onRefreshFiles: () -> Unit,
+    onSelectFile: (String) -> Unit,
+    onOpenDetail: (String) -> Unit,
+    onCloseDetail: () -> Unit,
+    onResumeFile: (String) -> Unit,
+    onUseAsReferenceRoute: (String) -> Unit,
+    onDownloadTrailOfflineMap: (OfflineDownloadRequest) -> Unit,
+    onRenameFile: (String, String) -> Unit,
+    onShareFile: (String) -> Unit,
+    onCleanTrack: (String) -> Unit,
+    onExportFile: (String) -> Unit,
+    onExportFileToUri: (String, Uri) -> Unit,
+    onDeleteFile: (String) -> Unit,
+    onImportPathChange: (String) -> Unit,
+    onImportFile: (Boolean) -> Unit,
+    onImportFileFromUri: (Uri, Boolean) -> Unit,
 ) {
+    var expandedFileName by rememberSaveable { mutableStateOf<String?>(null) }
+    var importDrawerExpanded by rememberSaveable { mutableStateOf(false) }
+    var convertGcj02ToWgs84 by rememberSaveable { mutableStateOf(false) }
+    var showPathImport by remember { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var sortMode by rememberSaveable { mutableStateOf("DATE") }
+    var pendingExportFile by remember { mutableStateOf<String?>(null) }
+    var pendingDeleteFile by remember { mutableStateOf<String?>(null) }
+    var pendingRenameFile by remember { mutableStateOf<String?>(null) }
+    var renameDialogInput by remember { mutableStateOf("") }
+
+    val importDocumentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) onImportFileFromUri(uri, convertGcj02ToWgs84)
+    }
+
+    val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    var kmlStatusNotice by remember { mutableStateOf("") }
+
+    val exportDocumentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/gpx+xml"),
+    ) { uri ->
+        val fileName = pendingExportFile
+        pendingExportFile = null
+        if (uri != null && fileName != null) {
+            onExportFileToUri(fileName, uri)
+        }
+    }
+
+    val exportKmlLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/vnd.google-earth.kml+xml"),
+    ) { uri ->
+        val detail = uiState.gpsLogDetail
+        if (uri != null && detail != null) {
+            runCatching {
+                val kmlBytes = KmlExporter.toKml(detail).toByteArray(Charsets.UTF_8)
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(kmlBytes)
+                    out.flush()
+                } ?: error("无法写入 KML 文件")
+            }.onSuccess {
+                kmlStatusNotice = "已导出 KML：${detail.trackName}.kml"
+            }.onFailure { err ->
+                kmlStatusNotice = "导出 KML 失败：${err.message ?: "未知错误"}"
+            }
+        }
+    }
+
+    val activeDetail = uiState.gpsLogDetail
+    if (activeDetail != null) {
+        GpxTrackDetailView(
+            modifier = modifier,
+            detail = activeDetail,
+            offlineMapStatus = if (kmlStatusNotice.isNotBlank()) kmlStatusNotice else uiState.offlineMapStatus,
+            onBack = {
+                kmlStatusNotice = ""
+                onCloseDetail()
+            },
+            onResume = { onResumeFile(activeDetail.fileName) },
+            onUseAsReference = { onUseAsReferenceRoute(activeDetail.fileName) },
+            onDownloadOfflineMap = onDownloadTrailOfflineMap,
+            onShare = { onShareFile(activeDetail.fileName) },
+            onCleanTrack = { onCleanTrack(activeDetail.fileName) },
+            onExport = {
+                pendingExportFile = activeDetail.fileName
+                exportDocumentLauncher.launch(activeDetail.fileName)
+            },
+            onExportKml = {
+                val kmlName = activeDetail.fileName.removeSuffix(".gpx") + ".kml"
+                exportKmlLauncher.launch(kmlName)
+            },
+        )
+        return
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(12.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(stringResource(R.string.nav_history), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                ) {
+                    Text(
+                        "${uiState.gpsLogFiles.size} 份",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (uiState.gpsLogDetailLoading) {
+                    CircularProgressIndicator(modifier = Modifier.padding(end = 4.dp))
+                }
+                OutlinedButton(
+                    onClick = onRefreshFiles,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                ) { Text(stringResource(R.string.action_refresh)) }
+            }
+        }
+
+        // History Totals Overview Card
+        if (uiState.gpsLogFiles.isNotEmpty()) {
+            val totalDist = uiState.gpsLogFiles.sumOf { it.totalDistanceMeters }
+            val totalGain = uiState.gpsLogFiles.sumOf { it.totalElevationGainMeters }
+            val totalDur = uiState.gpsLogFiles.sumOf { it.durationSeconds }
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    MetricItem(Modifier.weight(1f), "记录数", "${uiState.gpsLogFiles.size} 次")
+                    MetricItem(Modifier.weight(1f), "累计里程", formatDistance(totalDist))
+                    MetricItem(Modifier.weight(1f), "累计爬升", "${totalGain.roundToInt()} m")
+                    MetricItem(Modifier.weight(1f), "累计时长", if (totalDur > 0L) formatDuration(totalDur) else "--")
+                }
+            }
+        }
+
+        // DRAWER: 导入轨迹文件（支持 GPX / KML / GeoJSON，可选 GCJ-02 纠偏）
+        CollapsibleSectionCard(
+            title = stringResource(R.string.history_import_title),
+            subtitle = stringResource(R.string.history_import_subtitle),
+            expanded = importDrawerExpanded,
+            onToggle = { importDrawerExpanded = !importDrawerExpanded },
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(stringResource(R.string.history_import_gcj02_title), style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        stringResource(R.string.history_import_gcj02_hint),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = convertGcj02ToWgs84,
+                    onCheckedChange = { convertGcj02ToWgs84 = it },
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Button(
+                    onClick = { importDocumentLauncher.launch(arrayOf("*/*")) },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(stringResource(R.string.history_import_pick_file))
+                }
+                OutlinedButton(onClick = { showPathImport = !showPathImport }) {
+                    Text(stringResource(if (showPathImport) R.string.history_import_hide_path else R.string.history_import_show_path))
+                }
+            }
+            if (showPathImport) {
+                OutlinedTextField(
+                    value = uiState.gpsLogImportPath,
+                    onValueChange = onImportPathChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("本地路径") },
+                    placeholder = { Text("/sdcard/Download/route.gpx") },
+                )
+                OutlinedButton(
+                    onClick = { onImportFile(convertGcj02ToWgs84) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.history_import_by_path))
+                }
+            }
+        }
+
+        if (uiState.gpsLogStatus.isNotBlank()) {
+            Text(
+                uiState.gpsLogStatus,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (uiState.gpsLogStatusIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+            )
+        }
+
+        // Search & Sort Controls
+        if (uiState.gpsLogFiles.isNotEmpty()) {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+                placeholder = { Text("搜索轨迹名称或地点...") },
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                val sorts = listOf("DATE" to "最新", "DIST" to "里程最长", "GAIN" to "爬升最高")
+                sorts.forEach { (key, label) ->
+                    AssistChip(
+                        onClick = { sortMode = key },
+                        label = { Text(label) },
+                        border = if (sortMode == key) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                        else AssistChipDefaults.assistChipBorder(enabled = true),
+                    )
+                }
+            }
+        }
+
+        val displayedFiles = remember(uiState.gpsLogFiles, searchQuery, sortMode) {
+            val q = searchQuery.trim().lowercase()
+            val filtered = if (q.isBlank()) uiState.gpsLogFiles else {
+                uiState.gpsLogFiles.filter {
+                    it.name.lowercase().contains(q) || it.locationLabel.lowercase().contains(q)
+                }
+            }
+            when (sortMode) {
+                "DIST" -> filtered.sortedByDescending { it.totalDistanceMeters }
+                "GAIN" -> filtered.sortedByDescending { it.totalElevationGainMeters }
+                else -> filtered.sortedByDescending { it.createdAtMillis }
+            }
+        }
+
+        // Clean expandable file list
+        if (displayedFiles.isEmpty()) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        if (uiState.gpsLogFiles.isEmpty()) {
+                            "暂无 GPX 历史文件\n前往「记录」开始录制，或展开上方导入"
+                        } else {
+                            "未找到匹配「$searchQuery」的轨迹记录"
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(displayedFiles, key = { it.name }) { item ->
+                    val isExpanded = expandedFileName == item.name
+                    val sem = appSemanticColors()
+                    val accentColor = when {
+                        item.totalDistanceMeters >= 10_000.0 -> sem.safe
+                        item.totalDistanceMeters >= 3_000.0 -> sem.cool
+                        else -> sem.neutral
+                    }
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        ),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        expandedFileName = if (isExpanded) null else item.name
+                                        onSelectFile(item.name)
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 11.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(4.dp)
+                                        .height(48.dp)
+                                        .clip(RoundedCornerShape(2.dp))
+                                        .background(accentColor),
+                                )
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(
+                                        item.name.removeSuffix(".gpx"),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                    )
+                                    val cleanLocLabel = item.locationLabel
+                                        .split(Regex("\\s+"))
+                                        .filter { it.isNotBlank() }
+                                        .distinct()
+                                        .joinToString(" ")
+                                    Text(
+                                        text = if (cleanLocLabel.isNotBlank()) {
+                                            "📍 $cleanLocLabel"
+                                        } else {
+                                            "📍 暂无位置信息（空轨迹）"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (item.locationLabel.isNotBlank()) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        maxLines = 1,
+                                    )
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        if (item.totalDistanceMeters > 10.0) {
+                                            Surface(shape = RoundedCornerShape(6.dp), color = accentColor.copy(alpha = 0.14f)) {
+                                                Text(
+                                                    formatDistance(item.totalDistanceMeters),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = accentColor,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                                )
+                                            }
+                                        }
+                                        if (item.totalElevationGainMeters >= 1.0) {
+                                            Text(
+                                                "↑${item.totalElevationGainMeters.roundToInt()}m",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                        if (item.durationSeconds > 0L) {
+                                            Text(
+                                                formatDuration(item.durationSeconds),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        "${formatDateTime(item.createdAtMillis)} · ${formatFileSize(item.sizeBytes)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                OutlinedButton(
+                                    onClick = { onOpenDetail(item.name) },
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                ) {
+                                    Text(stringResource(R.string.action_preview), style = MaterialTheme.typography.labelMedium)
+                                }
+                                Text(
+                                    text = if (isExpanded) "▾" else "▸",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+
+                            AnimatedVisibility(visible = isExpanded) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                    val compact = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        OutlinedButton(
+                                            modifier = Modifier.weight(1f),
+                                            contentPadding = compact,
+                                            onClick = { onResumeFile(item.name) },
+                                        ) { Text(stringResource(R.string.action_resume), maxLines = 1) }
+                                        OutlinedButton(
+                                            modifier = Modifier.weight(1f),
+                                            contentPadding = compact,
+                                            onClick = { onUseAsReferenceRoute(item.name) },
+                                        ) { Text(stringResource(R.string.action_set_ref), maxLines = 1) }
+                                        OutlinedButton(
+                                            modifier = Modifier.weight(1f),
+                                            contentPadding = compact,
+                                            onClick = {
+                                                renameDialogInput = item.name.removeSuffix(".gpx")
+                                                pendingRenameFile = item.name
+                                            },
+                                        ) { Text(stringResource(R.string.action_rename), maxLines = 1) }
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        OutlinedButton(
+                                            modifier = Modifier.weight(1f),
+                                            contentPadding = compact,
+                                            onClick = { onShareFile(item.name) },
+                                        ) { Text(stringResource(R.string.action_share), maxLines = 1) }
+                                        OutlinedButton(
+                                            modifier = Modifier.weight(1f),
+                                            contentPadding = compact,
+                                            onClick = {
+                                                pendingExportFile = item.name
+                                                exportDocumentLauncher.launch(item.name)
+                                            },
+                                        ) { Text(stringResource(R.string.action_export), maxLines = 1) }
+                                        OutlinedButton(
+                                            modifier = Modifier.weight(1f),
+                                            contentPadding = compact,
+                                            onClick = { pendingDeleteFile = item.name },
+                                        ) {
+                                            Text(
+                                                stringResource(R.string.action_delete),
+                                                color = MaterialTheme.colorScheme.error,
+                                                maxLines = 1,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    pendingRenameFile?.let { fileName ->
+        AlertDialog(
+            onDismissRequest = { pendingRenameFile = null },
+            title = { Text(stringResource(R.string.history_rename_title)) },
+            text = {
+                OutlinedTextField(
+                    value = renameDialogInput,
+                    onValueChange = { renameDialogInput = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.history_rename_label)) },
+                )
+            },
+            confirmButton = {
+                Button(
+                    enabled = renameDialogInput.isNotBlank(),
+                    onClick = {
+                        val target = renameDialogInput.trim()
+                        pendingRenameFile = null
+                        expandedFileName = null
+                        onRenameFile(fileName, target)
+                    },
+                ) { Text(stringResource(R.string.action_confirm)) }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { pendingRenameFile = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+
+    pendingDeleteFile?.let { fileName ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteFile = null },
+            title = { Text(stringResource(R.string.history_delete_title)) },
+            text = { Text("确定要删除 GPX 文件「$fileName」吗？此操作无法撤销。") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (expandedFileName == fileName) expandedFileName = null
+                        pendingDeleteFile = null
+                        onDeleteFile(fileName)
+                    },
+                ) { Text(stringResource(R.string.action_delete)) }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { pendingDeleteFile = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun GpxTrackDetailView(
+    modifier: Modifier = Modifier,
+    detail: GpxTrackDetail,
+    offlineMapStatus: String,
+    onBack: () -> Unit,
+    onResume: () -> Unit,
+    onUseAsReference: () -> Unit,
+    onDownloadOfflineMap: (OfflineDownloadRequest) -> Unit,
+    onShare: () -> Unit,
+    onCleanTrack: () -> Unit,
+    onExport: () -> Unit,
+    onExportKml: () -> Unit,
+) {
+    val cleanPreview = remember(detail.points) { TrackCleaner.clean(detail.points) }
+    var confirmCleanVisible by remember { mutableStateOf(false) }
+    var selectedBasemap by rememberSaveable { mutableStateOf(TrackMapBasemap.OPENTOPO) }
+    var moreStatsExpanded by rememberSaveable { mutableStateOf(false) }
+    var elevationExpanded by rememberSaveable { mutableStateOf(false) }
+    var splitsExpanded by rememberSaveable { mutableStateOf(false) }
+    var waypointsExpanded by rememberSaveable { mutableStateOf(false) }
+    var corridorPickerVisible by remember { mutableStateOf(false) }
+    var cursorProgress by remember { mutableFloatStateOf(0f) }
+    var cursorActive by remember { mutableStateOf(false) }
+
+    val cumulativeSeries = remember(detail.points) { GpxAnalytics.buildCumulativeSeries(detail.points) }
+    val kmSplits = remember(detail.points) { GpxAnalytics.computeKmSplits(detail.points) }
+    val highlightIdx = if (cursorActive && detail.points.isNotEmpty()) {
+        (cursorProgress.coerceIn(0f, 1f) * detail.points.lastIndex).roundToInt().coerceIn(0, detail.points.lastIndex)
+    } else -1
+    val highlightEntry = cumulativeSeries.getOrNull(highlightIdx)
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(detail.trackName, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text(detail.fileName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            OutlinedButton(onClick = onBack) { Text("返回") }
+        }
+
+        // Core Hero Metrics
         Card(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFFF4F9FC)),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(14.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Column(
-                    modifier = Modifier.weight(2f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text("运动状态: ${recordingStatusText(uiState.recordingStatus)}", fontWeight = FontWeight.SemiBold)
-                    Text("运动判定: ${if (uiState.movementDetected) "检测到运动" else "静止"}")
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        DataCell("里程", formatDistance(uiState.distanceMeters))
-                        DataCell("用时", formatDuration(uiState.elapsedSeconds))
-                        DataCell("均配", formatPace(uiState.averagePaceSecondsPerKm))
-                    }
-                    Text("定位: ${if (uiState.hasLocationFix) "已定位" else "未定位"}${uiState.locationAccuracyMeters?.let { " (±${it.roundToInt()}m)" } ?: ""}")
-                    if (uiState.recordingStatus == RecordingStatus.AUTO_PAUSED) {
-                        Text("连续静止${uiState.lowSpeedSeconds}s，已自动暂停", color = MaterialTheme.colorScheme.error)
-                    }
-                }
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text("传感器状态", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    SensorStatusDot("陀螺仪", uiState.gyroWorkStatus)
-                    SensorStatusDot("方位", uiState.azimuthWorkStatus)
-                    SensorStatusDot("指南针", uiState.compassWorkStatus)
-                    SensorStatusDot("海拔", uiState.altitudeWorkStatus)
-                }
+                MetricItem(Modifier.weight(1f), "总距离", formatDistance(detail.totalDistanceMeters))
+                MetricItem(Modifier.weight(1f), "时长", if (detail.durationSeconds > 0) formatDuration(detail.durationSeconds) else "--")
+                MetricItem(Modifier.weight(1f), "爬升", "${detail.elevationGainMeters.roundToInt()} m")
+                MetricItem(Modifier.weight(1f), "点数", "${detail.points.size}")
             }
         }
 
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("实时数据", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                val metrics = buildRecordingMetrics(uiState)
-                if (metrics.isEmpty()) {
-                    Text("当前未选择展示项，请到设置页勾选记录面板字段。")
+        // Track Map Card
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        ) {
+            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    TrackMapBasemap.entries.forEach { basemap ->
+                        AssistChip(
+                            onClick = { selectedBasemap = basemap },
+                            label = { Text(basemap.label) },
+                            border = if (selectedBasemap == basemap) {
+                                BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                            } else AssistChipDefaults.assistChipBorder(enabled = true),
+                        )
+                    }
+                }
+                if (selectedBasemap == TrackMapBasemap.OFFLINE_CANVAS) {
+                    GpxTrackCanvas(
+                        points = detail.points,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(250.dp)
+                            .clip(RoundedCornerShape(12.dp)),
+                    )
                 } else {
-                    metrics.chunked(3).forEachIndexed { index, chunk ->
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            chunk.forEach { (label, value) ->
-                                DataCell(label, value)
-                            }
-                            repeat(3 - chunk.size) {
-                                Spacer(modifier = Modifier.weight(1f))
-                            }
-                        }
-                        if (index != metrics.lastIndex / 3) {
-                            HorizontalDivider()
-                        }
-                    }
+                    MapLibreTrackView(
+                        points = detail.points,
+                        basemap = selectedBasemap,
+                        waypoints = detail.waypoints,
+                        highlightPoint = highlightEntry?.point,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(280.dp)
+                            .clip(RoundedCornerShape(12.dp)),
+                    )
                 }
-
-                val service = uiState.settings.serviceIntegration
-                if (service.mapActive || service.weatherActive || service.shareActive) {
-                    HorizontalDivider()
-                    Text("已接入服务", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                    if (service.mapActive) Text("地图服务: 已启用")
-                    if (service.weatherActive) Text("天气服务: 已启用")
-                    if (service.shareActive) Text("轨迹共享服务: 已启用")
-                }
-            }
-        }
-
-        if (uiState.settings.showTrackArea) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                tonalElevation = 2.dp,
-                color = Color(0xFFE7F1F3),
-            ) {
-                LiveTrackMap(trackPoints = uiState.trackPoints, modifier = Modifier.fillMaxSize())
-            }
-        } else {
-            Card(modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    text = "轨迹区域已在设置中隐藏。",
-                    modifier = Modifier.padding(14.dp),
+                    "绿点：起点 · 红点：终点 · ${selectedBasemap.attribution}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
 
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("轨迹在线共享", fontWeight = FontWeight.SemiBold)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+        // DRAWER: 更多统计数据
+        CollapsibleSectionCard(
+            title = "更多统计指标",
+            subtitle = "配速 ${detail.averagePaceSecondsPerKm?.let { formatPace(it) } ?: "--"} · 下降 ${detail.elevationLossMeters.roundToInt()} m",
+            expanded = moreStatsExpanded,
+            onToggle = { moreStatsExpanded = !moreStatsExpanded },
+        ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MetricItem(Modifier.weight(1f), "平均速度", detail.averageSpeedMps?.let { "${"%.2f".format(it)} m/s" } ?: "--")
+                MetricItem(Modifier.weight(1f), "最高速度", detail.maxSpeedMps?.let { "${"%.2f".format(it)} m/s" } ?: "--")
+                MetricItem(Modifier.weight(1f), "累计下降", "${detail.elevationLossMeters.roundToInt()} m")
+            }
+            val naismithText = GpxAnalytics.estimateNaismithSeconds(
+                detail.totalDistanceMeters,
+                detail.elevationGainMeters,
+            )?.let { GpxAnalytics.formatCompactDuration(it) } ?: "--"
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MetricItem(
+                    Modifier.weight(1f),
+                    "海拔范围",
+                    if (detail.minElevationMeters != null && detail.maxElevationMeters != null) {
+                        "${detail.minElevationMeters.roundToInt()}~${detail.maxElevationMeters.roundToInt()} m"
+                    } else "--",
+                )
+                MetricItem(Modifier.weight(1f), "预估徒步", naismithText)
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MetricItem(
+                    Modifier.weight(1f),
+                    "开始时间",
+                    detail.startTimeMillis?.let { formatDateTime(it) } ?: "--",
+                )
+            }
+        }
+
+        // DRAWER: 分公里配速表
+        if (kmSplits.isNotEmpty()) {
+            CollapsibleSectionCard(
+                title = "分公里配速表",
+                subtitle = "共 ${kmSplits.size} 段（拖动海拔游标可联动地图）",
+                expanded = splitsExpanded,
+                onToggle = { splitsExpanded = !splitsExpanded },
+            ) {
+                val slowestPace = kmSplits.mapNotNull { it.paceSecondsPerKm }.maxOrNull()?.coerceAtLeast(1) ?: 1
+                kmSplits.forEach { split ->
+                    val ratio = ((split.paceSecondsPerKm ?: 0).toFloat() / slowestPace.toFloat()).coerceIn(0.15f, 1f)
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    "第 ${split.splitIndex} 段（${"%.2f".format(split.distanceMeters / 1000.0)} km）",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    "${split.paceSecondsPerKm?.let { formatPace(it) } ?: "--"} · ↑${split.elevationGainMeters.roundToInt()}m",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                            val barBg = MaterialTheme.colorScheme.primaryContainer
+                            val barFg = MaterialTheme.colorScheme.primary
+                            Canvas(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp)
+                                    .clip(RoundedCornerShape(3.dp)),
+                            ) {
+                                drawRect(color = barBg, size = size)
+                                drawRect(
+                                    color = barFg,
+                                    size = size.copy(width = size.width * ratio),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // DRAWER: 海拔与心率曲线（带地图联动游标）
+        val hrValues = remember(detail.points) {
+            detail.points.mapNotNull { it.heartRateBpm?.takeIf { bpm -> bpm in 20..260 } }
+        }
+        val hasHrOverlay = hrValues.size >= 2
+        CollapsibleSectionCard(
+            title = stringResource(
+                if (hasHrOverlay) R.string.history_elevation_hr_title else R.string.history_elevation_only_title
+            ),
+            subtitle = buildString {
+                if (detail.minElevationMeters != null && detail.maxElevationMeters != null) {
+                    append("${detail.minElevationMeters.roundToInt()} m ~ ${detail.maxElevationMeters.roundToInt()} m")
+                } else {
+                    append("暂无海拔数据")
+                }
+                if (hasHrOverlay) {
+                    append(" · ♥ 均 ${hrValues.average().roundToInt()} / 峰 ${hrValues.max()} bpm")
+                }
+            },
+            expanded = elevationExpanded,
+            onToggle = { elevationExpanded = !elevationExpanded },
+        ) {
+            if (highlightEntry != null) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
                 ) {
-                    Text("在线共享轨迹")
-                    Switch(
-                        checked = uiState.onlineSharingEnabled,
-                        onCheckedChange = onToggleOnlineSharing,
-                        enabled = uiState.settings.serviceIntegration.shareActive,
+                    Text(
+                        "游标：${formatDistance(highlightEntry.cumulativeDistanceMeters)}" +
+                            (highlightEntry.point.altitudeMeters?.let { " · 海拔 ${it.roundToInt()}m" } ?: "") +
+                            (highlightEntry.point.heartRateBpm?.let { " · ♥ ${it}bpm" } ?: "") +
+                            (highlightEntry.point.speedMps?.let { " · ${"%.2f".format(it)}m/s" } ?: ""),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                     )
                 }
-                val recipients = if (uiState.profile.shareRecipientEmails.isEmpty()) {
-                    "未配置接收人（请在我的页设置）"
-                } else {
-                    uiState.profile.shareRecipientEmails.joinToString(", ")
-                }
-                Text("接收人: $recipients", style = MaterialTheme.typography.bodySmall)
-                if (uiState.shareEmailStatus.isNotBlank()) {
-                    Text(uiState.shareEmailStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+            }
+            GpxElevationChart(
+                points = detail.points,
+                cursorFraction = if (cursorActive) cursorProgress else null,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(165.dp),
+            )
+            if (detail.points.size >= 2) {
+                Slider(
+                    value = cursorProgress,
+                    onValueChange = {
+                        cursorProgress = it
+                        cursorActive = true
+                    },
+                    valueRange = 0f..1f,
+                )
+                Text(
+                    stringResource(R.string.history_chart_slider_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            val hrZones = remember(detail.points) { GpxAnalytics.computeHrZones(detail.points) }
+            if (hrZones.isNotEmpty()) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Text(
+                    "心率区间分布",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    hrZones.forEach { bucket ->
+                        val pct = (bucket.ratio * 100f).roundToInt()
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                bucket.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.weight(1.25f),
+                            )
+                            Canvas(
+                                modifier = Modifier
+                                    .weight(1.6f)
+                                    .height(7.dp)
+                                    .clip(RoundedCornerShape(3.5.dp)),
+                            ) {
+                                drawRect(color = Color(0x18000000), size = size)
+                                if (bucket.ratio > 0f) {
+                                    drawRect(
+                                        color = Color(bucket.colorHex),
+                                        size = size.copy(width = size.width * bucket.ratio),
+                                    )
+                                }
+                            }
+                            Text(
+                                "$pct%",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(bucket.colorHex),
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                    }
                 }
             }
         }
 
+        // DRAWER: 航点清单（<wpt>）
+        if (detail.waypoints.isNotEmpty()) {
+            CollapsibleSectionCard(
+                title = "航点标记清单",
+                subtitle = "共 ${detail.waypoints.size} 个航点",
+                expanded = waypointsExpanded,
+                onToggle = { waypointsExpanded = !waypointsExpanded },
+            ) {
+                detail.waypoints.forEach { wpt ->
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    "${wpt.category.label} · ${wpt.name}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                wpt.altitudeMeters?.let {
+                                    Text("${it.roundToInt()} m", style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                            if (wpt.note.isNotBlank()) {
+                                Text(wpt.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Text(
+                                "${"%.5f".format(wpt.latitude)}, ${"%.5f".format(wpt.longitude)}" +
+                                    if (wpt.timestampMillis > 0L) " · ${formatDateTime(wpt.timestampMillis)}" else "",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // One-tap trail corridor offline map download & Track Spike Cleaner
+        if (detail.points.isNotEmpty()) {
+            OutlinedButton(
+                onClick = { corridorPickerVisible = true },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.history_corridor_offline_btn))
+            }
+            if (cleanPreview.totalRemoved > 0) {
+                OutlinedButton(
+                    onClick = { confirmCleanVisible = true },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        "检测到 ${cleanPreview.removedSpikes} 个飞点 / ${cleanPreview.removedDuplicates} 个重复点 · 一键清理",
+                        color = appSemanticColors().warn,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
+            if (offlineMapStatus.isNotBlank()) {
+                Text(
+                    offlineMapStatus,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
+
+        // Clean 1 primary + 4 compact secondary action layout (no cramped wrapping!)
+        Button(
+            onClick = onUseAsReference,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp),
+            shape = RoundedCornerShape(14.dp),
+        ) {
+            Text(stringResource(R.string.history_set_nav_ref), fontWeight = FontWeight.Bold)
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Button(
-                modifier = Modifier.weight(1f).height(52.dp),
-                onClick = onResume,
-                enabled = uiState.recordingStatus == RecordingStatus.PAUSED || uiState.recordingStatus == RecordingStatus.AUTO_PAUSED,
-            ) {
-                Text("继续")
+            val compact = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
+            OutlinedButton(onClick = onResume, modifier = Modifier.weight(1f), contentPadding = compact) {
+                Text(stringResource(R.string.action_resume), maxLines = 1)
             }
-            OutlinedButton(
-                modifier = Modifier.weight(1f).height(52.dp),
-                onClick = onAddMarker,
-            ) {
-                Text("标记")
+            OutlinedButton(onClick = onShare, modifier = Modifier.weight(1f), contentPadding = compact) {
+                Text(stringResource(R.string.action_share), maxLines = 1)
             }
-            OutlinedButton(
-                modifier = Modifier.weight(1f).height(52.dp),
-                onClick = onPause,
-                enabled = uiState.recordingStatus == RecordingStatus.RECORDING,
-            ) {
-                Text("暂停")
+            OutlinedButton(onClick = onExport, modifier = Modifier.weight(1f), contentPadding = compact) {
+                Text("GPX", maxLines = 1)
             }
-            Button(
-                modifier = Modifier.weight(1f).height(52.dp),
-                onClick = onEnd,
-            ) {
-                Text("结束")
+            OutlinedButton(onClick = onExportKml, modifier = Modifier.weight(1f), contentPadding = compact) {
+                Text("KML", maxLines = 1)
             }
+        }
+    }
+
+    if (confirmCleanVisible) {
+        AlertDialog(
+            onDismissRequest = { confirmCleanVisible = false },
+            title = { Text("确认清理异常轨迹点") },
+            text = {
+                Text(
+                    "将移除 ${cleanPreview.removedSpikes} 个异常飞点（速度 > 35m/s）与 ${cleanPreview.removedDuplicates} 个静止重复点，保留 ${cleanPreview.cleanedPoints.size} 个有效点及全部航点。操作将原子覆盖当前 GPX 文件。",
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    confirmCleanVisible = false
+                    onCleanTrack()
+                }) { Text("立即清理") }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { confirmCleanVisible = false }) { Text("取消") }
+            },
+        )
+    }
+
+    if (corridorPickerVisible) {
+        val corridor = OfflineMapEstimator.boundsForTrack(detail.points, paddingKm = 2.0)
+        if (corridor != null) {
+            OfflineMapPickerDialog(
+                initialCenterLat = corridor.centerLat,
+                initialCenterLon = corridor.centerLon,
+                initialRadiusKm = corridor.approxRadiusKm(),
+                initialBounds = corridor,
+                basemap = OfflineBasemapOption.OPENTOPO_HIKING,
+                minZoom = 10,
+                maxZoom = 14,
+                onDismiss = { corridorPickerVisible = false },
+                onConfirm = { bounds, _, chosenBasemap ->
+                    onDownloadOfflineMap(
+                        OfflineDownloadRequest(
+                            name = "${detail.trackName}_沿线",
+                            centerLat = bounds.centerLat,
+                            centerLon = bounds.centerLon,
+                            radiusKm = bounds.approxRadiusKm(),
+                            minZoom = 10,
+                            maxZoom = 14.coerceAtMost(chosenBasemap.maxSupportedZoom),
+                            basemap = chosenBasemap,
+                            customBounds = bounds,
+                        )
+                    )
+                    corridorPickerVisible = false
+                },
+            )
         }
     }
 }
 
+private fun formatFileSize(bytes: Long): String = when {
+    bytes >= 1024 * 1024 -> "${"%.1f".format(bytes / (1024.0 * 1024.0))} MB"
+    bytes >= 1024 -> "${"%.1f".format(bytes / 1024.0)} KB"
+    else -> "$bytes B"
+}
+
 @Composable
-private fun DataCell(title: String, value: String) {
-    Column(horizontalAlignment = Alignment.Start) {
-        Text(title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-        Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+private fun MetricItem(modifier: Modifier = Modifier, label: String, value: String) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
     }
 }
 
 @Composable
-private fun LiveTrackMap(
-    trackPoints: List<TrackPoint>,
+private fun GpxTrackCanvas(
+    points: List<GpsTrackPoint>,
     modifier: Modifier = Modifier,
 ) {
-    if (trackPoints.isEmpty()) {
-        androidx.compose.foundation.layout.Box(modifier = modifier, contentAlignment = Alignment.Center) {
-            Text("等待轨迹数据...")
+    val bgColor = MaterialTheme.colorScheme.surfaceContainer
+    val gridColor = MaterialTheme.colorScheme.outlineVariant
+    if (points.size < 2) {
+        Surface(modifier = modifier, color = bgColor) {
+            Box(contentAlignment = Alignment.Center) {
+                Text(if (points.isEmpty()) "暂无轨迹点" else "仅 1 个轨迹点，无法绘制连线")
+            }
         }
         return
     }
-    val last = trackPoints.last()
-    val cameraState = rememberCameraPositionState {
-        position = CameraPosition.fromLatLngZoom(LatLng(last.latitude, last.longitude), 16f)
-    }
-    androidx.compose.runtime.LaunchedEffect(trackPoints.size) {
-        val latest = trackPoints.last()
-        cameraState.position = CameraPosition.fromLatLngZoom(LatLng(latest.latitude, latest.longitude), 16f)
-    }
-    val polylinePoints = trackPoints.map { LatLng(it.latitude, it.longitude) }
-    GoogleMap(
-        modifier = modifier,
-        cameraPositionState = cameraState,
-        properties = MapProperties(isMyLocationEnabled = false),
-        uiSettings = MapUiSettings(compassEnabled = true, zoomControlsEnabled = false),
-    ) {
-        if (polylinePoints.size >= 2) {
-            Polyline(points = polylinePoints, color = Color(0xFF1565C0), width = 8f)
+
+    Canvas(modifier = modifier) {
+        drawRect(color = bgColor, size = size)
+        val gridLines = 4
+        for (i in 1 until gridLines) {
+            val gx = size.width * i / gridLines
+            val gy = size.height * i / gridLines
+            drawLine(gridColor, Offset(gx, 0f), Offset(gx, size.height), strokeWidth = 1f)
+            drawLine(gridColor, Offset(0f, gy), Offset(size.width, gy), strokeWidth = 1f)
         }
-        Marker(
-            state = MarkerState(position = LatLng(last.latitude, last.longitude)),
-            title = "当前位置",
+
+        val pad = 28f
+        val availW = (size.width - 2 * pad).coerceAtLeast(1f)
+        val availH = (size.height - 2 * pad).coerceAtLeast(1f)
+
+        val minLat = points.minOf { it.latitude }
+        val maxLat = points.maxOf { it.latitude }
+        val minLon = points.minOf { it.longitude }
+        val maxLon = points.maxOf { it.longitude }
+        val meanLatRad = Math.toRadians((minLat + maxLat) / 2.0)
+        val cosLat = cos(meanLatRad).coerceAtLeast(0.1)
+
+        val dataW = ((maxLon - minLon) * cosLat).coerceAtLeast(1e-6)
+        val dataH = (maxLat - minLat).coerceAtLeast(1e-6)
+        val scale = minOf(availW / dataW.toFloat(), availH / dataH.toFloat())
+        val offsetX = pad + (availW - dataW.toFloat() * scale) / 2f
+        val offsetY = pad + (availH - dataH.toFloat() * scale) / 2f
+
+        fun toOffset(p: GpsTrackPoint): Offset {
+            val x = offsetX + ((p.longitude - minLon) * cosLat).toFloat() * scale
+            val y = offsetY + (maxLat - p.latitude).toFloat() * scale
+            return Offset(x, y)
+        }
+
+        val path = Path()
+        val first = toOffset(points.first())
+        path.moveTo(first.x, first.y)
+        for (i in 1 until points.size) {
+            val o = toOffset(points[i])
+            path.lineTo(o.x, o.y)
+        }
+        drawPath(
+            path = path,
+            color = Color(0xFF1565C0),
+            style = Stroke(width = 6f, cap = StrokeCap.Round, join = StrokeJoin.Round),
         )
+
+        drawCircle(color = Color(0xFF2E7D32), radius = 10f, center = first)
+        drawCircle(color = Color(0xFFC62828), radius = 10f, center = toOffset(points.last()))
+    }
+}
+
+@Composable
+private fun GpxElevationChart(
+    points: List<GpsTrackPoint>,
+    cursorFraction: Float? = null,
+    modifier: Modifier = Modifier,
+) {
+    val bgColor = MaterialTheme.colorScheme.surfaceContainer
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val hrColor = appSemanticColors().danger
+    val eleSeries = points.mapIndexedNotNull { idx, pt ->
+        pt.altitudeMeters?.takeIf { e -> e.isFinite() }?.let { idx to it }
+    }
+    val hrSeries = points.mapIndexedNotNull { idx, pt ->
+        pt.heartRateBpm?.takeIf { bpm -> bpm in 20..260 }?.let { idx to it }
+    }
+    if (eleSeries.size < 2 && hrSeries.size < 2) {
+        Surface(modifier = modifier, color = bgColor, shape = RoundedCornerShape(10.dp)) {
+            Box(contentAlignment = Alignment.Center) {
+                Text("暂无足够海拔或心率数据")
+            }
+        }
+        return
+    }
+
+    val lastIndex = (points.size - 1).coerceAtLeast(1).toFloat()
+    val minEle = eleSeries.minOfOrNull { it.second } ?: 0.0
+    val maxEle = eleSeries.maxOfOrNull { it.second } ?: 1.0
+    val eleRange = (maxEle - minEle).coerceAtLeast(1.0)
+    val minHr = hrSeries.minOfOrNull { it.second } ?: 40
+    val maxHr = hrSeries.maxOfOrNull { it.second } ?: 180
+    val hrRange = (maxHr - minHr).coerceAtLeast(10).toFloat()
+
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (eleSeries.size >= 2) {
+                Text(
+                    "● 海拔 ${minEle.roundToInt()}~${maxEle.roundToInt()} m",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = primaryColor,
+                )
+            }
+            if (hrSeries.size >= 2) {
+                Text(
+                    "● 心率 ${minHr}~${maxHr} bpm (均 ${hrSeries.map { it.second }.average().roundToInt()})",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = hrColor,
+                )
+            }
+        }
+        Canvas(modifier = modifier.clip(RoundedCornerShape(10.dp))) {
+            drawRect(color = bgColor, size = size)
+            val pad = 12f
+            val chartW = (size.width - 2 * pad).coerceAtLeast(1f)
+            val chartH = (size.height - 2 * pad).coerceAtLeast(1f)
+
+            if (eleSeries.size >= 2) {
+                val linePath = Path()
+                val fillPath = Path()
+                eleSeries.forEachIndexed { i, (ptIdx, ele) ->
+                    val x = pad + (ptIdx.toFloat() / lastIndex) * chartW
+                    val y = pad + (1f - ((ele - minEle) / eleRange).toFloat()) * chartH
+                    if (i == 0) {
+                        linePath.moveTo(x, y)
+                        fillPath.moveTo(x, size.height - pad)
+                        fillPath.lineTo(x, y)
+                    } else {
+                        linePath.lineTo(x, y)
+                        fillPath.lineTo(x, y)
+                    }
+                }
+                val lastEleX = pad + (eleSeries.last().first.toFloat() / lastIndex) * chartW
+                fillPath.lineTo(lastEleX, size.height - pad)
+                fillPath.close()
+
+                drawPath(
+                    path = fillPath,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(primaryColor.copy(alpha = 0.30f), primaryColor.copy(alpha = 0.03f)),
+                    ),
+                )
+                drawPath(
+                    path = linePath,
+                    color = primaryColor,
+                    style = Stroke(width = 4f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                )
+            }
+
+            if (hrSeries.size >= 2) {
+                val hrPath = Path()
+                hrSeries.forEachIndexed { i, (ptIdx, bpm) ->
+                    val x = pad + (ptIdx.toFloat() / lastIndex) * chartW
+                    val y = pad + (1f - ((bpm - minHr).toFloat() / hrRange)) * chartH
+                    if (i == 0) hrPath.moveTo(x, y) else hrPath.lineTo(x, y)
+                }
+                drawPath(
+                    path = hrPath,
+                    color = hrColor.copy(alpha = 0.92f),
+                    style = Stroke(width = 3.5f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                )
+            }
+
+            if (cursorFraction != null) {
+                val frac = cursorFraction.coerceIn(0f, 1f)
+                val cx = pad + frac * chartW
+                val targetIdx = (frac * lastIndex).roundToInt().coerceIn(0, points.lastIndex)
+                drawLine(
+                    color = Color(0xFFFFB300),
+                    start = Offset(cx, pad),
+                    end = Offset(cx, size.height - pad),
+                    strokeWidth = 3f,
+                )
+                points[targetIdx].altitudeMeters?.takeIf { it.isFinite() }?.let { ele ->
+                    if (eleSeries.size >= 2) {
+                        val cy = pad + (1f - ((ele - minEle) / eleRange).toFloat()) * chartH
+                        drawCircle(color = Color(0xFF161D17), radius = 8f, center = Offset(cx, cy))
+                        drawCircle(color = Color(0xFFFFD600), radius = 5.5f, center = Offset(cx, cy))
+                    }
+                }
+                points[targetIdx].heartRateBpm?.takeIf { it in 20..260 }?.let { bpm ->
+                    if (hrSeries.size >= 2) {
+                        val hy = pad + (1f - ((bpm - minHr).toFloat() / hrRange)) * chartH
+                        drawCircle(color = Color.White, radius = 7f, center = Offset(cx, hy))
+                        drawCircle(color = hrColor, radius = 4.5f, center = Offset(cx, hy))
+                    }
+                }
+            }
+        }
     }
 }
