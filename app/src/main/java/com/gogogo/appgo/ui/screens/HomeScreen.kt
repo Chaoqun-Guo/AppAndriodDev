@@ -102,6 +102,7 @@ fun HomeScreen(
     onFrequencyChange: (Int) -> Unit,
     onToggleOffRouteAlert: (Boolean) -> Unit,
     onClearReferenceRoute: () -> Unit,
+    onDownloadRouteCorridor: () -> Unit = {},
     onStartTrackBack: () -> Unit,
     onOpenSosDialog: () -> Unit,
     onAddWaypoint: (WaypointCategory, String, String, String?) -> Unit,
@@ -682,6 +683,7 @@ fun HomeScreen(
                         onToggle = { refDrawerExpanded = !refDrawerExpanded },
                         onToggleAlert = onToggleOffRouteAlert,
                         onClear = onClearReferenceRoute,
+                        onDownloadCorridor = onDownloadRouteCorridor,
                     )
                 }
 
@@ -743,6 +745,7 @@ fun HomeScreen(
                 onPrimary = onManualRecord,
                 onToggleOffRouteAlert = onToggleOffRouteAlert,
                 onClearReferenceRoute = onClearReferenceRoute,
+                onDownloadRouteCorridor = onDownloadRouteCorridor,
                 onStartTrackBack = onStartTrackBack,
                 onOpenSosDialog = onOpenSosDialog,
                 onAddWaypoint = onAddWaypoint,
@@ -849,6 +852,7 @@ fun HomeScreen(
                 onPrimary = onToggleAutoRecord,
                 onToggleOffRouteAlert = onToggleOffRouteAlert,
                 onClearReferenceRoute = onClearReferenceRoute,
+                onDownloadRouteCorridor = onDownloadRouteCorridor,
                 onStartTrackBack = onStartTrackBack,
                 onOpenSosDialog = onOpenSosDialog,
                 onAddWaypoint = onAddWaypoint,
@@ -958,6 +962,7 @@ private fun ReferenceRouteDrawer(
     onToggle: () -> Unit,
     onToggleAlert: (Boolean) -> Unit,
     onClear: () -> Unit,
+    onDownloadCorridor: () -> Unit = {},
 ) {
     val dist = uiState.offRouteDistanceMeters
     val tb = uiState.trackBackGuidance
@@ -1011,6 +1016,33 @@ private fun ReferenceRouteDrawer(
             Text("偏航震动与通知提醒（>${uiState.offRouteThresholdMeters}m）", style = MaterialTheme.typography.bodySmall)
             Switch(checked = uiState.offRouteAlertEnabled, onCheckedChange = onToggleAlert)
         }
+        // One-tap corridor offline map + DEM cache around the active reference GPX route
+        val corridorEstimate = remember(uiState.referenceRoutePoints) {
+            val b = com.gogogo.appgo.data.OfflineMapEstimator.boundsForTrack(uiState.referenceRoutePoints, paddingKm = 2.0)
+                ?: return@remember null
+            com.gogogo.appgo.data.OfflineMapEstimator.estimateBounds(
+                bounds = b,
+                minZoom = 10,
+                maxZoom = 15,
+                basemap = com.gogogo.appgo.data.OfflineBasemapOption.OPENTOPO_HIKING,
+            )
+        }
+        if (corridorEstimate != null) {
+            Button(
+                modifier = Modifier.fillMaxWidth(),
+                enabled = uiState.offlineActiveDownloads.size < com.gogogo.appgo.data.OfflineMapManager.MAX_CONCURRENT_DOWNLOADS,
+                onClick = onDownloadCorridor,
+            ) {
+                Text("沿路线一键缓存离线地图（约 ${"%.1f".format(corridorEstimate.estimatedMb)} MB · 含等高线）")
+            }
+            if (uiState.offlineMapStatus.isNotBlank()) {
+                Text(
+                    uiState.offlineMapStatus,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (uiState.offlineMapStatusIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
         OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = onClear) {
             Text("清除参考轨迹")
         }
@@ -1028,6 +1060,7 @@ private fun RecordRunningLayout(
     onPrimary: () -> Unit,
     onToggleOffRouteAlert: (Boolean) -> Unit,
     onClearReferenceRoute: () -> Unit,
+    onDownloadRouteCorridor: () -> Unit = {},
     onStartTrackBack: () -> Unit,
     onOpenSosDialog: () -> Unit,
     onAddWaypoint: (WaypointCategory, String, String, String?) -> Unit,
@@ -1263,6 +1296,7 @@ private fun RecordRunningLayout(
                 onToggle = { refExpanded = !refExpanded },
                 onToggleAlert = onToggleOffRouteAlert,
                 onClear = onClearReferenceRoute,
+                onDownloadCorridor = onDownloadRouteCorridor,
             )
         }
 

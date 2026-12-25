@@ -194,6 +194,7 @@ fun AppGoApp(viewModel: AppViewModel = viewModel()) {
                     onFrequencyChange = viewModel::setGpsLogFrequencyPerPeriod,
                     onToggleOffRouteAlert = viewModel::setOffRouteAlertEnabled,
                     onClearReferenceRoute = viewModel::clearReferenceRoute,
+                    onDownloadRouteCorridor = viewModel::downloadCorridorForReferenceRoute,
                     onStartTrackBack = viewModel::startTrackBackFromCurrent,
                     onOpenSosDialog = { sosDialogVisible = true },
                     onAddWaypoint = viewModel::addGpsWaypoint,

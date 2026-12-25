@@ -252,6 +252,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             onRegionsRefreshed = { items -> syncRegionWeathers(items, forceRefresh = false) },
         )
     }
+    private val weatherCoordinator by lazy {
+        com.gogogo.appgo.ui.coordinator.WeatherCoordinator(
+            scope = viewModelScope,
+            weatherCacheStore = weatherCacheStore,
+            uiState = _uiState,
+        )
+    }
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
 
     private var sensorStatusJob: Job? = null
@@ -837,361 +844,37 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refreshOfflineRegions() = offlineMapCoordinator.refreshRegions()
 
-    fun selectWeatherRegion(regionId: Long?) {
-        _uiState.update { state ->
-            val valid = if (regionId == null || state.regionWeathers.any { it.regionId == regionId }) regionId else null
-            state.copy(
-                selectedWeatherRegionId = valid,
-                selectedFavoriteLocationId = null,
-                isPreviewWeatherActive = false,
-            )
-        }
-    }
+    fun selectWeatherRegion(regionId: Long?) = weatherCoordinator.selectRegion(regionId)
 
-    fun selectFavoriteWeatherLocation(locationId: Long) {
-        _uiState.update { state ->
-            if (state.favoriteWeatherLocations.any { it.id == locationId }) {
-                state.copy(
-                    selectedFavoriteLocationId = locationId,
-                    selectedWeatherRegionId = null,
-                    isPreviewWeatherActive = false,
-                )
-            } else state
-        }
-    }
+    fun selectFavoriteWeatherLocation(locationId: Long) = weatherCoordinator.selectFavorite(locationId)
 
-    fun openSearchResultWeather(result: WeatherLocationResult) {
-        val existingFav = _uiState.value.favoriteWeatherLocations.firstOrNull { it.id == result.id }
-        if (existingFav != null) {
-            _uiState.update {
-                it.copy(
-                    selectedFavoriteLocationId = existingFav.id,
-                    selectedWeatherRegionId = null,
-                    isPreviewWeatherActive = false,
-                    weatherSearchQuery = "",
-                    weatherSearchResults = emptyList(),
-                )
-            }
-            if (existingFav.snapshot.updateTimeMillis <= 0L) {
-                fetchFavoriteWeatherAsync(existingFav)
-            }
-            return
-        }
-        val preview = FavoriteWeatherLocation(
-            id = result.id,
-            name = result.name,
-            subtitle = result.displaySubtitle,
-            latitude = result.latitude,
-            longitude = result.longitude,
-            elevationMeters = result.elevationMeters,
-            isLoading = true,
-        )
-        _uiState.update {
-            it.copy(
-                previewWeatherLocation = preview,
-                isPreviewWeatherActive = true,
-                selectedWeatherRegionId = null,
-                selectedFavoriteLocationId = null,
-                weatherSearchQuery = "",
-                weatherSearchResults = emptyList(),
-            )
-        }
-        fetchPreviewWeatherAsync(preview)
-    }
+    fun openSearchResultWeather(result: WeatherLocationResult) = weatherCoordinator.openSearchResult(result)
 
-    fun refreshPreviewWeather() {
-        val preview = _uiState.value.previewWeatherLocation ?: return
-        fetchPreviewWeatherAsync(preview)
-    }
+    fun refreshPreviewWeather() = weatherCoordinator.refreshPreview()
 
-    fun savePreviewWeatherAsFavorite() {
-        val preview = _uiState.value.previewWeatherLocation ?: return
-        val existing = _uiState.value.favoriteWeatherLocations.firstOrNull { it.id == preview.id }
-        if (existing != null) {
-            selectFavoriteWeatherLocation(existing.id)
-            return
-        }
-        val updated = _uiState.value.favoriteWeatherLocations + preview.copy(isLoading = false)
-        weatherCacheStore.saveFavorites(updated)
-        _uiState.update {
-            it.copy(
-                favoriteWeatherLocations = updated,
-                selectedFavoriteLocationId = preview.id,
-                selectedWeatherRegionId = null,
-                isPreviewWeatherActive = false,
-                previewWeatherLocation = null,
-            )
-        }
-    }
+    fun savePreviewWeatherAsFavorite() = weatherCoordinator.savePreviewAsFavorite()
 
-    private fun fetchPreviewWeatherAsync(preview: FavoriteWeatherLocation) {
-        _uiState.update {
-            it.copy(
-                previewWeatherLocation = (it.previewWeatherLocation ?: preview).copy(isLoading = true, errorMessage = ""),
-            )
-        }
-        viewModelScope.launch {
-            val now = System.currentTimeMillis()
-            OpenMeteoWeatherClient.fetchWeather(preview.latitude, preview.longitude, nowMillis = now)
-                .onSuccess { res ->
-                    _uiState.update { state ->
-                        if (state.previewWeatherLocation?.id == preview.id) {
-                            state.copy(
-                                previewWeatherLocation = preview.copy(
-                                    snapshot = res.snapshot,
-                                    hourly24h = res.hourly24h,
-                                    forecast7d = res.forecast7d,
-                                    isLoading = false,
-                                    errorMessage = "",
-                                ),
-                            )
-                        } else state
-                    }
-                }
-                .onFailure { err ->
-                    _uiState.update { state ->
-                        if (state.previewWeatherLocation?.id == preview.id) {
-                            state.copy(
-                                previewWeatherLocation = preview.copy(
-                                    isLoading = false,
-                                    errorMessage = err.message ?: "无法获取该地点天气",
-                                ),
-                            )
-                        } else state
-                    }
-                }
-        }
-    }
+    fun updateWeatherSearchQuery(query: String) = weatherCoordinator.updateSearchQuery(query)
 
-    fun updateWeatherSearchQuery(query: String) {
-        _uiState.update { it.copy(weatherSearchQuery = query, weatherSearchError = "") }
-    }
+    fun searchWeatherLocations(query: String = _uiState.value.weatherSearchQuery) = weatherCoordinator.searchLocations(query)
 
-    fun searchWeatherLocations(query: String = _uiState.value.weatherSearchQuery) {
-        val clean = query.trim()
-        if (clean.length < 2) {
-            _uiState.update {
-                it.copy(weatherSearchResults = emptyList(), weatherSearching = false, weatherSearchError = "请输入至少 2 个字符的地名")
-            }
-            return
-        }
-        viewModelScope.launch {
-            _uiState.update { it.copy(weatherSearching = true, weatherSearchError = "") }
-            OpenMeteoGeocodingClient.search(clean)
-                .onSuccess { list ->
-                    _uiState.update {
-                        it.copy(
-                            weatherSearching = false,
-                            weatherSearchResults = list,
-                            weatherSearchError = if (list.isEmpty()) "未找到匹配地点，请换个关键词试试" else "",
-                        )
-                    }
-                }
-                .onFailure { err ->
-                    _uiState.update {
-                        it.copy(
-                            weatherSearching = false,
-                            weatherSearchError = "查询失败：${err.message ?: "请检查网络"}",
-                        )
-                    }
-                }
-        }
-    }
+    fun addFavoriteWeatherLocation(result: WeatherLocationResult) = weatherCoordinator.addFavorite(result)
 
-    fun addFavoriteWeatherLocation(result: WeatherLocationResult) {
-        val existing = _uiState.value.favoriteWeatherLocations.firstOrNull { it.id == result.id }
-        if (existing != null) {
-            selectFavoriteWeatherLocation(existing.id)
-            return
-        }
-        val entry = FavoriteWeatherLocation(
-            id = result.id,
-            name = result.name,
-            subtitle = result.displaySubtitle,
-            latitude = result.latitude,
-            longitude = result.longitude,
-            elevationMeters = result.elevationMeters,
-        )
-        val updated = _uiState.value.favoriteWeatherLocations + entry
-        weatherCacheStore.saveFavorites(updated)
-        _uiState.update {
-            it.copy(
-                favoriteWeatherLocations = updated,
-                selectedFavoriteLocationId = entry.id,
-                selectedWeatherRegionId = null,
-                weatherSearchQuery = "",
-                weatherSearchResults = emptyList(),
-            )
-        }
-        fetchFavoriteWeatherAsync(entry)
-    }
+    fun removeFavoriteWeatherLocation(locationId: Long) = weatherCoordinator.removeFavorite(locationId)
 
-    fun removeFavoriteWeatherLocation(locationId: Long) {
-        val updated = _uiState.value.favoriteWeatherLocations.filterNot { it.id == locationId }
-        weatherCacheStore.saveFavorites(updated)
-        _uiState.update { state ->
-            state.copy(
-                favoriteWeatherLocations = updated,
-                selectedFavoriteLocationId = if (state.selectedFavoriteLocationId == locationId) null else state.selectedFavoriteLocationId,
-            )
-        }
-    }
+    fun refreshFavoriteWeatherLocation(locationId: Long) = weatherCoordinator.refreshFavorite(locationId)
 
-    fun refreshFavoriteWeatherLocation(locationId: Long) {
-        val target = _uiState.value.favoriteWeatherLocations.firstOrNull { it.id == locationId } ?: return
-        fetchFavoriteWeatherAsync(target)
-    }
+    private fun loadFavoriteWeatherLocations() = weatherCoordinator.loadFavorites()
 
-    private fun loadFavoriteWeatherLocations() {
-        val cached = weatherCacheStore.loadFavorites()
-        _uiState.update { it.copy(favoriteWeatherLocations = cached) }
-        val now = System.currentTimeMillis()
-        val staleThresholdMs = 30 * 60_000L
-        cached.forEach { fav ->
-            val stale = fav.snapshot.updateTimeMillis <= 0L || (now - fav.snapshot.updateTimeMillis) > staleThresholdMs
-            if (stale) fetchFavoriteWeatherAsync(fav)
-        }
-    }
+    fun refreshAllRegionWeathers() = weatherCoordinator.refreshAllRegions()
 
-    private fun fetchFavoriteWeatherAsync(entry: FavoriteWeatherLocation) {
-        _uiState.update { state ->
-            state.copy(
-                favoriteWeatherLocations = state.favoriteWeatherLocations.map {
-                    if (it.id == entry.id) it.copy(isLoading = true, errorMessage = "") else it
-                },
-            )
-        }
-        viewModelScope.launch {
-            val now = System.currentTimeMillis()
-            OpenMeteoWeatherClient.fetchWeather(entry.latitude, entry.longitude, nowMillis = now)
-                .onSuccess { res ->
-                    val updated = _uiState.value.favoriteWeatherLocations.map {
-                        if (it.id == entry.id) {
-                            it.copy(
-                                snapshot = res.snapshot,
-                                hourly24h = res.hourly24h,
-                                forecast7d = res.forecast7d,
-                                isLoading = false,
-                                errorMessage = "",
-                            )
-                        } else it
-                    }
-                    weatherCacheStore.saveFavorites(updated)
-                    _uiState.update { it.copy(favoriteWeatherLocations = updated) }
-                }
-                .onFailure { err ->
-                    _uiState.update { state ->
-                        state.copy(
-                            favoriteWeatherLocations = state.favoriteWeatherLocations.map {
-                                if (it.id == entry.id) {
-                                    it.copy(
-                                        isLoading = false,
-                                        errorMessage = err.message ?: "离线状态下保留上次缓存",
-                                    )
-                                } else it
-                            },
-                        )
-                    }
-                }
-        }
-    }
+    fun refreshRegionWeather(regionId: Long) = weatherCoordinator.refreshRegion(regionId)
 
-    fun refreshAllRegionWeathers() {
-        syncRegionWeathers(_uiState.value.offlineRegions, forceRefresh = true)
-        _uiState.value.favoriteWeatherLocations.forEach { fetchFavoriteWeatherAsync(it) }
-    }
-
-    fun refreshRegionWeather(regionId: Long) {
-        val target = _uiState.value.regionWeathers.firstOrNull { it.regionId == regionId } ?: return
-        fetchRegionWeatherAsync(target)
-    }
-
-    private fun syncRegionWeathers(regions: List<OfflineMapRegionItem>, forceRefresh: Boolean) {
-        val cachedMap = weatherCacheStore.loadAll()
-        val currentMap = _uiState.value.regionWeathers.associateBy { it.regionId }
-        val merged = regions.map { region ->
-            val existing = currentMap[region.id] ?: cachedMap[region.id]
-            if (existing != null) {
-                existing.copy(
-                    regionName = region.name,
-                    latitude = region.centerLat,
-                    longitude = region.centerLon,
-                )
-            } else {
-                RegionWeatherEntry(
-                    regionId = region.id,
-                    regionName = region.name,
-                    latitude = region.centerLat,
-                    longitude = region.centerLon,
-                )
-            }
-        }
-        weatherCacheStore.saveAll(merged)
-        _uiState.update { state ->
-            val selectedValid = if (state.selectedWeatherRegionId != null &&
-                merged.any { it.regionId == state.selectedWeatherRegionId }
-            ) state.selectedWeatherRegionId else null
-            state.copy(
-                regionWeathers = merged,
-                selectedWeatherRegionId = selectedValid,
-            )
-        }
-        val now = System.currentTimeMillis()
-        val staleThresholdMs = 30 * 60_000L
-        merged.forEach { entry ->
-            val isStale = entry.snapshot.updateTimeMillis <= 0L ||
-                (now - entry.snapshot.updateTimeMillis) > staleThresholdMs
-            if (forceRefresh || isStale) {
-                fetchRegionWeatherAsync(entry)
-            }
-        }
-    }
-
-    private fun fetchRegionWeatherAsync(entry: RegionWeatherEntry) {
-        if (entry.isLoading) return
-        _uiState.update { state ->
-            state.copy(
-                regionWeathers = state.regionWeathers.map {
-                    if (it.regionId == entry.regionId) it.copy(isLoading = true, errorMessage = "") else it
-                },
-            )
-        }
-        viewModelScope.launch {
-            val now = System.currentTimeMillis()
-            OpenMeteoWeatherClient.fetchWeather(entry.latitude, entry.longitude, nowMillis = now)
-                .onSuccess { result ->
-                    val updatedList = _uiState.value.regionWeathers.map {
-                        if (it.regionId == entry.regionId) {
-                            it.copy(
-                                snapshot = result.snapshot,
-                                hourly24h = result.hourly24h,
-                                forecast7d = result.forecast7d,
-                                isLoading = false,
-                                errorMessage = "",
-                            )
-                        } else it
-                    }
-                    weatherCacheStore.saveAll(updatedList)
-                    _uiState.update { it.copy(regionWeathers = updatedList) }
-                }
-                .onFailure { err ->
-                    _uiState.update { state ->
-                        state.copy(
-                            regionWeathers = state.regionWeathers.map {
-                                if (it.regionId == entry.regionId) {
-                                    it.copy(
-                                        isLoading = false,
-                                        errorMessage = err.message ?: "离线状态下保留上次缓存",
-                                    )
-                                } else it
-                            },
-                        )
-                    }
-                }
-        }
-    }
+    private fun syncRegionWeathers(regions: List<OfflineMapRegionItem>, forceRefresh: Boolean) = weatherCoordinator.syncRegionWeathers(regions, forceRefresh)
 
     fun downloadOfflineRegion(request: OfflineDownloadRequest) = offlineMapCoordinator.downloadRegion(request)
+
+    fun downloadCorridorForReferenceRoute() = offlineMapCoordinator.downloadCorridorForReferenceRoute()
 
     fun pauseOfflineRegion(regionId: Long) = offlineMapCoordinator.pauseRegion(regionId)
 

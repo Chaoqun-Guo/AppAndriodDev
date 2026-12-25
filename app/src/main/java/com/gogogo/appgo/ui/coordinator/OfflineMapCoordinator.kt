@@ -283,6 +283,39 @@ class OfflineMapCoordinator(
         )
     }
 
+    fun downloadCorridorForReferenceRoute(
+        paddingKm: Double = 2.0,
+        minZoom: Int = 10,
+        maxZoom: Int = 15,
+    ) {
+        val state = uiState.value
+        val points = state.referenceRoutePoints
+        val routeName = state.referenceRouteFileName?.removeSuffix(".gpx")?.removeSuffix(".kml")?.trim()
+            ?.ifBlank { "参考路线" } ?: "参考路线"
+        val bounds = com.gogogo.appgo.data.OfflineMapEstimator.boundsForTrack(points, paddingKm = paddingKm)
+        if (bounds == null) {
+            uiState.update {
+                it.copy(
+                    offlineMapStatus = "当前参考路线点位为空，无法生成走廊离线地图",
+                    offlineMapStatusIsError = true,
+                )
+            }
+            return
+        }
+        downloadRegion(
+            OfflineDownloadRequest(
+                name = "走廊_${routeName.take(18)}",
+                centerLat = bounds.centerLat,
+                centerLon = bounds.centerLon,
+                radiusKm = bounds.approxRadiusKm(),
+                minZoom = minZoom,
+                maxZoom = maxZoom,
+                basemap = com.gogogo.appgo.data.OfflineBasemapOption.OPENTOPO_HIKING,
+                customBounds = bounds,
+            )
+        )
+    }
+
     fun renameRegion(regionId: Long, newName: String) {
         offlineMapManager.renameRegion(
             regionId = regionId,
