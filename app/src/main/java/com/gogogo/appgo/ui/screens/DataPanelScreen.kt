@@ -62,7 +62,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
@@ -108,6 +107,7 @@ fun DataPanelScreen(
     onToggleCalibrationMode: (Boolean) -> Unit,
     onCalibrateSetNorth: () -> Unit,
     onResetCalibration: () -> Unit,
+    onShowMessage: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     var calibrationExpanded by rememberSaveable { mutableStateOf(false) }
@@ -142,6 +142,7 @@ fun DataPanelScreen(
         val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         cb?.setPrimaryClip(ClipData.newPlainText(label, content))
         copiedNotice = "已复制$label"
+        onShowMessage("已复制$label")
     }
 
     Column(
@@ -1333,7 +1334,7 @@ private fun CompassDial(
                 close()
             }
             drawPath(northLeft, color = northColor)
-            drawPath(northRight, color = Color(0xFF9E1B1B).takeIf { northColor.luminance() < 0.3f } ?: northColor.copy(alpha = 0.72f))
+            drawPath(northRight, color = sem.compassNorthShadow)
             drawPath(southLeft, color = southLight)
             drawPath(southRight, color = southDark)
 

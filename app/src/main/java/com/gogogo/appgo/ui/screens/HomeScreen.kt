@@ -637,12 +637,12 @@ fun HomeScreen(
                     }
                 }
 
-                // ONE-TAP GLOVE-FRIENDLY START ACTIONS
+                // ONE-TAP GLOVE-FRIENDLY START ACTIONS (aligned with AppRadii.Control & balanced 48dp/44dp height)
                 Button(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp),
-                    shape = RoundedCornerShape(14.dp),
+                        .height(48.dp),
+                    shape = RoundedCornerShape(12.dp),
                     onClick = {
                         if (uiState.gpsLogFileName.isBlank()) {
                             onFileNameChange(previewName.removeSuffix(".gpx"))
@@ -650,13 +650,17 @@ fun HomeScreen(
                         onStartAutoRecord()
                     },
                 ) {
-                    Text(androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.record_start_auto_btn), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text(
+                        androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.record_start_auto_btn),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
                 OutlinedButton(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(44.dp),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
                     onClick = {
                         if (uiState.gpsLogFileName.isBlank()) {
                             onFileNameChange(previewName.removeSuffix(".gpx"))
@@ -664,7 +668,10 @@ fun HomeScreen(
                         onEnterMode(GpsLogMode.MANUAL)
                     },
                 ) {
-                    Text(stringResource(R.string.record_mode_manual))
+                    Text(
+                        stringResource(R.string.record_mode_manual),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
                 }
 
                 if (uiState.gpsLogStatus.isNotBlank()) {

@@ -36,8 +36,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import com.gogogo.appgo.ui.theme.AppMotion
@@ -165,6 +169,28 @@ fun AppGoApp(viewModel: AppViewModel = viewModel()) {
     }
 
     val snackbarHostState = remember { SnackbarHostState() }
+    val uiScope = rememberCoroutineScope()
+    var pendingDeleteNames by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val showNotice: (String) -> Unit = { msg ->
+        uiScope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(message = msg, duration = SnackbarDuration.Short)
+        }
+    }
+    val requestUndoableDelete: (String) -> Unit = { fileName ->
+        pendingDeleteNames = pendingDeleteNames + fileName
+        uiScope.launch {
+            val result = snackbarHostState.showSnackbar(
+                message = "已删除「${fileName.removeSuffix(".gpx")}」",
+                actionLabel = "撤销",
+                duration = SnackbarDuration.Short,
+            )
+            pendingDeleteNames = pendingDeleteNames - fileName
+            if (result != SnackbarResult.ActionPerformed) {
+                viewModel.deleteGpsLogFile(fileName)
+            }
+        }
+    }
     AppGoTheme(
         themeMode = uiState.settings.themeMode,
         dynamicColor = true,
@@ -250,7 +276,8 @@ fun AppGoApp(viewModel: AppViewModel = viewModel()) {
                     onSharePoster = viewModel::shareTrackPoster,
                     onExportFile = viewModel::exportGpsLogFile,
                     onExportFileToUri = viewModel::exportGpsLogFileToUri,
-                    onDeleteFile = viewModel::deleteGpsLogFile,
+                    onDeleteFile = requestUndoableDelete,
+                    hiddenFileNames = pendingDeleteNames,
                     onImportPathChange = viewModel::updateGpsLogImportPath,
                     onImportFile = viewModel::importGpsLogFile,
                     onImportFileFromUri = viewModel::importGpsLogFileFromUri,
@@ -265,6 +292,7 @@ fun AppGoApp(viewModel: AppViewModel = viewModel()) {
                     onToggleCalibrationMode = viewModel::setCompassCalibrationMode,
                     onCalibrateSetNorth = viewModel::calibrateCompassSetCurrentAsNorth,
                     onResetCalibration = viewModel::resetCompassCalibration,
+                    onShowMessage = showNotice,
                 )
 
                 AppDestination.WEATHER -> WeatherScreen(

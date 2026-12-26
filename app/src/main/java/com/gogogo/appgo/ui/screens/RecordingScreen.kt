@@ -92,7 +92,9 @@ import com.gogogo.appgo.data.OfflineMapEstimator
 import com.gogogo.appgo.domain.navigation.TrackCleaner
 import com.gogogo.appgo.model.GpsTrackPoint
 import com.gogogo.appgo.ui.AppUiState
+import com.gogogo.appgo.ui.common.AppEmptyState
 import com.gogogo.appgo.ui.common.CollapsibleSectionCard
+import com.gogogo.appgo.ui.theme.AppRadii
 import com.gogogo.appgo.ui.common.MapLibreTrackView
 import com.gogogo.appgo.ui.common.OfflineMapPickerDialog
 import com.gogogo.appgo.ui.theme.appSemanticColors
@@ -124,6 +126,7 @@ fun RecordingScreen(
     onExportFile: (String) -> Unit,
     onExportFileToUri: (String, Uri) -> Unit,
     onDeleteFile: (String) -> Unit,
+    hiddenFileNames: Set<String> = emptySet(),
     onImportPathChange: (String) -> Unit,
     onImportFile: (Boolean) -> Unit,
     onImportFileFromUri: (Uri, Boolean) -> Unit,
@@ -247,8 +250,9 @@ fun RecordingScreen(
                 }
                 OutlinedButton(
                     onClick = onRefreshFiles,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                ) { Text(stringResource(R.string.action_refresh)) }
+                    shape = RoundedCornerShape(AppRadii.Control),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                ) { Text(stringResource(R.string.action_refresh), style = MaterialTheme.typography.labelLarge) }
             }
         }
 
@@ -396,9 +400,23 @@ fun RecordingScreen(
                 onValueChange = { searchQuery = it },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(AppRadii.MD),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+                leadingIcon = { Text("🔎", style = MaterialTheme.typography.bodyMedium) },
+                trailingIcon = if (searchQuery.isNotEmpty()) {
+                    {
+                        Text(
+                            "✕",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable { searchQuery = "" }
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                    }
+                } else null,
                 placeholder = { Text("搜索轨迹名称或地点...") },
             )
             Row(
@@ -430,10 +448,11 @@ fun RecordingScreen(
             }
         }
 
-        val displayedFiles = remember(uiState.gpsLogFiles, searchQuery, sortMode) {
+        val displayedFiles = remember(uiState.gpsLogFiles, hiddenFileNames, searchQuery, sortMode) {
             val q = searchQuery.trim().lowercase()
-            val filtered = if (q.isBlank()) uiState.gpsLogFiles else {
-                uiState.gpsLogFiles.filter {
+            val visible = uiState.gpsLogFiles.filterNot { it.name in hiddenFileNames }
+            val filtered = if (q.isBlank()) visible else {
+                visible.filter {
                     it.name.lowercase().contains(q) || it.locationLabel.lowercase().contains(q)
                 }
             }
@@ -446,27 +465,22 @@ fun RecordingScreen(
 
         // Clean expandable file list
         if (displayedFiles.isEmpty()) {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(24.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        if (uiState.gpsLogFiles.isEmpty()) {
-                            "暂无 GPX 历史文件\n前往「记录」开始录制，或展开上方导入"
-                        } else {
-                            "未找到匹配「$searchQuery」的轨迹记录"
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+            if (searchQuery.isNotBlank()) {
+                AppEmptyState(
+                    iconSymbol = "🔎",
+                    title = "未找到匹配轨迹",
+                    description = "没有名称或地点包含「$searchQuery」的历史记录。",
+                    actionLabel = "清除搜索",
+                    onAction = { searchQuery = "" },
+                )
+            } else {
+                AppEmptyState(
+                    iconSymbol = "🥾",
+                    title = "暂无 GPX 历史文件",
+                    description = "前往「记录」开始录制，或展开上方「导入轨迹文件」。",
+                    actionLabel = "刷新列表",
+                    onAction = onRefreshFiles,
+                )
             }
         } else {
             LazyColumn(
@@ -574,9 +588,10 @@ fun RecordingScreen(
                                 }
                                 OutlinedButton(
                                     onClick = { onOpenDetail(item.name) },
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    shape = RoundedCornerShape(AppRadii.Control),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                 ) {
-                                    Text(stringResource(R.string.action_preview), style = MaterialTheme.typography.labelMedium)
+                                    Text(stringResource(R.string.action_preview), style = MaterialTheme.typography.labelLarge)
                                 }
                                 Text(
                                     text = if (isExpanded) "▾" else "▸",
@@ -691,7 +706,7 @@ fun RecordingScreen(
         AlertDialog(
             onDismissRequest = { pendingDeleteFile = null },
             title = { Text(stringResource(R.string.history_delete_title)) },
-            text = { Text("确定要删除 GPX 文件「$fileName」吗？此操作无法撤销。") },
+            text = { Text("确定要删除 GPX 文件「$fileName」吗？删除后可在底部提示条点击「撤销」。") },
             confirmButton = {
                 Button(
                     onClick = {
