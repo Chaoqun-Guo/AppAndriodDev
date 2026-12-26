@@ -79,6 +79,10 @@ import com.gogogo.appgo.ui.screens.WeatherScreen
 import com.gogogo.appgo.ui.theme.AppGoTheme
 
 class MainActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.gogogo.appgo.ui.theme.AppLanguageHelper.wrapBaseContext(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         com.gogogo.appgo.data.CrashLogStore.install(filesDir)

@@ -189,4 +189,10 @@
     <string name="profile_offline_lon_label">Center longitude</string>
     <string name="profile_offline_radius_label">Radius (1–50 km)</string>
     <string name="profile_offline_rename_label">New region name</string>
+
+    <!-- In-app language switcher -->
+    <string name="profile_language_label">App Language</string>
+    <string name="lang_system">System</string>
+    <string name="lang_zh">简体中文</string>
+    <string name="lang_en">English</string>
 </resources>

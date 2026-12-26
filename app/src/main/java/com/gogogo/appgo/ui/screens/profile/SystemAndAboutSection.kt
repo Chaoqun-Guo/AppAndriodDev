@@ -222,6 +222,33 @@ internal fun SystemSettingsSection(
                     )
                 }
             }
+            val langCtx = LocalContext.current
+            var currentLangTag by remember {
+                mutableStateOf(com.gogogo.appgo.ui.theme.AppLanguageHelper.currentLanguageTag(langCtx))
+            }
+            Text(
+                stringResource(R.string.profile_language_label),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                com.gogogo.appgo.ui.theme.AppLanguageOption.entries.forEach { opt ->
+                    val label = when (opt) {
+                        com.gogogo.appgo.ui.theme.AppLanguageOption.SYSTEM -> stringResource(R.string.lang_system)
+                        com.gogogo.appgo.ui.theme.AppLanguageOption.ZH -> stringResource(R.string.lang_zh)
+                        com.gogogo.appgo.ui.theme.AppLanguageOption.EN -> stringResource(R.string.lang_en)
+                    }
+                    AssistChip(
+                        onClick = {
+                            currentLangTag = opt.tag
+                            com.gogogo.appgo.ui.theme.AppLanguageHelper.applyLanguage(langCtx, opt.tag)
+                        },
+                        label = { Text(label) },
+                        border = if (currentLangTag == opt.tag) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                        else AssistChipDefaults.assistChipBorder(enabled = true),
+                    )
+                }
+            }
             HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
             Row(
                 modifier = Modifier.fillMaxWidth(),
