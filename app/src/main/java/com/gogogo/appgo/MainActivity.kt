@@ -81,6 +81,7 @@ import com.gogogo.appgo.ui.theme.AppGoTheme
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        com.gogogo.appgo.data.CrashLogStore.install(filesDir)
         enableEdgeToEdge()
         setContent {
             AppGoApp()

@@ -24,15 +24,28 @@ class AppBackupManagerTest {
             photoDir.resolve("wpt_1.jpg").writeBytes(byteArrayOf(1, 2, 3, 4))
 
             val baos = ByteArrayOutputStream()
-            val exported = AppBackupManager.exportToZip(srcDir, baos).getOrThrow()
+            val configPayload = """{"theme":"DARK","offRouteMeters":25}""".toByteArray()
+            val exported = AppBackupManager.exportToZip(
+                srcDir,
+                baos,
+                extraConfigEntries = mapOf("app_config.json" to configPayload),
+            ).getOrThrow()
             assertEquals(1, exported.gpxCount)
             assertEquals(1, exported.photoCount)
+            assertEquals(1, exported.configCount)
 
-            val restored = AppBackupManager.restoreFromZip(dstDir, ByteArrayInputStream(baos.toByteArray())).getOrThrow()
+            val restoredConfigs = mutableMapOf<String, String>()
+            val restored = AppBackupManager.restoreFromZip(
+                dstDir,
+                ByteArrayInputStream(baos.toByteArray()),
+                onConfigEntry = { name, bytes -> restoredConfigs[name] = bytes.decodeToString() },
+            ).getOrThrow()
             assertEquals(1, restored.gpxCount)
             assertEquals(1, restored.photoCount)
+            assertEquals(1, restored.configCount)
             assertEquals("<gpx/>", dstDir.resolve("gps_logs/hike.gpx").readText())
             assertTrue(dstDir.resolve("waypoint_photos/wpt_1.jpg").exists())
+            assertEquals("""{"theme":"DARK","offRouteMeters":25}""", restoredConfigs["app_config.json"])
         } finally {
             srcDir.deleteRecursively()
             dstDir.deleteRecursively()

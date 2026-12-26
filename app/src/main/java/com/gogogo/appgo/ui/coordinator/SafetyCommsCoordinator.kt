@@ -1,12 +1,16 @@
 package com.gogogo.appgo.ui.coordinator
 
 import android.app.Application
+import android.content.Context
 import android.net.Uri
 import android.util.Patterns
 import com.gogogo.appgo.data.AppBackupManager
 import com.gogogo.appgo.domain.share.SmtpEmailSender
+import com.gogogo.appgo.model.AppThemeMode
 import com.gogogo.appgo.model.ServiceIntegrationConfig
 import com.gogogo.appgo.ui.AppUiState
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -160,13 +164,32 @@ class SafetyCommsCoordinator(
     fun exportBackupToUri(uri: Uri) {
         scope.launch(Dispatchers.IO) {
             val result = runCatching {
+                val state = uiState.value
+                val configJson = JSONObject().apply {
+                    put("themeMode", state.settings.themeMode.name)
+                    put("offRouteAlertEnabled", state.settings.offRouteAlertEnabled)
+                    put("offRouteThresholdMeters", state.settings.offRouteThresholdMeters)
+                    put("voiceMilestonesEnabled", state.settings.voiceMilestonesEnabled)
+                    put("panelRefreshIntervalSeconds", state.settings.panelRefreshIntervalSeconds)
+                    put("bottomNavOrder", JSONArray(state.settings.bottomNavOrder))
+                    put("profileHeightCm", state.profile.heightCm)
+                    put("profileWeightKg", state.profile.weightKg)
+                    put("profileAge", state.profile.age)
+                    put("profilePreferences", state.profile.preferences)
+                    put("shareRecipientEmails", JSONArray(state.profile.shareRecipientEmails))
+                }
+                val extras = mutableMapOf("app_config.json" to configJson.toString().toByteArray(Charsets.UTF_8))
+                val weatherPrefs = app.getSharedPreferences("region_weather_cache", Context.MODE_PRIVATE)
+                weatherPrefs.getString("favorite_weather_locations_json", null)?.takeIf { it.isNotBlank() }?.let { favRaw ->
+                    extras["weather_favorites.json"] = favRaw.toByteArray(Charsets.UTF_8)
+                }
                 val out = app.contentResolver.openOutputStream(uri) ?: error("无法写入目标文件")
-                out.use { AppBackupManager.exportToZip(app.filesDir, it).getOrThrow() }
+                out.use { AppBackupManager.exportToZip(app.filesDir, it, extraConfigEntries = extras).getOrThrow() }
             }
             result.onSuccess { summary ->
                 uiState.update {
                     it.copy(
-                        backupStatus = "备份成功：${summary.gpxCount} 条轨迹、${summary.photoCount} 张航点照片（不含加密密码）",
+                        backupStatus = "备份成功：${summary.gpxCount} 条轨迹、${summary.photoCount} 张航点照片、${summary.configCount} 项配置（不含加密密码）",
                         backupStatusIsError = false,
                     )
                 }
@@ -182,12 +205,28 @@ class SafetyCommsCoordinator(
         scope.launch(Dispatchers.IO) {
             val result = runCatching {
                 val input = app.contentResolver.openInputStream(uri) ?: error("无法读取备份文件")
-                input.use { AppBackupManager.restoreFromZip(app.filesDir, it).getOrThrow() }
+                val restoredConfigs = mutableMapOf<String, String>()
+                val summary = input.use {
+                    AppBackupManager.restoreFromZip(
+                        app.filesDir,
+                        it,
+                        onConfigEntry = { name, bytes -> restoredConfigs[name] = bytes.decodeToString() },
+                    ).getOrThrow()
+                }
+                restoredConfigs["app_config.json"]?.let { applyRestoredAppConfig(it) }
+                restoredConfigs["weather_favorites.json"]?.let { favRaw ->
+                    app.getSharedPreferences("region_weather_cache", Context.MODE_PRIVATE)
+                        .edit()
+                        .putString("favorite_weather_locations_json", favRaw)
+                        .apply()
+                }
+                summary
             }
             result.onSuccess { summary ->
+                persistSettings()
                 uiState.update {
                     it.copy(
-                        backupStatus = "恢复成功：${summary.gpxCount} 条轨迹、${summary.photoCount} 张航点照片",
+                        backupStatus = "恢复成功：${summary.gpxCount} 条轨迹、${summary.photoCount} 张航点照片、${summary.configCount} 项配置",
                         backupStatusIsError = false,
                     )
                 }
@@ -196,6 +235,42 @@ class SafetyCommsCoordinator(
                 uiState.update {
                     it.copy(backupStatus = "恢复失败: ${err.message ?: "文件损坏或格式不符"}", backupStatusIsError = true)
                 }
+            }
+        }
+    }
+
+    private fun applyRestoredAppConfig(rawJson: String) {
+        runCatching {
+            val o = JSONObject(rawJson)
+            uiState.update { state ->
+                val theme = o.optString("themeMode").takeIf { it.isNotBlank() }?.let {
+                    runCatching { AppThemeMode.valueOf(it) }.getOrNull()
+                } ?: state.settings.themeMode
+                val navArr = o.optJSONArray("bottomNavOrder")
+                val navOrder = if (navArr != null && navArr.length() > 0) {
+                    buildList { for (i in 0 until navArr.length()) add(navArr.optString(i)) }.filter { it.isNotBlank() }
+                } else state.settings.bottomNavOrder
+                val emailArr = o.optJSONArray("shareRecipientEmails")
+                val emails = if (emailArr != null) {
+                    buildList { for (i in 0 until emailArr.length()) add(emailArr.optString(i)) }.filter { it.isNotBlank() }
+                } else state.profile.shareRecipientEmails
+                state.copy(
+                    settings = state.settings.copy(
+                        themeMode = theme,
+                        offRouteAlertEnabled = o.optBoolean("offRouteAlertEnabled", state.settings.offRouteAlertEnabled),
+                        offRouteThresholdMeters = o.optInt("offRouteThresholdMeters", state.settings.offRouteThresholdMeters).coerceIn(10, 200),
+                        voiceMilestonesEnabled = o.optBoolean("voiceMilestonesEnabled", state.settings.voiceMilestonesEnabled),
+                        panelRefreshIntervalSeconds = o.optInt("panelRefreshIntervalSeconds", state.settings.panelRefreshIntervalSeconds).coerceIn(1, 30),
+                        bottomNavOrder = navOrder.ifEmpty { state.settings.bottomNavOrder },
+                    ),
+                    profile = state.profile.copy(
+                        heightCm = o.optInt("profileHeightCm", state.profile.heightCm).coerceIn(100, 240),
+                        weightKg = o.optInt("profileWeightKg", state.profile.weightKg).coerceIn(30, 200),
+                        age = o.optInt("profileAge", state.profile.age).coerceIn(10, 110),
+                        preferences = o.optString("profilePreferences", state.profile.preferences),
+                        shareRecipientEmails = emails,
+                    ),
+                )
             }
         }
     }

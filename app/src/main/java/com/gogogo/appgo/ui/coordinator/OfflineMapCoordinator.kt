@@ -58,7 +58,28 @@ class OfflineMapCoordinator(
         offlineMapManager.listRegions(
             onResult = { items ->
                 val summaries = OfflineElevationCache.loadAllSummaries(app)
-                uiState.update { it.copy(offlineRegions = items, offlineRegionElevations = summaries) }
+                uiState.update { state ->
+                    // Prune stale active download entries whose region completed or disappeared
+                    val activePruned = state.offlineActiveDownloads.filter { (id, _) ->
+                        val item = items.firstOrNull { it.id == id }
+                        id < 0L || (item != null && !item.isComplete)
+                    }
+                    val incompleteIdle = items.count {
+                        !it.isComplete && it.requiredResources > 0L && !activePruned.containsKey(it.id)
+                    }
+                    val nextStatus = if (state.offlineMapStatus.isBlank() && incompleteIdle > 0) {
+                        "检测到 $incompleteIdle 个未完成的离线区域，展开卡片可点击「续传」"
+                    } else {
+                        state.offlineMapStatus
+                    }
+                    state.copy(
+                        offlineRegions = items,
+                        offlineRegionElevations = summaries,
+                        offlineActiveDownloads = activePruned,
+                        offlineMapDownloading = activePruned.isNotEmpty(),
+                        offlineMapStatus = nextStatus,
+                    )
+                }
                 onRegionsRefreshed(items)
                 syncRegionElevations(items)
             },

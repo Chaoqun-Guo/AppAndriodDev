@@ -269,7 +269,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             uiState = _uiState,
             persistSettings = ::persistSettings,
             buildSosMessage = ::buildCurrentSosMessage,
-            onBackupRestored = ::refreshGpsLogFiles,
+            onBackupRestored = {
+                persistProfile()
+                refreshGpsLogFiles()
+                loadFavoriteWeatherLocations()
+            },
         )
     }
     private val trackHistoryCoordinator by lazy {
