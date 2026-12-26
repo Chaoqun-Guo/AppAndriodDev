@@ -395,4 +395,18 @@
     <string name="act_trail">Trail</string>
     <string name="act_climb">Climb</string>
     <string name="act_camp">Camp</string>
+    <string name="hike_plan_title">Hike Difficulty &amp; Supply Plan</string>
+    <string name="hike_plan_diff_easy">Easy</string>
+    <string name="hike_plan_diff_mod">Moderate</string>
+    <string name="hike_plan_diff_hard">Hard</string>
+    <string name="hike_plan_diff_expert">Expert</string>
+    <string name="hike_plan_subtitle">%1$s (%2$d) · Est. %3$s · Water %4$sL</string>
+    <string name="hike_plan_naismith">Naismith ETA</string>
+    <string name="hike_plan_tobler">Tobler ETA</string>
+    <string name="hike_plan_max_slope">Max Grade</string>
+    <string name="hike_plan_calories">Est. Energy</string>
+    <string name="hike_plan_water">Rec. Water</string>
+    <string name="hike_plan_diff">Difficulty</string>
+    <string name="hike_plan_sunset_ok">Depart now → ETA %1$s (%2$d min before sunset)</string>
+    <string name="hike_plan_sunset_late">Depart now → ETA %1$s (%2$d min after sunset — bring headlamp)</string>
 </resources>

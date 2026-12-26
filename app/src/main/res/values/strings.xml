@@ -395,4 +395,18 @@
     <string name="act_trail">越野</string>
     <string name="act_climb">攀登</string>
     <string name="act_camp">露营</string>
+    <string name="hike_plan_title">行程难度与补给规划</string>
+    <string name="hike_plan_diff_easy">轻松</string>
+    <string name="hike_plan_diff_mod">中等</string>
+    <string name="hike_plan_diff_hard">困难</string>
+    <string name="hike_plan_diff_expert">高难</string>
+    <string name="hike_plan_subtitle">%1$s (%2$d) · 预估 %3$s · 饮水 %4$sL</string>
+    <string name="hike_plan_naismith">Naismith 用时</string>
+    <string name="hike_plan_tobler">Tobler 用时</string>
+    <string name="hike_plan_max_slope">最陡坡度</string>
+    <string name="hike_plan_calories">预计热量</string>
+    <string name="hike_plan_water">建议饮水</string>
+    <string name="hike_plan_diff">难度指数</string>
+    <string name="hike_plan_sunset_ok">若此刻出发预计 %1$s 抵达（日落前余 %2$d 分钟）</string>
+    <string name="hike_plan_sunset_late">若此刻出发预计 %1$s 抵达（日落后约 %2$d 分钟，务必带头灯）</string>
 </resources>

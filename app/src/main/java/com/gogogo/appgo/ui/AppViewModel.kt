@@ -590,6 +590,27 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun buildCurrentSosMessage(): String {
         val state = _uiState.value
+        val batPct = state.batteryPercent ?: runCatching {
+            val bm = getApplication<Application>().getSystemService(Context.BATTERY_SERVICE) as android.os.BatteryManager
+            bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY).takeIf { it in 0..100 }
+        }.getOrNull()
+        val runtimeText = if (batPct != null) {
+            val est = com.gogogo.appgo.domain.system.RuntimeEstimator.estimate(
+                battery = com.gogogo.appgo.domain.system.BatteryHealthSnapshot(
+                    levelPercent = batPct,
+                    isCharging = false,
+                    temperatureCelsius = null,
+                    currentNowMa = null,
+                    chargeCounterMah = null,
+                    powerSaveMode = false,
+                    batteryOptimizationIgnored = state.batteryOptimizationIgnored,
+                ),
+                activeSamplingSeconds = state.gpsLogPeriodSeconds,
+                bleConnected = state.bleHeartRate.connectionState == com.gogogo.appgo.service.BleHrConnectionState.CONNECTED,
+                keepScreenOn = false,
+            )
+            com.gogogo.appgo.domain.system.RuntimeEstimator.formatHoursCompact(est.activeHours)
+        } else null
         return SosHelper.formatSosMessage(
             SosPayload(
                 latitude = state.currentLatitude,
@@ -601,6 +622,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 fileName = state.gpsLogCurrentFile,
                 offRouteDistanceMeters = state.offRouteDistanceMeters,
                 isOffline = state.isOffline,
+                batteryPercent = batPct,
+                estimatedRuntimeText = runtimeText,
+                pressureHpa = state.currentPressureHpa ?: state.weather.pressureHpa,
             )
         )
     }

@@ -1,5 +1,6 @@
 package com.gogogo.appgo.domain.safety
 
+import com.gogogo.appgo.domain.navigation.CoordFormatter
 import com.gogogo.appgo.domain.replay.ReplayDomain
 import java.time.Instant
 import java.time.ZoneId
@@ -19,6 +20,9 @@ data class SosPayload(
     val fileName: String?,
     val offRouteDistanceMeters: Double?,
     val isOffline: Boolean,
+    val batteryPercent: Int? = null,
+    val estimatedRuntimeText: String? = null,
+    val pressureHpa: Float? = null,
     val timestampMillis: Long = System.currentTimeMillis(),
 )
 
@@ -42,6 +46,8 @@ object SosHelper {
                 val latStr = String.format(Locale.US, "%.6f", payload.latitude)
                 val lonStr = String.format(Locale.US, "%.6f", payload.longitude)
                 appendLine("坐标 (WGS-84): $latStr, $lonStr")
+                appendLine("DMS: ${CoordFormatter.formatDms(payload.latitude, payload.longitude)}")
+                appendLine("UTM: ${CoordFormatter.formatUtm(payload.latitude, payload.longitude)}")
                 appendLine("地图链接: https://www.openstreetmap.org/?mlat=$latStr&mlon=$lonStr#map=16/$latStr/$lonStr")
             } else {
                 appendLine("坐标: 暂未获取 GPS 定位")
@@ -49,8 +55,15 @@ object SosHelper {
             payload.altitudeMeters?.takeIf { it.isFinite() }?.let { alt ->
                 appendLine("海拔: ${String.format(Locale.US, "%.0f", alt)} m")
             }
+            payload.pressureHpa?.takeIf { it.isFinite() && it > 300f }?.let { hpa ->
+                appendLine("气压: ${String.format(Locale.US, "%.1f", hpa)} hPa")
+            }
             payload.accuracyMeters?.takeIf { it.isFinite() }?.let { acc ->
                 appendLine("定位精度: ±${String.format(Locale.US, "%.0f", acc)} m")
+            }
+            payload.batteryPercent?.takeIf { it in 0..100 }?.let { pct ->
+                val runtimePart = payload.estimatedRuntimeText?.takeIf { it.isNotBlank() }?.let { "（预计可续航 $it）" } ?: ""
+                appendLine("剩余电量: $pct%$runtimePart")
             }
             if (payload.addressText.isNotBlank()) {
                 appendLine("参考位置: ${payload.addressText}")
