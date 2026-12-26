@@ -1052,11 +1052,11 @@ private fun ReferenceRouteDrawer(
             }
         )
         if (tb != null) {
-            append(" · 返航 ${formatDistance(tb.distanceToStartMeters)} ${azimuthDirection(tb.bearingToStartDegrees)}")
+            append(" · 返航 ${formatDistance(tb.distanceToStartMeters, uiState.settings.unitSystem)} ${azimuthDirection(tb.bearingToStartDegrees)}")
         }
         val prog = uiState.routeProgress
         if (prog != null) {
-            append(" · 剩 ${formatDistance(prog.remainingDistanceMeters)}")
+            append(" · 剩 ${formatDistance(prog.remainingDistanceMeters, uiState.settings.unitSystem)}")
         }
     }
     CollapsibleSectionCard(
@@ -1073,6 +1073,8 @@ private fun ReferenceRouteDrawer(
                 LinearProgressIndicator(
                     progress = { prog.progressFraction.coerceIn(0f, 1f) },
                     modifier = Modifier.fillMaxWidth(),
+                    gapSize = 0.dp,
+                    drawStopIndicator = {},
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1082,6 +1084,38 @@ private fun ReferenceRouteDrawer(
                     LiveStatCell(Modifier.weight(1f), "剩余距离", formatDistance(prog.remainingDistanceMeters, uiState.settings.unitSystem))
                     LiveStatCell(Modifier.weight(1f), "剩余爬升", com.gogogo.appgo.ui.common.formatAltitude(prog.remainingElevationGainMeters, uiState.settings.unitSystem))
                     LiveStatCell(Modifier.weight(1f), "预估剩余", etaText)
+                }
+                val remSec = prog.estimatedRemainingSeconds
+                val sunsetText = uiState.weather.sunsetTimeText
+                if (remSec != null && remSec > 0L && sunsetText.contains(":")) {
+                    val parts = sunsetText.split(":")
+                    val sh = parts.getOrNull(0)?.trim()?.toIntOrNull()
+                    val sm = parts.getOrNull(1)?.trim()?.toIntOrNull()
+                    if (sh != null && sm != null && sh in 0..23 && sm in 0..59) {
+                        val now = java.time.LocalTime.now()
+                        val eta = now.plusSeconds(remSec)
+                        val etaStr = "%02d:%02d".format(eta.hour, eta.minute)
+                        val sunsetSec = java.time.LocalTime.of(sh, sm).toSecondOfDay().toLong()
+                        val marginMin = ((sunsetSec - (now.toSecondOfDay().toLong() + remSec)) / 60L).toInt()
+                        val sem = appSemanticColors()
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (marginMin >= 0) sem.safeBg else sem.warnBg,
+                        ) {
+                            Text(
+                                text = if (marginMin >= 0) {
+                                    androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.hike_plan_sunset_ok, etaStr, marginMin)
+                                } else {
+                                    androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.hike_plan_sunset_late, etaStr, -marginMin)
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (marginMin >= 0) sem.safe else sem.warn,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                            )
+                        }
+                    }
                 }
             }
         }
