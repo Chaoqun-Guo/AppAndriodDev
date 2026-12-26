@@ -152,6 +152,79 @@ private fun wxUvSeverity(uv: Float?): WxSeverity = when {
     else -> WxSeverity.SAFE
 }
 
+private fun isZhLocale(context: android.content.Context): Boolean =
+    context.resources.configuration.locales[0].language.startsWith("zh", ignoreCase = true)
+
+private fun localizeWxLabel(raw: String, isZh: Boolean): String {
+    if (isZh) return raw
+    return raw
+        .replace("大部晴朗", "Mostly Clear")
+        .replace("雷暴伴冰雹", "Thunderstorm & Hail")
+        .replace("冻毛毛雨", "Freezing Drizzle")
+        .replace("雷阵雨", "Thunderstorm")
+        .replace("毛毛雨", "Drizzle")
+        .replace("多云", "Cloudy")
+        .replace("晴", "Clear")
+        .replace("阴", "Overcast")
+        .replace("雾", "Fog")
+        .replace("冻雨", "Freezing Rain")
+        .replace("小雨", "Light Rain")
+        .replace("中雨", "Moderate Rain")
+        .replace("大雨", "Heavy Rain")
+        .replace("阵雨", "Showers")
+        .replace("小雪", "Light Snow")
+        .replace("中雪", "Moderate Snow")
+        .replace("大雪", "Heavy Snow")
+        .replace("阵雪", "Snow Showers")
+        .replace("未知", "Unknown")
+        .replace("实时天气", "Live")
+        .replace("等待联网更新", "Offline · Waiting")
+}
+
+private fun localizeDaylightCountdown(label: String, isZh: Boolean): String {
+    if (isZh) return label
+    return label
+        .replace("距日落", "Sunset in")
+        .replace("距日出", "Sunrise in")
+        .replace("已日落", "Past sunset")
+        .replace("日出前", "Before sunrise")
+}
+
+private fun localizeAdvisory(advice: OutdoorWeatherAdvisory, isZh: Boolean): OutdoorWeatherAdvisory {
+    if (isZh) return advice
+    val title = when (advice.title) {
+        "雷暴风险" -> "Thunderstorm Risk"
+        "强风警示" -> "High Wind Alert"
+        "阵风注意" -> "Gusty Winds"
+        "降水概率高" -> "High Rain Chance"
+        "低温防失温" -> "Cold / Hypothermia"
+        "高温补水" -> "Heat & Hydration"
+        "强紫外线" -> "High UV"
+        "能见度偏低" -> "Low Visibility"
+        "低温结冰" -> "Freezing / Ice Risk"
+        "注意降雨" -> "Rain Expected"
+        "强降水风险" -> "Heavy Rain Risk"
+        "适宜户外" -> "Good Conditions"
+        else -> advice.title
+    }
+    val detail = when (advice.title) {
+        "雷暴风险" -> "Thunderstorms possible in next 12h. Avoid ridges, lone trees & exposed peaks."
+        "强风警示" -> "Strong winds detected. Secure tent lines and watch for wind chill on passes."
+        "阵风注意" -> "Noticeable wind chill. Bring a windproof outer layer."
+        "降水概率高" -> "High chance of rain in next 6h. Pack rain gear and avoid low creek beds."
+        "低温防失温" -> "Cold temperatures ahead. Stay insulated and keep base layers dry."
+        "高温补水" -> "High temperatures. Increase water and electrolyte intake."
+        "强紫外线" -> "High UV index. Use sunscreen, hat, and sunglasses."
+        "能见度偏低" -> "Low visibility. Enable offline GPS track navigation."
+        "低温结冰" -> "Sub-zero low expected; watch for icy trails early/late."
+        "注意降雨" -> "Rain likely; bring waterproof layers."
+        "强降水风险" -> "Heavy precipitation expected; avoid creek crossings."
+        "适宜户外" -> "Weather looks steady overall. Stay alert for local mountain shifts."
+        else -> advice.detail
+    }
+    return advice.copy(title = title, detail = detail)
+}
+
 private fun wxEmoji(label: String): String = when {
     label.contains("雷") -> "⛈"
     label.contains("雪") -> "❄"
@@ -575,8 +648,11 @@ fun WeatherScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        val isZh = isZhLocale(androidx.compose.ui.platform.LocalContext.current)
                         Text(
-                            if (activeLoading && activeSnapshot.updateTimeMillis <= 0L) "正在获取天气..." else activeSnapshot.source,
+                            if (activeLoading && activeSnapshot.updateTimeMillis <= 0L) {
+                                if (isZh) "正在获取天气..." else "Fetching weather..."
+                            } else localizeWxLabel(activeSnapshot.source, isZh),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Medium,
@@ -715,8 +791,9 @@ fun WeatherScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                                 if (countdown != null) {
+                                    val isZh = isZhLocale(androidx.compose.ui.platform.LocalContext.current)
                                     Text(
-                                        countdown.label,
+                                        localizeDaylightCountdown(countdown.label, isZh),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = if (countdown.isApproachingSunset) FontWeight.SemiBold else FontWeight.Normal,
                                         color = if (countdown.isApproachingSunset) appSemanticColors().warn
@@ -838,8 +915,9 @@ fun WeatherScreen(
             val summary = if (tomorrow != null) {
                 val dl = formatDaylightSeconds(tomorrow.daylightDurationSeconds)
                     ?: computeDaylightDuration(tomorrow.sunriseTimeText, tomorrow.sunsetTimeText)
+                val isZh = isZhLocale(androidx.compose.ui.platform.LocalContext.current)
                 val tempPair = "${if (tomorrow.minTempC.isFinite()) tomorrow.minTempC.roundToInt() else "--"}°/${if (tomorrow.maxTempC.isFinite()) tomorrow.maxTempC.roundToInt() else "--"}°"
-                stringResource(R.string.wx_tomorrow_summary, "${wxEmoji(tomorrow.weatherLabel)} ${tomorrow.weatherLabel}", tempPair, dl)
+                stringResource(R.string.wx_tomorrow_summary, "${wxEmoji(tomorrow.weatherLabel)} ${localizeWxLabel(tomorrow.weatherLabel, isZh)}", tempPair, dl)
             } else "点击展开查看"
             CollapsibleSectionCard(
                 title = stringResource(R.string.weather_forecast_7d_title, activeForecast.size),
@@ -1321,11 +1399,13 @@ private fun HourlyTempCurveChart(
 
 @Composable
 private fun WxAdvisoryBanner(advice: OutdoorWeatherAdvisory) {
+    val isZh = isZhLocale(androidx.compose.ui.platform.LocalContext.current)
+    val locAdvice = localizeAdvisory(advice, isZh)
     val sem = appSemanticColors()
     val (bg, fg, tag) = when (advice.level) {
-        "DANGER" -> Triple(sem.dangerBg, sem.danger, "警戒")
-        "WARN" -> Triple(sem.warnBg, sem.warn, "注意")
-        else -> Triple(sem.safeBg, sem.safe, "适宜")
+        "DANGER" -> Triple(sem.dangerBg, sem.danger, stringResource(R.string.wx_sev_danger))
+        "WARN" -> Triple(sem.warnBg, sem.warn, stringResource(R.string.wx_sev_warn))
+        else -> Triple(sem.safeBg, sem.safe, stringResource(R.string.wx_sev_safe))
     }
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -1347,8 +1427,8 @@ private fun WxAdvisoryBanner(advice: OutdoorWeatherAdvisory) {
                 )
             }
             Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text(advice.title, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = fg)
-                Text(advice.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+                Text(locAdvice.title, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = fg)
+                Text(locAdvice.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
             }
         }
     }
@@ -1503,8 +1583,9 @@ private fun WxForecastRow(
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                     )
+                    val rowIsZh = isZhLocale(androidx.compose.ui.platform.LocalContext.current)
                     Text(
-                        day.weatherLabel,
+                        localizeWxLabel(day.weatherLabel, rowIsZh),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -1651,8 +1732,9 @@ private fun WxForecastDetailDialog(day: WeatherDailyForecast, onDismiss: () -> U
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                     )
+                    val dlgIsZh = isZhLocale(androidx.compose.ui.platform.LocalContext.current)
                     Text(
-                        "${day.weatherLabel} · 气温 ${if (day.minTempC.isFinite()) "${"%.1f".format(day.minTempC)}°" else "--"} ~ ${if (day.maxTempC.isFinite()) "${"%.1f".format(day.maxTempC)}°C" else "--"}",
+                        "${localizeWxLabel(day.weatherLabel, dlgIsZh)} · ${if (day.minTempC.isFinite()) "${"%.1f".format(day.minTempC)}°" else "--"} ~ ${if (day.maxTempC.isFinite()) "${"%.1f".format(day.maxTempC)}°C" else "--"}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
