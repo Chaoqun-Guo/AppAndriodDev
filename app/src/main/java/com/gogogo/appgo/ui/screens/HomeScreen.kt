@@ -1315,19 +1315,19 @@ private fun RecordRunningLayout(
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    LiveStatCell(Modifier.weight(1f), "总距离", formatDistance(liveStats.totalDistanceMeters))
+                    LiveStatCell(Modifier.weight(1f), "总距离", formatDistance(liveStats.totalDistanceMeters, uiState.settings.unitSystem))
                     LiveStatCell(
                         Modifier.weight(1f),
                         "用时",
                         if (liveStats.durationSeconds > 0L) formatDuration(liveStats.durationSeconds) else "--",
                     )
-                    LiveStatCell(Modifier.weight(1f), "累计爬升", "${liveStats.elevationGainMeters.roundToInt()} m")
+                    LiveStatCell(Modifier.weight(1f), "累计爬升", com.gogogo.appgo.ui.common.formatAltitude(liveStats.elevationGainMeters, uiState.settings.unitSystem))
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     LiveStatCell(
                         Modifier.weight(1f),
                         "平均配速",
-                        liveStats.averagePaceSecondsPerKm?.let { formatPace(it) } ?: "--",
+                        liveStats.averagePaceSecondsPerKm?.let { formatPace(it, uiState.settings.unitSystem) } ?: "--",
                     )
                     val shortAltLabel = when {
                         uiState.altitudeSourceLabel.contains("GPS校准") -> "气压·GPS"
@@ -1338,9 +1338,9 @@ private fun RecordRunningLayout(
                     LiveStatCell(
                         Modifier.weight(1f),
                         "海拔($shortAltLabel)",
-                        if (uiState.hasAltitudeData) "${"%.1f".format(uiState.currentAltitude)} m" else "--",
+                        if (uiState.hasAltitudeData) com.gogogo.appgo.ui.common.formatAltitude(uiState.currentAltitude, uiState.settings.unitSystem, decimals = 1) else "--",
                     )
-                    LiveStatCell(Modifier.weight(1f), "速度", "${"%.2f".format(uiState.currentSpeedMps)} m/s")
+                    LiveStatCell(Modifier.weight(1f), "速度", com.gogogo.appgo.ui.common.formatMps(uiState.currentSpeedMps, uiState.settings.unitSystem))
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),

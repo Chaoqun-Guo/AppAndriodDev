@@ -438,12 +438,18 @@ fun DataPanelScreen(
                 ) {
                     val displayPressureHpa = uiState.currentPressureHpa ?: uiState.weather.pressureHpa
                     val pressureLabel = displayPressureHpa?.let { "${"%.0f".format(it)} hPa" } ?: "--"
-                    Text(
-                        text = stringResource(
+                    val isImpHero = uiState.settings.unitSystem == com.gogogo.appgo.model.UnitSystem.IMPERIAL
+                    val speedPressureText = if (isImpHero) {
+                        "Speed ${"%.1f".format(uiState.currentSpeedMps * 2.23694)} mph · $pressureLabel"
+                    } else {
+                        stringResource(
                             R.string.panel_speed_pressure,
                             "%.1f".format(uiState.currentSpeedMps * 3.6),
                             pressureLabel,
-                        ),
+                        )
+                    }
+                    Text(
+                        text = speedPressureText,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -471,11 +477,13 @@ fun DataPanelScreen(
                         LocationRowCell(label = "度分秒 (DMS)", value = dmsText)
                         LocationRowCell(label = "UTM 网格", value = utmText)
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            val isImpSpeed = uiState.settings.unitSystem == com.gogogo.appgo.model.UnitSystem.IMPERIAL
                             CompactInfoBox(
                                 modifier = Modifier.weight(1f),
                                 label = "地面速度",
-                                value = "${"%.1f".format(uiState.currentSpeedMps * 3.6)} km/h",
-                                sub = "${"%.2f".format(uiState.currentSpeedMps)} m/s",
+                                value = if (isImpSpeed) "${"%.1f".format(uiState.currentSpeedMps * 2.23694)} mph"
+                                else "${"%.1f".format(uiState.currentSpeedMps * 3.6)} km/h",
+                                sub = com.gogogo.appgo.ui.common.formatMps(uiState.currentSpeedMps, uiState.settings.unitSystem),
                             )
                             CompactInfoBox(
                                 modifier = Modifier.weight(1f),

@@ -817,6 +817,7 @@ fun WeatherScreen(
                     }
                     HourlyTempCurveChart(
                         hourly = activeHourly,
+                        unitSystem = uiState.settings.unitSystem,
                         chartHeight = 116.dp,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -846,7 +847,9 @@ fun WeatherScreen(
                                     )
                                     Text(wxEmoji(h.weatherLabel), style = MaterialTheme.typography.bodyMedium)
                                     Text(
-                                        h.temperatureC?.let { "${it.roundToInt()}°" } ?: "--",
+                                        h.temperatureC?.let {
+                                            com.gogogo.appgo.ui.common.formatTemperature(it, uiState.settings.unitSystem, decimals = 0)
+                                        } ?: "--",
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Bold,
                                         color = wxTempSeverity(h.temperatureC).fg(),
@@ -857,7 +860,9 @@ fun WeatherScreen(
                                         color = if (rainProb >= 50) appSemanticColors().cool else MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                     Text(
-                                        h.windSpeedMs?.let { "${"%.1f".format(it)}m/s" } ?: "--",
+                                        h.windSpeedMs?.let {
+                                            com.gogogo.appgo.ui.common.formatWindSpeed(it, uiState.settings.unitSystem)
+                                        } ?: "--",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = wxWindSeverity(h.windSpeedMs).fg(),
                                         maxLines = 1,
@@ -879,23 +884,41 @@ fun WeatherScreen(
             onToggle = { detailsExpanded = !detailsExpanded },
         ) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                WxDetailCell(Modifier.weight(1f), "体感", activeSnapshot.feelsLikeC?.let { "${"%.1f".format(it)}°C" } ?: "--")
+                WxDetailCell(
+                    Modifier.weight(1f),
+                    "体感",
+                    activeSnapshot.feelsLikeC?.let { com.gogogo.appgo.ui.common.formatTemperature(it, uiState.settings.unitSystem) } ?: "--",
+                )
                 WxDetailCell(Modifier.weight(1f), "湿度", activeSnapshot.humidityPercent?.let { "$it%" } ?: "--")
                 WxDetailCell(Modifier.weight(1f), "云量", activeSnapshot.cloudCoverPercent?.let { "$it%" } ?: "--")
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 WxDetailCell(Modifier.weight(1f), "站气压", activeSnapshot.pressureHpa?.let { "${"%.0f".format(it)} hPa" } ?: "--")
                 WxDetailCell(Modifier.weight(1f), "海平面气压", activeSnapshot.seaLevelPressureHpa?.let { "${"%.0f".format(it)} hPa" } ?: "--")
-                WxDetailCell(Modifier.weight(1f), "露点", activeSnapshot.dewPointC?.let { "${"%.1f".format(it)}°C" } ?: "--")
+                WxDetailCell(
+                    Modifier.weight(1f),
+                    "露点",
+                    activeSnapshot.dewPointC?.let { com.gogogo.appgo.ui.common.formatTemperature(it, uiState.settings.unitSystem) } ?: "--",
+                )
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                WxDetailCell(Modifier.weight(1f), "阵风", activeSnapshot.windGustMs?.let { "${"%.1f".format(it)} m/s" } ?: "--")
+                WxDetailCell(
+                    Modifier.weight(1f),
+                    "阵风",
+                    activeSnapshot.windGustMs?.let { com.gogogo.appgo.ui.common.formatWindSpeed(it, uiState.settings.unitSystem) } ?: "--",
+                )
                 WxDetailCell(
                     Modifier.weight(1f),
                     "风向",
                     activeSnapshot.windDirectionDegree?.let { "$it° ${azimuthDirection(it.toFloat())}" } ?: "--",
                 )
-                WxDetailCell(Modifier.weight(1f), "能见度", activeSnapshot.visibilityKm?.let { "${"%.1f".format(it)} km" } ?: "--")
+                WxDetailCell(
+                    Modifier.weight(1f),
+                    "能见度",
+                    activeSnapshot.visibilityKm?.let {
+                        com.gogogo.appgo.ui.common.formatDistance(it.toDouble() * 1000.0, uiState.settings.unitSystem)
+                    } ?: "--",
+                )
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 WxDetailCell(Modifier.weight(1f), "日出", activeSnapshot.sunriseTimeText)
@@ -928,7 +951,12 @@ fun WeatherScreen(
                 val dl = formatDaylightSeconds(tomorrow.daylightDurationSeconds)
                     ?: computeDaylightDuration(tomorrow.sunriseTimeText, tomorrow.sunsetTimeText)
                 val isZh = isZhLocale(androidx.compose.ui.platform.LocalContext.current)
-                val tempPair = "${if (tomorrow.minTempC.isFinite()) tomorrow.minTempC.roundToInt() else "--"}°/${if (tomorrow.maxTempC.isFinite()) tomorrow.maxTempC.roundToInt() else "--"}°"
+                val unitSys = uiState.settings.unitSystem
+                val tempPair = "${
+                    if (tomorrow.minTempC.isFinite()) com.gogogo.appgo.ui.common.formatTemperature(tomorrow.minTempC, unitSys, 0) else "--"
+                }/${
+                    if (tomorrow.maxTempC.isFinite()) com.gogogo.appgo.ui.common.formatTemperature(tomorrow.maxTempC, unitSys, 0) else "--"
+                }"
                 stringResource(R.string.wx_tomorrow_summary, "${wxEmoji(tomorrow.weatherLabel)} ${localizeWxLabel(tomorrow.weatherLabel, isZh)}", tempPair, dl)
             } else "点击展开查看"
             CollapsibleSectionCard(
@@ -938,7 +966,11 @@ fun WeatherScreen(
                 onToggle = { forecast7dExpanded = !forecast7dExpanded },
             ) {
                 Text(
-                    "温度区间按未来 ${activeForecast.size} 天统一刻度对齐（${globalMinT.roundToInt()}° ~ ${globalMaxT.roundToInt()}°C）",
+                    "温度区间按未来 ${activeForecast.size} 天统一刻度对齐（${
+                        com.gogogo.appgo.ui.common.formatTemperature(globalMinT, uiState.settings.unitSystem, 0)
+                    } ~ ${
+                        com.gogogo.appgo.ui.common.formatTemperature(globalMaxT, uiState.settings.unitSystem, 0)
+                    }）",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -947,6 +979,7 @@ fun WeatherScreen(
                         day = day,
                         globalMinT = globalMinT,
                         globalMaxT = globalMaxT,
+                        unitSystem = uiState.settings.unitSystem,
                         onClick = { selectedForecastDay = day },
                     )
                 }
@@ -1000,6 +1033,7 @@ fun WeatherScreen(
                     subtitle = uiState.currentAddressText.ifBlank { uiState.weather.source },
                     tempC = uiState.weather.temperatureC,
                     windMs = uiState.weather.windSpeedMs,
+                    unitSystem = uiState.settings.unitSystem,
                     selected = previewLoc == null && selectedRegion == null && selectedFavorite == null,
                     onClick = {
                         onSelectRegion(null)
@@ -1015,6 +1049,7 @@ fun WeatherScreen(
                         subtitle = if (fav.isLoading) "更新中..." else fav.subtitle.ifBlank { fav.snapshot.source },
                         tempC = fav.snapshot.temperatureC,
                         windMs = fav.snapshot.windSpeedMs,
+                        unitSystem = uiState.settings.unitSystem,
                         selected = previewLoc == null && selectedFavorite?.id == fav.id,
                         onClick = {
                             onSelectFavorite(fav.id)
@@ -1057,6 +1092,7 @@ fun WeatherScreen(
                             },
                             tempC = reg.snapshot.temperatureC,
                             windMs = reg.snapshot.windSpeedMs,
+                            unitSystem = uiState.settings.unitSystem,
                             selected = previewLoc == null && selectedRegion?.regionId == reg.regionId,
                             onClick = {
                                 onSelectRegion(reg.regionId)
@@ -1081,7 +1117,11 @@ fun WeatherScreen(
     }
 
     selectedForecastDay?.let { day ->
-        WxForecastDetailDialog(day = day, onDismiss = { selectedForecastDay = null })
+        WxForecastDetailDialog(
+            day = day,
+            unitSystem = uiState.settings.unitSystem,
+            onDismiss = { selectedForecastDay = null },
+        )
     }
 }
 
@@ -1092,6 +1132,7 @@ private fun LocationSwitchRow(
     subtitle: String,
     tempC: Float?,
     windMs: Float?,
+    unitSystem: com.gogogo.appgo.model.UnitSystem = com.gogogo.appgo.model.UnitSystem.METRIC,
     selected: Boolean,
     onClick: () -> Unit,
     onRemove: (() -> Unit)? = null,
@@ -1141,14 +1182,14 @@ private fun LocationSwitchRow(
             ) {
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        tempC?.let { "${"%.1f".format(it)}°" } ?: "--",
+                        tempC?.let { com.gogogo.appgo.ui.common.formatTemperature(it, unitSystem) } ?: "--",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = wxTempSeverity(tempC).fg(),
                     )
                     if (windMs != null) {
                         Text(
-                            "${"%.1f".format(windMs)}m/s",
+                            com.gogogo.appgo.ui.common.formatWindSpeed(windMs, unitSystem),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -1173,6 +1214,7 @@ private fun LocationSwitchRow(
 @Composable
 private fun HourlyTempCurveChart(
     hourly: List<WeatherHourlyPoint>,
+    unitSystem: com.gogogo.appgo.model.UnitSystem = com.gogogo.appgo.model.UnitSystem.METRIC,
     modifier: Modifier = Modifier,
     chartHeight: Dp = 116.dp,
 ) {
@@ -1211,7 +1253,8 @@ private fun HourlyTempCurveChart(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(stringResource(R.string.wx_legend_temp), style = MaterialTheme.typography.labelSmall, color = tempColor)
+                val tempLegend = if (unitSystem == com.gogogo.appgo.model.UnitSystem.IMPERIAL) "● Temp (°F)" else stringResource(R.string.wx_legend_temp)
+                Text(tempLegend, style = MaterialTheme.typography.labelSmall, color = tempColor)
                 if (hasRain) {
                     Text(
                         stringResource(R.string.wx_legend_precip, maxRain),
@@ -1227,7 +1270,11 @@ private fun HourlyTempCurveChart(
                 }
             }
             Text(
-                stringResource(R.string.wx_legend_high_low, "%.1f".format(maxT), "%.1f".format(minT)),
+                stringResource(
+                    R.string.wx_legend_high_low,
+                    "%.1f".format(if (unitSystem == com.gogogo.appgo.model.UnitSystem.IMPERIAL) maxT * 9f / 5f + 32f else maxT),
+                    "%.1f".format(if (unitSystem == com.gogogo.appgo.model.UnitSystem.IMPERIAL) minT * 9f / 5f + 32f else minT),
+                ),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1247,9 +1294,13 @@ private fun HourlyTempCurveChart(
                 verticalArrangement = Arrangement.SpaceBetween,
                 horizontalAlignment = Alignment.End,
             ) {
-                Text("${maxT.roundToInt()}°", style = MaterialTheme.typography.labelSmall, color = chartColors.axisText, maxLines = 1)
-                Text("${midT.roundToInt()}°", style = MaterialTheme.typography.labelSmall, color = chartColors.axisText.copy(alpha = 0.72f), maxLines = 1)
-                Text("${minT.roundToInt()}°", style = MaterialTheme.typography.labelSmall, color = chartColors.axisText, maxLines = 1)
+                val fmtAxis = { c: Float ->
+                    com.gogogo.appgo.ui.common.formatTemperature(c, unitSystem, decimals = 0)
+                        .removeSuffix("C").removeSuffix("F")
+                }
+                Text(fmtAxis(maxT), style = MaterialTheme.typography.labelSmall, color = chartColors.axisText, maxLines = 1)
+                Text(fmtAxis(midT), style = MaterialTheme.typography.labelSmall, color = chartColors.axisText.copy(alpha = 0.72f), maxLines = 1)
+                Text(fmtAxis(minT), style = MaterialTheme.typography.labelSmall, color = chartColors.axisText, maxLines = 1)
             }
 
             Column(
@@ -1308,7 +1359,7 @@ private fun HourlyTempCurveChart(
                             )
                             drawChartAnnotationBadge(
                                 textMeasurer = textMeasurer,
-                                text = "0°C",
+                                text = if (unitSystem == com.gogogo.appgo.model.UnitSystem.IMPERIAL) "32°F" else "0°C",
                                 anchor = Offset(padX + chartW - 14.dp.toPx(), zeroY),
                                 textColor = rainColor,
                                 backgroundColor = chartColors.badgeBg,
@@ -1366,7 +1417,7 @@ private fun HourlyTempCurveChart(
                         drawCircle(color = peakColor, radius = 3.dp.toPx(), center = peakPt)
                         drawChartAnnotationBadge(
                             textMeasurer = textMeasurer,
-                            text = "${"%.1f".format(peakEntry.second)}°",
+                            text = com.gogogo.appgo.ui.common.formatTemperature(peakEntry.second, unitSystem).removeSuffix("C").removeSuffix("F"),
                             anchor = peakPt,
                             textColor = peakColor,
                             backgroundColor = chartColors.badgeBg,
@@ -1378,7 +1429,7 @@ private fun HourlyTempCurveChart(
                         drawCircle(color = troughColor, radius = 3.dp.toPx(), center = troughPt)
                         drawChartAnnotationBadge(
                             textMeasurer = textMeasurer,
-                            text = "${"%.1f".format(troughEntry.second)}°",
+                            text = com.gogogo.appgo.ui.common.formatTemperature(troughEntry.second, unitSystem).removeSuffix("C").removeSuffix("F"),
                             anchor = troughPt,
                             textColor = troughColor,
                             backgroundColor = chartColors.badgeBg,
@@ -1543,6 +1594,7 @@ private fun WxForecastRow(
     day: WeatherDailyForecast,
     globalMinT: Float,
     globalMaxT: Float,
+    unitSystem: com.gogogo.appgo.model.UnitSystem = com.gogogo.appgo.model.UnitSystem.METRIC,
     onClick: () -> Unit,
 ) {
     val sem = appSemanticColors()
@@ -1630,13 +1682,15 @@ private fun WxForecastRow(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
-                        text = if (day.minTempC.isFinite()) "${day.minTempC.roundToInt()}°" else "--",
+                        text = if (day.minTempC.isFinite()) {
+                            com.gogogo.appgo.ui.common.formatTemperature(day.minTempC, unitSystem, 0).removeSuffix("C").removeSuffix("F")
+                        } else "--",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = sem.cool,
                         textAlign = TextAlign.End,
                         maxLines = 1,
-                        modifier = Modifier.width(30.dp),
+                        modifier = Modifier.width(34.dp),
                     )
                     Box(
                         modifier = Modifier
@@ -1670,13 +1724,15 @@ private fun WxForecastRow(
                         }
                     }
                     Text(
-                        text = if (day.maxTempC.isFinite()) "${day.maxTempC.roundToInt()}°" else "--",
+                        text = if (day.maxTempC.isFinite()) {
+                            com.gogogo.appgo.ui.common.formatTemperature(day.maxTempC, unitSystem, 0).removeSuffix("C").removeSuffix("F")
+                        } else "--",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = worst.fg(),
                         textAlign = TextAlign.Start,
                         maxLines = 1,
-                        modifier = Modifier.width(26.dp),
+                        modifier = Modifier.width(30.dp),
                     )
                 }
                 Text("›", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1690,8 +1746,8 @@ private fun WxForecastRow(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "风 ${"%.1f".format(day.windSpeedMs)}m/s" +
-                        if (day.windGustMs > 0f) "(阵${"%.0f".format(day.windGustMs)})" else "",
+                    text = "风 ${com.gogogo.appgo.ui.common.formatWindSpeed(day.windSpeedMs, unitSystem)}" +
+                        if (day.windGustMs > 0f) "(阵${com.gogogo.appgo.ui.common.formatWindSpeed(day.windGustMs, unitSystem).substringBefore(" ")})" else "",
                     style = MaterialTheme.typography.labelSmall,
                     color = wxWindSeverity(day.windSpeedMs).fg(),
                     maxLines = 1,
@@ -1715,7 +1771,11 @@ private fun WxForecastRow(
 }
 
 @Composable
-private fun WxForecastDetailDialog(day: WeatherDailyForecast, onDismiss: () -> Unit) {
+private fun WxForecastDetailDialog(
+    day: WeatherDailyForecast,
+    unitSystem: com.gogogo.appgo.model.UnitSystem = com.gogogo.appgo.model.UnitSystem.METRIC,
+    onDismiss: () -> Unit,
+) {
     val (dayLabel, shortDate) = formatForecastDateLabel(day.dateText)
     val daylight = formatDaylightSeconds(day.daylightDurationSeconds)
         ?: computeDaylightDuration(day.sunriseTimeText, day.sunsetTimeText)
@@ -1746,7 +1806,11 @@ private fun WxForecastDetailDialog(day: WeatherDailyForecast, onDismiss: () -> U
                     )
                     val dlgIsZh = isZhLocale(androidx.compose.ui.platform.LocalContext.current)
                     Text(
-                        "${localizeWxLabel(day.weatherLabel, dlgIsZh)} · ${if (day.minTempC.isFinite()) "${"%.1f".format(day.minTempC)}°" else "--"} ~ ${if (day.maxTempC.isFinite()) "${"%.1f".format(day.maxTempC)}°C" else "--"}",
+                        "${localizeWxLabel(day.weatherLabel, dlgIsZh)} · ${
+                            if (day.minTempC.isFinite()) com.gogogo.appgo.ui.common.formatTemperature(day.minTempC, unitSystem).removeSuffix("C").removeSuffix("F") else "--"
+                        } ~ ${
+                            if (day.maxTempC.isFinite()) com.gogogo.appgo.ui.common.formatTemperature(day.maxTempC, unitSystem) else "--"
+                        }",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1766,7 +1830,7 @@ private fun WxForecastDetailDialog(day: WeatherDailyForecast, onDismiss: () -> U
                     WxSeverityTile(
                         Modifier.weight(1f),
                         "最低温",
-                        if (day.minTempC.isFinite()) "${day.minTempC.roundToInt()}°C" else "--",
+                        if (day.minTempC.isFinite()) com.gogogo.appgo.ui.common.formatTemperature(day.minTempC, unitSystem, 0) else "--",
                         wxTempSeverity(day.minTempC.takeIf { it.isFinite() }),
                     )
                     WxSeverityTile(
@@ -1778,7 +1842,7 @@ private fun WxForecastDetailDialog(day: WeatherDailyForecast, onDismiss: () -> U
                     WxSeverityTile(
                         Modifier.weight(1f),
                         stringResource(R.string.wx_tile_wind),
-                        "${"%.1f".format(day.windSpeedMs)}m/s",
+                        com.gogogo.appgo.ui.common.formatWindSpeed(day.windSpeedMs, unitSystem),
                         wxWindSeverity(day.windSpeedMs),
                     )
                     WxSeverityTile(
@@ -1798,7 +1862,7 @@ private fun WxForecastDetailDialog(day: WeatherDailyForecast, onDismiss: () -> U
                 )
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     val feelsRange = if (day.apparentTempMinC != null && day.apparentTempMaxC != null) {
-                        "${day.apparentTempMinC.roundToInt()}°~${day.apparentTempMaxC.roundToInt()}°"
+                        "${com.gogogo.appgo.ui.common.formatTemperature(day.apparentTempMinC, unitSystem, 0).removeSuffix("C").removeSuffix("F")}~${com.gogogo.appgo.ui.common.formatTemperature(day.apparentTempMaxC, unitSystem, 0)}"
                     } else "--"
                     WxDetailCell(Modifier.weight(1f), "体感范围", feelsRange, cellBg)
                     WxDetailCell(Modifier.weight(1f), "降水概率", day.precipProbabilityPercent?.let { "$it%" } ?: "--", cellBg)
@@ -1810,14 +1874,19 @@ private fun WxForecastDetailDialog(day: WeatherDailyForecast, onDismiss: () -> U
                     )
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    WxDetailCell(Modifier.weight(1f), "最大阵风", "${"%.1f".format(day.windGustMs)} m/s", cellBg)
+                    WxDetailCell(Modifier.weight(1f), "最大阵风", com.gogogo.appgo.ui.common.formatWindSpeed(day.windGustMs, unitSystem), cellBg)
                     WxDetailCell(
                         Modifier.weight(1f),
                         "主导风向",
                         day.windDirectionDegree?.let { "$it° ${azimuthDirection(it.toFloat())}" } ?: "--",
                         cellBg,
                     )
-                    WxDetailCell(Modifier.weight(1f), "能见度参考", "${"%.1f".format(day.visibilityKm)} km", cellBg)
+                    WxDetailCell(
+                        Modifier.weight(1f),
+                        "能见度参考",
+                        com.gogogo.appgo.ui.common.formatDistance(day.visibilityKm.toDouble() * 1000.0, unitSystem),
+                        cellBg,
+                    )
                 }
 
                 // Daylight & Moon section matching "详细气象与日照"
