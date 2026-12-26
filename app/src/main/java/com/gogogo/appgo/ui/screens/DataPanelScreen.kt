@@ -410,9 +410,10 @@ fun DataPanelScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    val displayPressureHpa = uiState.currentPressureHpa ?: uiState.weather.pressureHpa
                     Text(
                         text = "速度 ${"%.1f".format(uiState.currentSpeedMps * 3.6)} km/h · 气压 ${
-                            uiState.weather.pressureHpa?.let { "${"%.0f".format(it)} hPa" } ?: "--"
+                            displayPressureHpa?.let { "${"%.0f".format(it)} hPa" } ?: "--"
                         }",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -456,7 +457,7 @@ fun DataPanelScreen(
                             CompactInfoBox(
                                 modifier = Modifier.weight(1f),
                                 label = "气压参考",
-                                value = uiState.weather.pressureHpa?.let { "${"%.0f".format(it)} hPa" } ?: "--",
+                                value = (uiState.currentPressureHpa ?: uiState.weather.pressureHpa)?.let { "${"%.0f".format(it)} hPa" } ?: "--",
                                 sub = uiState.altitudeSourceLabel,
                             )
                         }
@@ -511,7 +512,7 @@ fun DataPanelScreen(
         // Dedicated ALWAYS-VISIBLE Barometer Pressure Trend Card (fills screen with real visual curve)
         BarometerTrendSectionCard(
             trend = uiState.barometricTrend,
-            currentPressureHpa = uiState.weather.pressureHpa,
+            currentPressureHpa = uiState.currentPressureHpa ?: uiState.weather.pressureHpa,
         )
 
         // UNIFIED OUTDOOR MODULE: 专业指南针（方位锁定 + 磁偏角 + 16 方位）+ 坡度水平仪（Clinometer）

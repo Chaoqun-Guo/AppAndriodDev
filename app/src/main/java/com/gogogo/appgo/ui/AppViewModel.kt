@@ -207,6 +207,7 @@ data class AppUiState(
     val gpsLogImportPath: String = "",
     val bleHeartRate: BleHeartRateState = BleHeartRateState(),
     val barometricTrend: BarometricTrend = BarometricTrend(),
+    val currentPressureHpa: Float? = null,
     val backupStatus: String = "",
     val backupStatusIsError: Boolean = false,
     val savedGpxPresets: List<SavedGpxPreset> = emptyList(),
@@ -489,6 +490,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     currentAltitude = altitude,
                     hasAltitudeData = true,
                     altitudeSourceLabel = label,
+                    currentPressureHpa = pressure,
                     barometricTrend = if (trendChanged) BarometricTrendAnalyzer.analyze(baroSamples, nowMs) else it.barometricTrend,
                 )
             }
@@ -502,6 +504,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         loadSettings()
         loadProfile()
         baroSamples = BarometricTrendAnalyzer.decode(prefs.getString("baro_history_samples", null))
+        val cachedMsl = prefs.getFloat("last_sea_level_pressure_hpa", Float.NaN)
+        val cachedMslTs = prefs.getLong("last_sea_level_pressure_ts", 0L)
+        val ageMs = System.currentTimeMillis() - cachedMslTs
+        if (cachedMsl.isFinite() && cachedMsl in 900f..1100f && ageMs in 0L..(48 * 3600_000L)) {
+            latestSeaLevelPressureHpa = cachedMsl
+        }
         val savedPresets = GpxNamePreset.decodePresets(prefs.getString("saved_gpx_presets", null))
         val initialTrend = BarometricTrendAnalyzer.analyze(baroSamples)
         _uiState.update {
@@ -1644,12 +1652,21 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     val msl = result.snapshot.seaLevelPressureHpa
                     if (msl != null && msl in 900f..1100f) {
                         latestSeaLevelPressureHpa = msl
+                        prefs.edit()
+                            .putFloat("last_sea_level_pressure_hpa", msl)
+                            .putLong("last_sea_level_pressure_ts", now)
+                            .apply()
                     }
                     val pressureNow = latestPressureHpa
                     val updatedAlt = if (barometricAltitudeOffsetMeters == null &&
                         msl != null && msl in 900f..1100f && pressureNow != null
                     ) {
-                        SensorManager.getAltitude(msl, pressureNow).toDouble()
+                        val rawCal = SensorManager.getAltitude(msl, pressureNow).toDouble()
+                        if (lastAltitudeMode != "气压(气象校准)") {
+                            lastAltitudeMode = "气压(气象校准)"
+                            altitudeSmoother.reset()
+                        }
+                        altitudeSmoother.push(rawCal)
                     } else null
                     _uiState.update {
                         it.copy(
