@@ -67,6 +67,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
@@ -591,13 +592,19 @@ fun RecordingScreen(
                         shape = RoundedCornerShape(16.dp),
                         colors = CardDefaults.cardColors(
                             containerColor = if (multiSelectMode && isSelected) {
-                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                                lerp(
+                                    MaterialTheme.colorScheme.surfaceContainerLowest,
+                                    MaterialTheme.colorScheme.primaryContainer,
+                                    0.45f,
+                                )
                             } else {
                                 MaterialTheme.colorScheme.surfaceContainerLowest
                             },
                         ),
                         border = if (multiSelectMode && isSelected) BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary) else null,
-                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                        elevation = CardDefaults.cardElevation(
+                            defaultElevation = if (multiSelectMode && isSelected) 0.dp else 1.dp,
+                        ),
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             Row(
