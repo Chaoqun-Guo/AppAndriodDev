@@ -195,4 +195,46 @@
     <string name="lang_system">System</string>
     <string name="lang_zh">简体中文</string>
     <string name="lang_en">English</string>
+
+    <!-- Wave 6 i18n: Full Dashboard & Profile English polish -->
+    <string name="panel_lat_label">Lat %1$s</string>
+    <string name="panel_lon_label">Lon %1$s</string>
+    <string name="panel_gps_ok">GPS OK</string>
+    <string name="panel_gps_no_perm">No Permission</string>
+    <string name="panel_gps_searching">Acquiring GPS...</string>
+    <string name="panel_map_expand">⤢ Expand</string>
+    <string name="panel_speed_pressure">Speed %1$s km/h · %2$s</string>
+    <string name="panel_grid_show">Coord Grid &amp; Copy ▸</string>
+    <string name="panel_grid_hide">Hide Grid ▾</string>
+    <string name="panel_true_north_decl">True North (Decl. %1$s°)</string>
+    <string name="panel_true_heading">True Heading · %1$s</string>
+    <string name="panel_no_target">No Target Locked</string>
+    <string name="panel_slope_readout">Slope %1$s° · %2$d%%</string>
+    <string name="panel_pitch_roll">Pitch %1$s° · Roll %2$s°</string>
+    <string name="panel_baro_now">Now %1$s hPa</string>
+    <string name="panel_baro_waiting">Waiting for barometer</string>
+    <string name="panel_baro_window"> · %1$dm</string>
+    <string name="panel_baro_high">H %1$s</string>
+    <string name="panel_baro_low">L %1$s</string>
+    <string name="panel_baro_range">Range %1$s–%2$s hPa</string>
+    <string name="panel_baro_samples">%1$d pts</string>
+    <string name="panel_now">Now</string>
+    <string name="theme_mode_label">Theme Mode (High-Contrast Outdoor)</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="profile_offline_summary">%1$d cached · %2$s total</string>
+    <string name="profile_ble_sub_connected">HR Strap Connected · %1$s</string>
+    <string name="profile_ble_sub_disconnected">BLE HR Strap (0x180D) · Off</string>
+    <string name="profile_badge_disconnected">Off</string>
+    <string name="profile_badge_ready">Ready</string>
+    <string name="profile_badge_unconfigured">Not Set</string>
+    <string name="profile_emergency_subtitle">%1$d contacts · SMTP %2$s</string>
+    <string name="profile_smtp_on">On</string>
+    <string name="profile_smtp_off">Off</string>
+    <string name="profile_perms_title">Permissions &amp; Status</string>
+    <string name="profile_perms_subtitle">%1$d / %2$d granted · Battery %3$s</string>
+    <string name="profile_perms_ok">Ready</string>
+    <string name="profile_perms_pending">Needed</string>
+    <string name="profile_appearance_subtitle">%1$s · Off-route %2$dm · %3$ds</string>
 </resources>

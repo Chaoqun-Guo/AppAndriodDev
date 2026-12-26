@@ -195,4 +195,46 @@
     <string name="lang_system">跟随系统</string>
     <string name="lang_zh">简体中文</string>
     <string name="lang_en">English</string>
+
+    <!-- Wave 6 i18n: Full Dashboard & Profile English polish -->
+    <string name="panel_lat_label">纬度 %1$s</string>
+    <string name="panel_lon_label">经度 %1$s</string>
+    <string name="panel_gps_ok">GPS 正常</string>
+    <string name="panel_gps_no_perm">未授权定位</string>
+    <string name="panel_gps_searching">搜索卫星信号...</string>
+    <string name="panel_map_expand">⤢ 放大</string>
+    <string name="panel_speed_pressure">速度 %1$s km/h · 气压 %2$s</string>
+    <string name="panel_grid_show">坐标网格与复制 ▸</string>
+    <string name="panel_grid_hide">收起网格 ▾</string>
+    <string name="panel_true_north_decl">真北补偿（磁偏角 %1$s°）</string>
+    <string name="panel_true_heading">真北航向 · %1$s</string>
+    <string name="panel_no_target">目标未锁定</string>
+    <string name="panel_slope_readout">坡度 %1$s° · %2$d%%</string>
+    <string name="panel_pitch_roll">俯仰 %1$s° · 横滚 %2$s°</string>
+    <string name="panel_baro_now">当前 %1$s hPa</string>
+    <string name="panel_baro_waiting">等待气压传感器</string>
+    <string name="panel_baro_window"> · 近 %1$d 分钟</string>
+    <string name="panel_baro_high">高 %1$s</string>
+    <string name="panel_baro_low">低 %1$s</string>
+    <string name="panel_baro_range">曲线 %1$s ~ %2$s hPa</string>
+    <string name="panel_baro_samples">已采样 %1$d 点</string>
+    <string name="panel_now">现在</string>
+    <string name="theme_mode_label">主题模式（高对比度户外配色）</string>
+    <string name="theme_system">跟随系统</string>
+    <string name="theme_light">浅色</string>
+    <string name="theme_dark">深色</string>
+    <string name="profile_offline_summary">%1$d 个区域已缓存 · 共 %2$s</string>
+    <string name="profile_ble_sub_connected">心率带已连接 · %1$s</string>
+    <string name="profile_ble_sub_disconnected">蓝牙心率带（BLE 0x180D）· 未连接</string>
+    <string name="profile_badge_disconnected">未连接</string>
+    <string name="profile_badge_ready">就绪</string>
+    <string name="profile_badge_unconfigured">未配置</string>
+    <string name="profile_emergency_subtitle">%1$d 位联系人 · SMTP %2$s</string>
+    <string name="profile_smtp_on">已启用</string>
+    <string name="profile_smtp_off">未启用</string>
+    <string name="profile_perms_title">应用权限与状态</string>
+    <string name="profile_perms_subtitle">已授权 %1$d / %2$d 项 · 后台电池%3$s</string>
+    <string name="profile_perms_ok">完备</string>
+    <string name="profile_perms_pending">待授权</string>
+    <string name="profile_appearance_subtitle">%1$s · 偏航 %2$dm · 刷新 %3$ds</string>
 </resources>

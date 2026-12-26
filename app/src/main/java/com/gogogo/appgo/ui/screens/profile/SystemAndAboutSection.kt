@@ -93,9 +93,14 @@ internal fun SystemSettingsSection(
         SettingsDrawerRow(
             icon = ProfileIconKind.SHIELD,
             iconTint = if (permsAllOk) sem.safe else sem.warn,
-            title = "应用权限与状态",
-            subtitle = "已授权 $grantedCount / $totalPerms 项 · 后台电池${if (uiState.batteryOptimizationIgnored) "不受限制" else "可能受限"}",
-            badgeText = if (permsAllOk) "完备" else "待授权",
+            title = stringResource(R.string.profile_perms_title),
+            subtitle = stringResource(
+                R.string.profile_perms_subtitle,
+                grantedCount,
+                totalPerms,
+                stringResource(if (uiState.batteryOptimizationIgnored) R.string.profile_battery_unrestricted else R.string.profile_battery_restricted),
+            ),
+            badgeText = stringResource(if (permsAllOk) R.string.profile_perms_ok else R.string.profile_perms_pending),
             badgeFg = if (permsAllOk) sem.safe else sem.warn,
             badgeBg = if (permsAllOk) sem.safeBg else sem.warnBg,
             expanded = permissionsExpanded,
@@ -203,20 +208,35 @@ internal fun SystemSettingsSection(
             color = MaterialTheme.colorScheme.outlineVariant,
         )
 
+        val activeThemeLabel = when (uiState.settings.themeMode) {
+            AppThemeMode.SYSTEM -> stringResource(R.string.theme_system)
+            AppThemeMode.LIGHT -> stringResource(R.string.theme_light)
+            AppThemeMode.DARK -> stringResource(R.string.theme_dark)
+        }
         SettingsDrawerRow(
             icon = ProfileIconKind.CONTRAST,
             iconTint = MaterialTheme.colorScheme.primary,
             title = stringResource(R.string.settings_appearance_safety_title),
-            subtitle = "${uiState.settings.themeMode.label} · 偏航 ${uiState.offRouteThresholdMeters}m · 刷新 ${uiState.settings.panelRefreshIntervalSeconds}s",
+            subtitle = stringResource(
+                R.string.profile_appearance_subtitle,
+                activeThemeLabel,
+                uiState.offRouteThresholdMeters,
+                uiState.settings.panelRefreshIntervalSeconds,
+            ),
             expanded = themeDrawerExpanded,
             onToggle = { themeDrawerExpanded = !themeDrawerExpanded },
         ) {
-            Text("主题模式（高对比度户外配色）", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.theme_mode_label), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AppThemeMode.entries.forEach { mode ->
+                    val modeLabel = when (mode) {
+                        AppThemeMode.SYSTEM -> stringResource(R.string.theme_system)
+                        AppThemeMode.LIGHT -> stringResource(R.string.theme_light)
+                        AppThemeMode.DARK -> stringResource(R.string.theme_dark)
+                    }
                     AssistChip(
                         onClick = { onThemeModeChange(mode) },
-                        label = { Text(mode.label) },
+                        label = { Text(modeLabel) },
                         border = if (uiState.settings.themeMode == mode) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
                         else AssistChipDefaults.assistChipBorder(enabled = true),
                     )

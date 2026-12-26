@@ -139,7 +139,7 @@ internal fun OfflineMapSection(
             subtitle = if (uiState.offlineRegions.isEmpty()) {
                 "尚未下载区域 · 推荐等高线+步道"
             } else {
-                "已缓存 ${uiState.offlineRegions.size} 个区域 · 共 ${formatBytes(totalOfflineBytes)}"
+                stringResource(R.string.profile_offline_summary, uiState.offlineRegions.size, formatBytes(totalOfflineBytes))
             },
             badgeText = if (uiState.offlineMapDownloading) "${uiState.offlineMapProgressPercent}%" else null,
             badgeFg = sem.cool,

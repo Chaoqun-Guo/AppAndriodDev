@@ -55,13 +55,14 @@ internal fun AccessoriesSection(
     SettingsGroupSection(title = stringResource(R.string.profile_group_accessories)) {
         val bleBadgeText = when (bleState.connectionState) {
             BleHrConnectionState.CONNECTED -> bleState.heartRateBpm?.let { "♥ $it bpm" } ?: stringResource(R.string.ble_hr_connected_badge)
-            else -> bleState.connectionState.label
+            else -> stringResource(R.string.profile_badge_disconnected)
         }
         SettingsDrawerRow(
             icon = ProfileIconKind.HEART,
             iconTint = if (bleConnected) sem.danger else MaterialTheme.colorScheme.onSurfaceVariant,
             title = stringResource(R.string.profile_accessories_title),
-            subtitle = if (bleConnected) "心率带已连接 · ${bleState.connectedDeviceName}" else "蓝牙心率带（BLE 0x180D）· 未连接",
+            subtitle = if (bleConnected) stringResource(R.string.profile_ble_sub_connected, bleState.connectedDeviceName)
+            else stringResource(R.string.profile_ble_sub_disconnected),
             badgeText = bleBadgeText,
             badgeFg = if (bleConnected) sem.danger else sem.neutral,
             badgeBg = if (bleConnected) sem.dangerBg else sem.neutralBg,
@@ -186,8 +187,12 @@ internal fun EmergencyCommsSection(
             icon = ProfileIconKind.MAIL,
             iconTint = if (recipients.isNotEmpty() || smtp.smtpActive) sem.safe else MaterialTheme.colorScheme.onSurfaceVariant,
             title = stringResource(R.string.profile_emergency_title),
-            subtitle = "${recipients.size} 位联系人 · SMTP ${if (smtp.smtpActive) "已启用" else "未启用"}",
-            badgeText = if (smtp.smtpActive) "就绪" else "未配置",
+            subtitle = stringResource(
+                R.string.profile_emergency_subtitle,
+                recipients.size,
+                stringResource(if (smtp.smtpActive) R.string.profile_smtp_on else R.string.profile_smtp_off),
+            ),
+            badgeText = stringResource(if (smtp.smtpActive) R.string.profile_badge_ready else R.string.profile_badge_unconfigured),
             badgeFg = if (smtp.smtpActive) sem.safe else sem.neutral,
             badgeBg = if (smtp.smtpActive) sem.safeBg else sem.neutralBg,
             expanded = expanded,

@@ -286,12 +286,12 @@ fun DataPanelScreen(
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         Text(
-                            text = "纬度 ${uiState.currentLatitude?.let { "%.6f".format(it) } ?: "--"}",
+                            text = stringResource(R.string.panel_lat_label, uiState.currentLatitude?.let { "%.6f".format(it) } ?: "--"),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
                         )
                         Text(
-                            text = "经度 ${uiState.currentLongitude?.let { "%.6f".format(it) } ?: "--"}",
+                            text = stringResource(R.string.panel_lon_label, uiState.currentLongitude?.let { "%.6f".format(it) } ?: "--"),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
                         )
@@ -305,10 +305,10 @@ fun DataPanelScreen(
                         ) {
                             Text(
                                 text = when {
-                                    !uiState.hasLocationPermission -> "未授权定位"
-                                    uiState.hasLocationFix -> "GPS 正常" +
+                                    !uiState.hasLocationPermission -> stringResource(R.string.panel_gps_no_perm)
+                                    uiState.hasLocationFix -> stringResource(R.string.panel_gps_ok) +
                                         (uiState.locationAccuracyMeters?.let { " · ±${"%.0f".format(it)}m" } ?: "")
-                                    else -> "搜索卫星信号..."
+                                    else -> stringResource(R.string.panel_gps_searching)
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (uiState.hasLocationFix) {
@@ -368,7 +368,7 @@ fun DataPanelScreen(
                                 border = BorderStroke(0.5.dp, heroChartColors.border),
                             ) {
                                 Text(
-                                    "⤢ 放大",
+                                    stringResource(R.string.panel_map_expand),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.SemiBold,
@@ -411,10 +411,13 @@ fun DataPanelScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val displayPressureHpa = uiState.currentPressureHpa ?: uiState.weather.pressureHpa
+                    val pressureLabel = displayPressureHpa?.let { "${"%.0f".format(it)} hPa" } ?: "--"
                     Text(
-                        text = "速度 ${"%.1f".format(uiState.currentSpeedMps * 3.6)} km/h · 气压 ${
-                            displayPressureHpa?.let { "${"%.0f".format(it)} hPa" } ?: "--"
-                        }",
+                        text = stringResource(
+                            R.string.panel_speed_pressure,
+                            "%.1f".format(uiState.currentSpeedMps * 3.6),
+                            pressureLabel,
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -422,7 +425,7 @@ fun DataPanelScreen(
                         modifier = Modifier.weight(1f),
                     )
                     Text(
-                        text = if (locationDetailsExpanded) "收起网格 ▾" else "坐标网格与复制 ▸",
+                        text = stringResource(if (locationDetailsExpanded) R.string.panel_grid_hide else R.string.panel_grid_show),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.SemiBold,
@@ -533,7 +536,7 @@ fun DataPanelScreen(
                     Column {
                         Text(stringResource(R.string.panel_compass_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                         Text(
-                            "真北补偿（磁偏角 ${"%+.1f".format(uiState.magneticDeclinationDegrees)}°）",
+                            stringResource(R.string.panel_true_north_decl, "%+.1f".format(uiState.magneticDeclinationDegrees)),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -613,14 +616,14 @@ fun DataPanelScreen(
                             )
                         } else {
                             Text(
-                                text = "真北航向 · $engDir",
+                                text = stringResource(R.string.panel_true_heading, engDir),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.Medium,
                                 maxLines = 1,
                             )
                             Text(
-                                text = "目标未锁定",
+                                text = stringResource(R.string.panel_no_target),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -666,7 +669,7 @@ fun DataPanelScreen(
                                 .aspectRatio(1f),
                         )
                         Text(
-                            text = "坡度 ${"%.1f".format(slopeDeg)}° · ${slopePct}%",
+                            text = stringResource(R.string.panel_slope_readout, "%.1f".format(slopeDeg), slopePct),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = slopeColor,
@@ -681,7 +684,7 @@ fun DataPanelScreen(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = "俯仰 ${"%.1f".format(adjPitch)}° · 横滚 ${"%.1f".format(adjRoll)}°",
+                            text = stringResource(R.string.panel_pitch_roll, "%.1f".format(adjPitch), "%.1f".format(adjRoll)),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -862,6 +865,8 @@ private fun BarometerTrendSectionCard(
     val samples = trend.samples
     val minP = samples.minOfOrNull { it.pressureHpa } ?: currentPressureHpa
     val maxP = samples.maxOfOrNull { it.pressureHpa } ?: currentPressureHpa
+    val highLabel = stringResource(R.string.panel_baro_high, maxP?.let { "%.1f".format(it) } ?: "--")
+    val lowLabel = stringResource(R.string.panel_baro_low, minP?.let { "%.1f".format(it) } ?: "--")
     val chartColors = rememberAppChartColors()
     val textMeasurer = rememberTextMeasurer()
     val timeFmt = remember { DateTimeFormatter.ofPattern("HH:mm") }
@@ -897,11 +902,14 @@ private fun BarometerTrendSectionCard(
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                     )
+                    val baroNowStr = currentPressureHpa?.let {
+                        stringResource(R.string.panel_baro_now, "%.1f".format(it))
+                    } ?: stringResource(R.string.panel_baro_waiting)
+                    val baroWinStr = if (trend.windowMinutes > 0) {
+                        stringResource(R.string.panel_baro_window, trend.windowMinutes)
+                    } else ""
                     Text(
-                        text = buildString {
-                            append(currentPressureHpa?.let { "当前 ${"%.1f".format(it)} hPa" } ?: "等待气压传感器")
-                            if (trend.windowMinutes > 0) append(" · 近 ${trend.windowMinutes} 分钟")
-                        },
+                        text = baroNowStr + baroWinStr,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1027,7 +1035,7 @@ private fun BarometerTrendSectionCard(
                                     drawCircle(color = sem.warn, radius = 3.dp.toPx(), center = peakPt)
                                     drawChartAnnotationBadge(
                                         textMeasurer = textMeasurer,
-                                        text = "高 ${"%.1f".format(hi)}",
+                                        text = highLabel,
                                         anchor = peakPt,
                                         textColor = sem.warn,
                                         backgroundColor = chartColors.badgeBg,
@@ -1039,7 +1047,7 @@ private fun BarometerTrendSectionCard(
                                     drawCircle(color = sem.cool, radius = 3.dp.toPx(), center = troughPt)
                                     drawChartAnnotationBadge(
                                         textMeasurer = textMeasurer,
-                                        text = "低 ${"%.1f".format(lo)}",
+                                        text = lowLabel,
                                         anchor = troughPt,
                                         textColor = sem.cool,
                                         backgroundColor = chartColors.badgeBg,
@@ -1092,7 +1100,7 @@ private fun BarometerTrendSectionCard(
                         if (midLabel.isNotBlank()) {
                             Text(midLabel, style = MaterialTheme.typography.labelSmall, color = chartColors.axisText)
                         }
-                        Text("现在", style = MaterialTheme.typography.labelSmall, color = accent, fontWeight = FontWeight.Medium)
+                        Text(stringResource(R.string.panel_now), style = MaterialTheme.typography.labelSmall, color = accent, fontWeight = FontWeight.Medium)
                     }
                 }
             }
@@ -1102,12 +1110,14 @@ private fun BarometerTrendSectionCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = if (minP != null && maxP != null) "曲线 ${"%.1f".format(minP)} ~ ${"%.1f".format(maxP)} hPa" else "等待气压数据",
+                    text = if (minP != null && maxP != null) {
+                        stringResource(R.string.panel_baro_range, "%.1f".format(minP), "%.1f".format(maxP))
+                    } else stringResource(R.string.panel_baro_waiting),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    text = "已采样 ${samples.size} 点",
+                    text = stringResource(R.string.panel_baro_samples, samples.size),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
