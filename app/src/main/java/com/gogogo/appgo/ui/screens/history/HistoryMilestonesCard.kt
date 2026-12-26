@@ -121,6 +121,8 @@ fun HistoryMilestonesCard(
                                     .clip(RoundedCornerShape(3.dp)),
                                 color = if (badge.unlocked) sem.safe else MaterialTheme.colorScheme.primary,
                                 trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                gapSize = 0.dp,
+                                drawStopIndicator = {},
                             )
                             Text(
                                 targetHint,
