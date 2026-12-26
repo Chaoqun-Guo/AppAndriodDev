@@ -277,6 +277,7 @@ class GpsRecordingService : Service() {
             var cumulativeGainMeters = 0.0
             var eleAnchor: Double? = null
             var lastAnnouncedKm = 0
+            var lastConsumedLocationTimeMillis = -1L
             val autoPauseDetector = AutoPauseDetector()
             altitudeSmoother.reset()
             baroOffsetMeters = GpsRecordingSession.state.value.barometricOffsetMeters
@@ -286,6 +287,10 @@ class GpsRecordingService : Service() {
                 val loc = latestLocation
                 if (loc != null) {
                     val now = System.currentTimeMillis()
+                    if (loc.time > 0L && loc.time == lastConsumedLocationTimeMillis) {
+                        delay(intervalMillis)
+                        continue
+                    }
                     val pressureFresh = pressureSensor != null && (now - lastPressureMillis) <= 10_000L
                     val msl = GpsRecordingSession.state.value.seaLevelPressureHpa
                     val rawBaroAlt = if (pressureFresh) latestPressureHpa?.let {
@@ -323,6 +328,7 @@ class GpsRecordingService : Service() {
                         pressureHpa = if (pressureFresh) latestPressureHpa else null,
                         heartRateBpm = GpsRecordingSession.state.value.currentHeartRateBpm,
                     )
+                    if (loc.time > 0L) lastConsumedLocationTimeMillis = loc.time
                     val accuracy = if (loc.hasAccuracy()) loc.accuracy else null
                     val speedOpt = if (loc.hasSpeed()) loc.speed.toDouble() else null
                     when (autoPauseDetector.evaluate(loc.latitude, loc.longitude, speedOpt, point.timestampMillis)) {
