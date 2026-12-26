@@ -355,8 +355,12 @@ fun WeatherScreen(
         }
     }
 
-    val advisories = remember(activeSnapshot, activeHourly) {
-        OpenMeteoWeatherClient.buildOutdoorAdvice(activeSnapshot, activeHourly)
+    val advisories = remember(activeSnapshot, activeHourly, uiState.settings.unitSystem) {
+        OpenMeteoWeatherClient.buildOutdoorAdvice(
+            activeSnapshot,
+            activeHourly,
+            useImperial = uiState.settings.unitSystem == com.gogogo.appgo.model.UnitSystem.IMPERIAL,
+        )
     }
     val totalSwitchableCount = 1 + uiState.favoriteWeatherLocations.size + uiState.regionWeathers.size
     val scrollState = rememberScrollState()
@@ -1571,17 +1575,20 @@ private fun formatDaylightSeconds(seconds: Float?): String? {
     return "${h}h ${m}m"
 }
 
-private fun buildDailyOutdoorAdvice(day: WeatherDailyForecast): OutdoorWeatherAdvisory {
+private fun buildDailyOutdoorAdvice(
+    day: WeatherDailyForecast,
+    unitSystem: com.gogogo.appgo.model.UnitSystem = com.gogogo.appgo.model.UnitSystem.METRIC,
+): OutdoorWeatherAdvisory {
     val rainProb = day.precipProbabilityPercent ?: 0
     return when {
         day.windSpeedMs >= 10.8f || day.windGustMs >= 15f ->
-            OutdoorWeatherAdvisory("DANGER", "强风警示", "当日最大阵风可达 ${"%.1f".format(day.windGustMs)} m/s，高海拔垭口注意失温与侧风风险。")
+            OutdoorWeatherAdvisory("DANGER", "强风警示", "当日最大阵风可达 ${com.gogogo.appgo.ui.common.formatWindSpeed(day.windGustMs, unitSystem)}，高海拔垭口注意失温与侧风风险。")
         day.precipitationMm >= 15f ->
             OutdoorWeatherAdvisory("DANGER", "强降水风险", "预计累计降水 ${"%.1f".format(day.precipitationMm)} mm，请避免溪谷露营与涉水路线。")
         rainProb >= 60 || day.precipitationMm >= 3f ->
             OutdoorWeatherAdvisory("WARN", "注意降雨", "降水概率 $rainProb%，累计约 ${"%.1f".format(day.precipitationMm)} mm，备好防雨装备。")
         day.minTempC.isFinite() && day.minTempC <= 0f ->
-            OutdoorWeatherAdvisory("WARN", "低温结冰", "最低温 ${"%.1f".format(day.minTempC)}°C，早晚山路可能结冰，注意防滑与保暖。")
+            OutdoorWeatherAdvisory("WARN", "低温结冰", "最低温 ${com.gogogo.appgo.ui.common.formatTemperature(day.minTempC, unitSystem)}，早晚山路可能结冰，注意防滑与保暖。")
         (day.uvIndexMax ?: 0f) >= 7f ->
             OutdoorWeatherAdvisory("WARN", "强紫外线", "紫外线峰值 ${"%.1f".format(day.uvIndexMax)}，做好防晒与补水。")
         else ->
@@ -1787,7 +1794,7 @@ private fun WxForecastDetailDialog(
         }.getOrDefault(System.currentTimeMillis())
     }
     val moonInfo = remember(dayMillis) { MoonPhaseCalculator.compute(dayMillis) }
-    val advice = remember(day) { buildDailyOutdoorAdvice(day) }
+    val advice = remember(day, unitSystem) { buildDailyOutdoorAdvice(day, unitSystem) }
     val cellBg = rememberAppChartColors().surface
 
     AlertDialog(

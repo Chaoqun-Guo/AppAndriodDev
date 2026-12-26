@@ -218,6 +218,7 @@ object OpenMeteoWeatherClient {
     fun buildOutdoorAdvice(
         snapshot: WeatherSnapshot,
         hourly24h: List<WeatherHourlyPoint>,
+        useImperial: Boolean = false,
     ): List<OutdoorWeatherAdvisory> = buildList {
         val wind = snapshot.windSpeedMs ?: 0f
         val gust = snapshot.windGustMs ?: 0f
@@ -239,7 +240,9 @@ object OpenMeteoWeatherClient {
             add(OutdoorWeatherAdvisory("WARN", "降水概率高", "未来 6 小时降水概率 ${next6hRainProb}%，请备雨具并避开低洼溪谷。"))
         }
         if (temp != null && temp <= 2f) {
-            add(OutdoorWeatherAdvisory("WARN", "低温防失温", "当前气温较低（${"%.1f".format(Locale.US, temp)}°C），注意保暖与干燥内层。"))
+            val tempStr = if (useImperial) "${"%.1f".format(Locale.US, temp * 9f / 5f + 32f)}°F"
+            else "${"%.1f".format(Locale.US, temp)}°C"
+            add(OutdoorWeatherAdvisory("WARN", "低温防失温", "当前气温较低（$tempStr），注意保暖与干燥内层。"))
         } else if (temp != null && temp >= 33f) {
             add(OutdoorWeatherAdvisory("WARN", "高温补水", "当前气温较高，增加电解质与饮水补给频率。"))
         }
@@ -247,7 +250,9 @@ object OpenMeteoWeatherClient {
             add(OutdoorWeatherAdvisory("WARN", "强紫外线", "UV ${"%.1f".format(Locale.US, uv)}，建议防晒霜、遮阳帽与墨镜。"))
         }
         if (vis != null && vis < 2.0f) {
-            add(OutdoorWeatherAdvisory("WARN", "能见度偏低", "能见度仅 ${"%.1f".format(Locale.US, vis)} km，建议开启离线轨迹导航防迷路。"))
+            val visStr = if (useImperial) "${"%.1f".format(Locale.US, vis / 1.609344)} mi"
+            else "${"%.1f".format(Locale.US, vis)} km"
+            add(OutdoorWeatherAdvisory("WARN", "能见度偏低", "能见度仅 $visStr，建议开启离线轨迹导航防迷路。"))
         }
         if (isEmpty()) {
             add(OutdoorWeatherAdvisory("SAFE", "适宜户外", "当前气象条件总体平稳，出行仍请留意山地局地变化。"))

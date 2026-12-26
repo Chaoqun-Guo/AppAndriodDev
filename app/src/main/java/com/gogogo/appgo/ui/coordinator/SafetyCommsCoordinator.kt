@@ -167,6 +167,9 @@ class SafetyCommsCoordinator(
                 val state = uiState.value
                 val configJson = JSONObject().apply {
                     put("themeMode", state.settings.themeMode.name)
+                    put("unitSystem", state.settings.unitSystem.name)
+                    put("useTrueNorth", state.settings.useTrueNorth)
+                    put("compassAutoCalibrationEnabled", state.settings.compassAutoCalibrationEnabled)
                     put("offRouteAlertEnabled", state.settings.offRouteAlertEnabled)
                     put("offRouteThresholdMeters", state.settings.offRouteThresholdMeters)
                     put("voiceMilestonesEnabled", state.settings.voiceMilestonesEnabled)
@@ -246,6 +249,9 @@ class SafetyCommsCoordinator(
                 val theme = o.optString("themeMode").takeIf { it.isNotBlank() }?.let {
                     runCatching { AppThemeMode.valueOf(it) }.getOrNull()
                 } ?: state.settings.themeMode
+                val unitSystem = o.optString("unitSystem").takeIf { it.isNotBlank() }?.let {
+                    runCatching { com.gogogo.appgo.model.UnitSystem.valueOf(it) }.getOrNull()
+                } ?: state.settings.unitSystem
                 val navArr = o.optJSONArray("bottomNavOrder")
                 val navOrder = if (navArr != null && navArr.length() > 0) {
                     buildList { for (i in 0 until navArr.length()) add(navArr.optString(i)) }.filter { it.isNotBlank() }
@@ -257,6 +263,9 @@ class SafetyCommsCoordinator(
                 state.copy(
                     settings = state.settings.copy(
                         themeMode = theme,
+                        unitSystem = unitSystem,
+                        useTrueNorth = o.optBoolean("useTrueNorth", state.settings.useTrueNorth),
+                        compassAutoCalibrationEnabled = o.optBoolean("compassAutoCalibrationEnabled", state.settings.compassAutoCalibrationEnabled),
                         offRouteAlertEnabled = o.optBoolean("offRouteAlertEnabled", state.settings.offRouteAlertEnabled),
                         offRouteThresholdMeters = o.optInt("offRouteThresholdMeters", state.settings.offRouteThresholdMeters).coerceIn(10, 200),
                         voiceMilestonesEnabled = o.optBoolean("voiceMilestonesEnabled", state.settings.voiceMilestonesEnabled),
