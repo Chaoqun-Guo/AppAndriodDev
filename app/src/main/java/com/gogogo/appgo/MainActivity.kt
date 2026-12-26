@@ -191,6 +191,23 @@ fun AppGoApp(viewModel: AppViewModel = viewModel()) {
             }
         }
     }
+    val requestUndoableBatchDelete: (List<String>) -> Unit = { fileNames ->
+        val batch = fileNames.distinct()
+        if (batch.isNotEmpty()) {
+            pendingDeleteNames = pendingDeleteNames + batch
+            uiScope.launch {
+                val result = snackbarHostState.showSnackbar(
+                    message = if (batch.size == 1) "已删除「${batch.first().removeSuffix(".gpx")}」" else "已删除 ${batch.size} 条轨迹",
+                    actionLabel = "撤销",
+                    duration = SnackbarDuration.Long,
+                )
+                pendingDeleteNames = pendingDeleteNames - batch.toSet()
+                if (result != SnackbarResult.ActionPerformed) {
+                    batch.forEach { viewModel.deleteGpsLogFile(it) }
+                }
+            }
+        }
+    }
     AppGoTheme(
         themeMode = uiState.settings.themeMode,
         dynamicColor = true,
@@ -277,6 +294,7 @@ fun AppGoApp(viewModel: AppViewModel = viewModel()) {
                     onExportFile = viewModel::exportGpsLogFile,
                     onExportFileToUri = viewModel::exportGpsLogFileToUri,
                     onDeleteFile = requestUndoableDelete,
+                    onBatchDeleteFiles = requestUndoableBatchDelete,
                     hiddenFileNames = pendingDeleteNames,
                     onImportPathChange = viewModel::updateGpsLogImportPath,
                     onImportFile = viewModel::importGpsLogFile,

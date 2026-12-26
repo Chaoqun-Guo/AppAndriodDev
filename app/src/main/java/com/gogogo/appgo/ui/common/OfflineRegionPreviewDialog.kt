@@ -46,9 +46,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.gogogo.appgo.data.CrossSectionAxis
 import com.gogogo.appgo.data.ElevationProfilePoint
 import com.gogogo.appgo.data.OfflineDemGrid
@@ -121,7 +118,6 @@ fun OfflineRegionPreviewDialog(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val sem = appSemanticColors()

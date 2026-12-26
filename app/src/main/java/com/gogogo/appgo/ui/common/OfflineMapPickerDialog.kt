@@ -37,9 +37,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.gogogo.appgo.data.CrossSectionAxis
 import com.gogogo.appgo.data.MapLibreStyleRegistry
 import com.gogogo.appgo.data.OfflineBasemapOption
@@ -100,7 +97,6 @@ fun OfflineMapPickerDialog(
     onConfirm: (bounds: OfflineBounds, isCustomBox: Boolean, basemap: OfflineBasemapOption) -> Unit,
 ) {
     val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
 
     var pickerMode by remember {
         mutableStateOf(if (initialBounds != null) PickerMode.TWO_CORNER_BOX else PickerMode.POINT_RADIUS)

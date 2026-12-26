@@ -126,6 +126,7 @@ fun RecordingScreen(
     onExportFile: (String) -> Unit,
     onExportFileToUri: (String, Uri) -> Unit,
     onDeleteFile: (String) -> Unit,
+    onBatchDeleteFiles: (List<String>) -> Unit = { list -> list.forEach(onDeleteFile) },
     hiddenFileNames: Set<String> = emptySet(),
     onImportPathChange: (String) -> Unit,
     onImportFile: (Boolean) -> Unit,
@@ -145,6 +146,9 @@ fun RecordingScreen(
     var sortMode by rememberSaveable { mutableStateOf("DATE") }
     var pendingExportFile by remember { mutableStateOf<String?>(null) }
     var pendingDeleteFile by remember { mutableStateOf<String?>(null) }
+    var multiSelectMode by rememberSaveable { mutableStateOf(false) }
+    var batchSelectedNames by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var pendingBatchDeleteVisible by remember { mutableStateOf(false) }
     var pendingRenameFile by remember { mutableStateOf<String?>(null) }
     var renameDialogInput by remember { mutableStateOf("") }
 
@@ -216,6 +220,10 @@ fun RecordingScreen(
         return
     }
 
+    val visibleFiles = remember(uiState.gpsLogFiles, hiddenFileNames) {
+        uiState.gpsLogFiles.filterNot { it.name in hiddenFileNames }
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -237,7 +245,7 @@ fun RecordingScreen(
                     color = MaterialTheme.colorScheme.primaryContainer,
                 ) {
                     Text(
-                        "${uiState.gpsLogFiles.size} 份",
+                        "${visibleFiles.size} 份",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -257,10 +265,10 @@ fun RecordingScreen(
         }
 
         // History Totals Overview Card
-        if (uiState.gpsLogFiles.isNotEmpty()) {
-            val totalDist = uiState.gpsLogFiles.sumOf { it.totalDistanceMeters }
-            val totalGain = uiState.gpsLogFiles.sumOf { it.totalElevationGainMeters }
-            val totalDur = uiState.gpsLogFiles.sumOf { it.durationSeconds }
+        if (visibleFiles.isNotEmpty()) {
+            val totalDist = visibleFiles.sumOf { it.totalDistanceMeters }
+            val totalGain = visibleFiles.sumOf { it.totalElevationGainMeters }
+            val totalDur = visibleFiles.sumOf { it.durationSeconds }
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
@@ -273,7 +281,7 @@ fun RecordingScreen(
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    MetricItem(Modifier.weight(1f), "记录数", "${uiState.gpsLogFiles.size} 次")
+                    MetricItem(Modifier.weight(1f), "记录数", "${visibleFiles.size} 次")
                     MetricItem(Modifier.weight(1f), "累计里程", formatDistance(totalDist))
                     MetricItem(Modifier.weight(1f), "累计爬升", "${totalGain.roundToInt()} m")
                     MetricItem(Modifier.weight(1f), "累计时长", if (totalDur > 0L) formatDuration(totalDur) else "--")
@@ -281,11 +289,11 @@ fun RecordingScreen(
             }
 
             // Collapsible Weekly / Monthly Activity Trend Chart
-            val trendBuckets = remember(uiState.gpsLogFiles, statsPeriodMode) {
+            val trendBuckets = remember(visibleFiles, statsPeriodMode) {
                 if (statsPeriodMode == "MONTH") {
-                    ActivityStatsAggregator.aggregateMonthly(uiState.gpsLogFiles)
+                    ActivityStatsAggregator.aggregateMonthly(visibleFiles)
                 } else {
-                    ActivityStatsAggregator.aggregateWeekly(uiState.gpsLogFiles)
+                    ActivityStatsAggregator.aggregateWeekly(visibleFiles)
                 }
             }
             CollapsibleSectionCard(
@@ -393,8 +401,22 @@ fun RecordingScreen(
             )
         }
 
-        // Search & Sort Controls
-        if (uiState.gpsLogFiles.isNotEmpty()) {
+        val displayedFiles = remember(visibleFiles, searchQuery, sortMode) {
+            val q = searchQuery.trim().lowercase()
+            val filtered = if (q.isBlank()) visibleFiles else {
+                visibleFiles.filter {
+                    it.name.lowercase().contains(q) || it.locationLabel.lowercase().contains(q)
+                }
+            }
+            when (sortMode) {
+                "DIST" -> filtered.sortedByDescending { it.totalDistanceMeters }
+                "GAIN" -> filtered.sortedByDescending { it.totalElevationGainMeters }
+                else -> filtered.sortedByDescending { it.createdAtMillis }
+            }
+        }
+
+        // Search & Sort / Batch Multi-Select Action Bar
+        if (visibleFiles.isNotEmpty()) {
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
@@ -419,47 +441,102 @@ fun RecordingScreen(
                 } else null,
                 placeholder = { Text("搜索轨迹名称或地点...") },
             )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                val sorts = listOf("DATE" to "最新", "DIST" to "里程最长", "GAIN" to "爬升最高")
-                sorts.forEach { (key, label) ->
-                    AssistChip(
-                        onClick = { sortMode = key },
-                        label = { Text(label) },
-                        border = if (sortMode == key) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
-                        else AssistChipDefaults.assistChipBorder(enabled = true),
-                    )
+            if (multiSelectMode) {
+                val selectedCount = batchSelectedNames.count { name -> displayedFiles.any { it.name == name } }
+                val allSelected = displayedFiles.isNotEmpty() && selectedCount == displayedFiles.size
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(AppRadii.MD),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "已选 $selectedCount 项",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                        AssistChip(
+                            onClick = {
+                                batchSelectedNames = if (allSelected) emptySet()
+                                else displayedFiles.map { it.name }.toSet()
+                            },
+                            label = { Text(if (allSelected) "取消全选" else "全选") },
+                        )
+                        AssistChip(
+                            enabled = selectedCount >= 2,
+                            onClick = {
+                                mergeSelectedNames = batchSelectedNames
+                                mergeOutputName = "合并_${java.time.LocalDate.now().toString().replace("-", "")}"
+                                mergeDialogVisible = true
+                            },
+                            label = { Text("合并($selectedCount)") },
+                        )
+                        AssistChip(
+                            enabled = selectedCount >= 1,
+                            onClick = { pendingBatchDeleteVisible = true },
+                            label = {
+                                Text(
+                                    "删除($selectedCount)",
+                                    color = if (selectedCount >= 1) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            },
+                            border = if (selectedCount >= 1) BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f))
+                            else AssistChipDefaults.assistChipBorder(enabled = false),
+                        )
+                        AssistChip(
+                            onClick = {
+                                multiSelectMode = false
+                                batchSelectedNames = emptySet()
+                            },
+                            label = { Text("完成") },
+                        )
+                    }
                 }
-                if (uiState.gpsLogFiles.size >= 2) {
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    val sorts = listOf("DATE" to "最新", "DIST" to "里程最长", "GAIN" to "爬升最高")
+                    sorts.forEach { (key, label) ->
+                        AssistChip(
+                            onClick = { sortMode = key },
+                            label = { Text(label) },
+                            border = if (sortMode == key) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                            else AssistChipDefaults.assistChipBorder(enabled = true),
+                        )
+                    }
+                    if (visibleFiles.size >= 2) {
+                        AssistChip(
+                            onClick = {
+                                mergeSelectedNames = emptySet()
+                                mergeOutputName = "合并_${java.time.LocalDate.now().toString().replace("-", "")}"
+                                mergeDialogVisible = true
+                            },
+                            label = { Text(stringResource(R.string.history_merge_btn)) },
+                            border = AssistChipDefaults.assistChipBorder(enabled = true),
+                        )
+                    }
                     AssistChip(
                         onClick = {
-                            mergeSelectedNames = emptySet()
-                            mergeOutputName = "合并_${java.time.LocalDate.now().toString().replace("-", "")}"
-                            mergeDialogVisible = true
+                            expandedFileName = null
+                            batchSelectedNames = emptySet()
+                            multiSelectMode = true
                         },
-                        label = { Text(stringResource(R.string.history_merge_btn)) },
+                        label = { Text("多选") },
                         border = AssistChipDefaults.assistChipBorder(enabled = true),
                     )
                 }
-            }
-        }
-
-        val displayedFiles = remember(uiState.gpsLogFiles, hiddenFileNames, searchQuery, sortMode) {
-            val q = searchQuery.trim().lowercase()
-            val visible = uiState.gpsLogFiles.filterNot { it.name in hiddenFileNames }
-            val filtered = if (q.isBlank()) visible else {
-                visible.filter {
-                    it.name.lowercase().contains(q) || it.locationLabel.lowercase().contains(q)
-                }
-            }
-            when (sortMode) {
-                "DIST" -> filtered.sortedByDescending { it.totalDistanceMeters }
-                "GAIN" -> filtered.sortedByDescending { it.totalElevationGainMeters }
-                else -> filtered.sortedByDescending { it.createdAtMillis }
             }
         }
 
@@ -490,7 +567,8 @@ fun RecordingScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(displayedFiles, key = { it.name }) { item ->
-                    val isExpanded = expandedFileName == item.name
+                    val isExpanded = !multiSelectMode && expandedFileName == item.name
+                    val isSelected = item.name in batchSelectedNames
                     val sem = appSemanticColors()
                     val accentColor = when {
                         item.totalDistanceMeters >= 10_000.0 -> sem.safe
@@ -501,8 +579,13 @@ fun RecordingScreen(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
                         colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                            containerColor = if (multiSelectMode && isSelected) {
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerLowest
+                            },
                         ),
+                        border = if (multiSelectMode && isSelected) BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary) else null,
                         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
@@ -510,20 +593,33 @@ fun RecordingScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable {
-                                        expandedFileName = if (isExpanded) null else item.name
-                                        onSelectFile(item.name)
+                                        if (multiSelectMode) {
+                                            batchSelectedNames = if (isSelected) batchSelectedNames - item.name else batchSelectedNames + item.name
+                                        } else {
+                                            expandedFileName = if (isExpanded) null else item.name
+                                            onSelectFile(item.name)
+                                        }
                                     }
                                     .padding(horizontal = 12.dp, vertical = 11.dp),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .width(4.dp)
-                                        .height(48.dp)
-                                        .clip(RoundedCornerShape(2.dp))
-                                        .background(accentColor),
-                                )
+                                if (multiSelectMode) {
+                                    Checkbox(
+                                        checked = isSelected,
+                                        onCheckedChange = { checked ->
+                                            batchSelectedNames = if (checked) batchSelectedNames + item.name else batchSelectedNames - item.name
+                                        },
+                                    )
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .width(4.dp)
+                                            .height(48.dp)
+                                            .clip(RoundedCornerShape(2.dp))
+                                            .background(accentColor),
+                                    )
+                                }
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                     Text(
                                         item.name.removeSuffix(".gpx"),
@@ -586,18 +682,20 @@ fun RecordingScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
-                                OutlinedButton(
-                                    onClick = { onOpenDetail(item.name) },
-                                    shape = RoundedCornerShape(AppRadii.Control),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                ) {
-                                    Text(stringResource(R.string.action_preview), style = MaterialTheme.typography.labelLarge)
+                                if (!multiSelectMode) {
+                                    OutlinedButton(
+                                        onClick = { onOpenDetail(item.name) },
+                                        shape = RoundedCornerShape(AppRadii.Control),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    ) {
+                                        Text(stringResource(R.string.action_preview), style = MaterialTheme.typography.labelLarge)
+                                    }
+                                    Text(
+                                        text = if (isExpanded) "▾" else "▸",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
                                 }
-                                Text(
-                                    text = if (isExpanded) "▾" else "▸",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
                             }
 
                             AnimatedVisibility(visible = isExpanded) {
@@ -696,6 +794,31 @@ fun RecordingScreen(
             },
             dismissButton = {
                 OutlinedButton(onClick = { pendingRenameFile = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+
+    if (pendingBatchDeleteVisible) {
+        val toDelete = batchSelectedNames.filter { name -> visibleFiles.any { it.name == name } }
+        AlertDialog(
+            onDismissRequest = { pendingBatchDeleteVisible = false },
+            title = { Text("批量删除轨迹") },
+            text = { Text("确定要删除选中的 ${toDelete.size} 条 GPX 轨迹吗？删除后可在底部提示条点击「撤销」。") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        pendingBatchDeleteVisible = false
+                        multiSelectMode = false
+                        batchSelectedNames = emptySet()
+                        expandedFileName = null
+                        onBatchDeleteFiles(toDelete)
+                    },
+                ) { Text(stringResource(R.string.action_delete)) }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { pendingBatchDeleteVisible = false }) {
                     Text(stringResource(R.string.action_cancel))
                 }
             },
