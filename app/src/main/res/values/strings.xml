@@ -164,4 +164,29 @@
     <string name="diag_dialog_title">最近异常诊断日志</string>
     <string name="diag_copy_close">复制并关闭</string>
     <string name="diag_clear">清空日志</string>
+
+    <!-- Wave 5 i18n: Accessories, Emergency Contacts, SMTP & Offline Map forms -->
+    <string name="profile_accessories_title">附件与传感器</string>
+    <string name="profile_emergency_title">应急与安全通讯</string>
+    <string name="profile_contacts_title">共享联系人邮箱</string>
+    <string name="profile_contacts_add_label">新增邮箱地址</string>
+    <string name="profile_contacts_add_btn">添加</string>
+    <string name="profile_contacts_edit_label">修改邮箱</string>
+    <string name="profile_contacts_edit_btn">编辑</string>
+    <string name="profile_smtp_title">SMTP 邮件服务</string>
+    <string name="profile_smtp_subtitle">Android Keystore AES-256-GCM 本地加密</string>
+    <string name="profile_smtp_host_label">SMTP 服务器（如 smtp.gmail.com）</string>
+    <string name="profile_smtp_port_label">端口（587 STARTTLS / 465 SSL）</string>
+    <string name="profile_smtp_tls_toggle">启用 TLS / SSL 加密</string>
+    <string name="profile_smtp_user_label">登录账号 / 邮箱</string>
+    <string name="profile_smtp_pass_label">密码 / 应用专用授权码</string>
+    <string name="profile_smtp_show_pass">显示密码</string>
+    <string name="profile_smtp_from_label">发件人邮箱</string>
+    <string name="profile_smtp_enable_toggle">启用 SMTP 邮件共享</string>
+    <string name="profile_offline_title">离线地图管理</string>
+    <string name="profile_offline_name_label">区域名称（可选）</string>
+    <string name="profile_offline_lat_label">中心纬度</string>
+    <string name="profile_offline_lon_label">中心经度</string>
+    <string name="profile_offline_radius_label">半径(1~50km)</string>
+    <string name="profile_offline_rename_label">新的区域名称</string>
 </resources>

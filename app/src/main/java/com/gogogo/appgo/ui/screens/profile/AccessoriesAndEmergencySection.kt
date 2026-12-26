@@ -60,7 +60,7 @@ internal fun AccessoriesSection(
         SettingsDrawerRow(
             icon = ProfileIconKind.HEART,
             iconTint = if (bleConnected) sem.danger else MaterialTheme.colorScheme.onSurfaceVariant,
-            title = "附件与传感器",
+            title = stringResource(R.string.profile_accessories_title),
             subtitle = if (bleConnected) "心率带已连接 · ${bleState.connectedDeviceName}" else "蓝牙心率带（BLE 0x180D）· 未连接",
             badgeText = bleBadgeText,
             badgeFg = if (bleConnected) sem.danger else sem.neutral,
@@ -185,7 +185,7 @@ internal fun EmergencyCommsSection(
         SettingsDrawerRow(
             icon = ProfileIconKind.MAIL,
             iconTint = if (recipients.isNotEmpty() || smtp.smtpActive) sem.safe else MaterialTheme.colorScheme.onSurfaceVariant,
-            title = "应急与安全通讯",
+            title = stringResource(R.string.profile_emergency_title),
             subtitle = "${recipients.size} 位联系人 · SMTP ${if (smtp.smtpActive) "已启用" else "未启用"}",
             badgeText = if (smtp.smtpActive) "就绪" else "未配置",
             badgeFg = if (smtp.smtpActive) sem.safe else sem.neutral,
@@ -202,7 +202,7 @@ internal fun EmergencyCommsSection(
                     SettingsDrawerRow(
                         icon = ProfileIconKind.MAIL,
                         iconTint = MaterialTheme.colorScheme.primary,
-                        title = "共享联系人邮箱",
+                        title = stringResource(R.string.profile_contacts_title),
                         subtitle = if (recipients.isEmpty()) "尚未添加紧急联系人邮箱" else "已保存 ${recipients.size} 位紧急联系人",
                         badgeText = if (recipients.isNotEmpty()) "${recipients.size} 位" else null,
                         badgeFg = sem.safe,
@@ -224,7 +224,7 @@ internal fun EmergencyCommsSection(
                                 modifier = Modifier.weight(1f),
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                                label = { Text("新增邮箱地址") },
+                                label = { Text(stringResource(R.string.profile_contacts_add_label)) },
                             )
                             CompactActionButton(
                                 onClick = {
@@ -243,7 +243,7 @@ internal fun EmergencyCommsSection(
                                         }
                                     }
                                 },
-                            ) { Text("添加", style = MaterialTheme.typography.labelLarge) }
+                            ) { Text(stringResource(R.string.profile_contacts_add_btn), style = MaterialTheme.typography.labelLarge) }
                         }
                         if (emailError.isNotBlank()) {
                             Text(emailError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
@@ -264,7 +264,7 @@ internal fun EmergencyCommsSection(
                                         modifier = Modifier.weight(1f),
                                         singleLine = true,
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                                        label = { Text("修改邮箱") },
+                                        label = { Text(stringResource(R.string.profile_contacts_edit_label)) },
                                     )
                                     OutlinedButton(
                                         onClick = {
@@ -307,7 +307,7 @@ internal fun EmergencyCommsSection(
                                                     editingIndex = idx
                                                     editingEmailText = email
                                                 },
-                                            ) { Text("编辑", style = MaterialTheme.typography.labelLarge) }
+                                            ) { Text(stringResource(R.string.profile_contacts_edit_btn), style = MaterialTheme.typography.labelLarge) }
                                             CompactOutlinedButton(
                                                 onClick = {
                                                     val next = recipients.filterIndexed { i, _ -> i != idx }
@@ -330,8 +330,8 @@ internal fun EmergencyCommsSection(
                     SettingsDrawerRow(
                         icon = ProfileIconKind.LOCK,
                         iconTint = if (smtp.smtpActive) sem.safe else MaterialTheme.colorScheme.onSurfaceVariant,
-                        title = "SMTP 邮件服务",
-                        subtitle = "Android Keystore AES-256-GCM 本地加密",
+                        title = stringResource(R.string.profile_smtp_title),
+                        subtitle = stringResource(R.string.profile_smtp_subtitle),
                         badgeText = if (smtp.smtpActive) "已启用" else "未启用",
                         badgeFg = if (smtp.smtpActive) sem.safe else sem.neutral,
                         badgeBg = if (smtp.smtpActive) sem.safeBg else sem.neutralBg,
@@ -343,7 +343,7 @@ internal fun EmergencyCommsSection(
                             onValueChange = onSmtpHostChange,
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
-                            label = { Text("SMTP 服务器（如 smtp.gmail.com）") },
+                            label = { Text(stringResource(R.string.profile_smtp_host_label)) },
                         )
                         OutlinedTextField(
                             value = smtpPortInput,
@@ -354,14 +354,14 @@ internal fun EmergencyCommsSection(
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            label = { Text("端口（587 STARTTLS / 465 SSL）") },
+                            label = { Text(stringResource(R.string.profile_smtp_port_label)) },
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text("启用 TLS / SSL 加密")
+                            Text(stringResource(R.string.profile_smtp_tls_toggle))
                             Switch(checked = smtp.smtpUseTls, onCheckedChange = onSmtpUseTlsChange)
                         }
                         OutlinedTextField(
@@ -369,7 +369,7 @@ internal fun EmergencyCommsSection(
                             onValueChange = onSmtpUsernameChange,
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
-                            label = { Text("登录账号 / 邮箱") },
+                            label = { Text(stringResource(R.string.profile_smtp_user_label)) },
                         )
                         OutlinedTextField(
                             value = smtp.smtpPassword,
@@ -378,14 +378,14 @@ internal fun EmergencyCommsSection(
                             singleLine = true,
                             visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                            label = { Text("密码 / 应用专用授权码") },
+                            label = { Text(stringResource(R.string.profile_smtp_pass_label)) },
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text("显示密码", style = MaterialTheme.typography.bodySmall)
+                            Text(stringResource(R.string.profile_smtp_show_pass), style = MaterialTheme.typography.bodySmall)
                             Switch(checked = passwordVisible, onCheckedChange = { passwordVisible = it })
                         }
                         OutlinedTextField(
@@ -394,14 +394,14 @@ internal fun EmergencyCommsSection(
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                            label = { Text("发件人邮箱") },
+                            label = { Text(stringResource(R.string.profile_smtp_from_label)) },
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text("启用 SMTP 邮件共享")
+                            Text(stringResource(R.string.profile_smtp_enable_toggle))
                             Switch(
                                 checked = smtp.smtpEnabled,
                                 onCheckedChange = onSmtpEnabledChange,

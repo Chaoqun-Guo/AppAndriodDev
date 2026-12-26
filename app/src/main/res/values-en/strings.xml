@@ -164,4 +164,29 @@
     <string name="diag_dialog_title">Latest Crash Log</string>
     <string name="diag_copy_close">Copy &amp; Close</string>
     <string name="diag_clear">Clear</string>
+
+    <!-- Wave 5 i18n: Accessories, Emergency Contacts, SMTP & Offline Map forms -->
+    <string name="profile_accessories_title">Accessories &amp; Sensors</string>
+    <string name="profile_emergency_title">Emergency &amp; Safety Comms</string>
+    <string name="profile_contacts_title">Emergency Contact Emails</string>
+    <string name="profile_contacts_add_label">Add email address</string>
+    <string name="profile_contacts_add_btn">Add</string>
+    <string name="profile_contacts_edit_label">Edit email</string>
+    <string name="profile_contacts_edit_btn">Edit</string>
+    <string name="profile_smtp_title">SMTP Email Service</string>
+    <string name="profile_smtp_subtitle">Encrypted locally via Android Keystore AES-256-GCM</string>
+    <string name="profile_smtp_host_label">SMTP host (e.g. smtp.gmail.com)</string>
+    <string name="profile_smtp_port_label">Port (587 STARTTLS / 465 SSL)</string>
+    <string name="profile_smtp_tls_toggle">Enable TLS / SSL</string>
+    <string name="profile_smtp_user_label">Username / Email</string>
+    <string name="profile_smtp_pass_label">Password / App Password</string>
+    <string name="profile_smtp_show_pass">Show password</string>
+    <string name="profile_smtp_from_label">From email</string>
+    <string name="profile_smtp_enable_toggle">Enable SMTP Email Sharing</string>
+    <string name="profile_offline_title">Offline Maps</string>
+    <string name="profile_offline_name_label">Region name (optional)</string>
+    <string name="profile_offline_lat_label">Center latitude</string>
+    <string name="profile_offline_lon_label">Center longitude</string>
+    <string name="profile_offline_radius_label">Radius (1–50 km)</string>
+    <string name="profile_offline_rename_label">New region name</string>
 </resources>

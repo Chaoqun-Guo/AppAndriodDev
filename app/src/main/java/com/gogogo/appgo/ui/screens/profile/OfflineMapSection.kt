@@ -135,7 +135,7 @@ internal fun OfflineMapSection(
         SettingsDrawerRow(
             icon = ProfileIconKind.MAP,
             iconTint = MaterialTheme.colorScheme.primary,
-            title = "离线地图管理",
+            title = stringResource(R.string.profile_offline_title),
             subtitle = if (uiState.offlineRegions.isEmpty()) {
                 "尚未下载区域 · 推荐等高线+步道"
             } else {
@@ -314,7 +314,7 @@ internal fun OfflineMapSection(
                             onValueChange = { offlineNameInput = it },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
-                            label = { Text("区域名称（可选）") },
+                            label = { Text(stringResource(R.string.profile_offline_name_label)) },
                             placeholder = { Text("例如: 香山徒步") },
                         )
 
@@ -448,7 +448,7 @@ internal fun OfflineMapSection(
                                             modifier = Modifier.weight(1f),
                                             singleLine = true,
                                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                            label = { Text("中心纬度") },
+                                            label = { Text(stringResource(R.string.profile_offline_lat_label)) },
                                         )
                                         OutlinedTextField(
                                             value = offlineLonInput,
@@ -456,7 +456,7 @@ internal fun OfflineMapSection(
                                             modifier = Modifier.weight(1f),
                                             singleLine = true,
                                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                            label = { Text("中心经度") },
+                                            label = { Text(stringResource(R.string.profile_offline_lon_label)) },
                                         )
                                     }
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -466,7 +466,7 @@ internal fun OfflineMapSection(
                                             modifier = Modifier.weight(1f),
                                             singleLine = true,
                                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                            label = { Text("半径(1~50km)") },
+                                            label = { Text(stringResource(R.string.profile_offline_radius_label)) },
                                         )
                                         CompactOutlinedButton(
                                             onClick = {
@@ -740,7 +740,7 @@ internal fun OfflineMapSection(
                     onValueChange = { renameRegionInput = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    label = { Text("新的区域名称") },
+                    label = { Text(stringResource(R.string.profile_offline_rename_label)) },
                 )
             },
             confirmButton = {
