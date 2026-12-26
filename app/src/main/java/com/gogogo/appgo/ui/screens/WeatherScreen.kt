@@ -689,7 +689,7 @@ fun WeatherScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            "24 小时温度趋势",
+                            stringResource(R.string.weather_hourly_title),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
@@ -780,7 +780,7 @@ fun WeatherScreen(
         // COLLAPSIBLE ATMOSPHERIC DETAILS + DAYLIGHT DURATION
         val daylight = computeDaylightDuration(activeSnapshot.sunriseTimeText, activeSnapshot.sunsetTimeText)
         CollapsibleSectionCard(
-            title = "详细气象与日照",
+            title = stringResource(R.string.weather_details_title),
             subtitle = "日出 ${activeSnapshot.sunriseTimeText} · 日落 ${activeSnapshot.sunsetTimeText} · 昼长 $daylight",
             expanded = detailsExpanded,
             onToggle = { detailsExpanded = !detailsExpanded },
@@ -837,7 +837,7 @@ fun WeatherScreen(
                 "明天 ${wxEmoji(tomorrow.weatherLabel)} ${tomorrow.weatherLabel} ${if (tomorrow.minTempC.isFinite()) tomorrow.minTempC.roundToInt() else "--"}°/${if (tomorrow.maxTempC.isFinite()) tomorrow.maxTempC.roundToInt() else "--"}° · 昼长 $dl"
             } else "点击展开查看"
             CollapsibleSectionCard(
-                title = "未来 ${activeForecast.size} 天预报",
+                title = stringResource(R.string.weather_forecast_7d_title, activeForecast.size),
                 subtitle = summary,
                 expanded = forecast7dExpanded,
                 onToggle = { forecast7dExpanded = !forecast7dExpanded },
@@ -887,7 +887,7 @@ fun WeatherScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("选择查看地点", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.weather_select_location), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     if (uiState.regionWeathers.isNotEmpty() || uiState.favoriteWeatherLocations.isNotEmpty()) {
                         OutlinedButton(
                             onClick = onRefreshAllRegions,
@@ -1744,7 +1744,7 @@ private fun WxForecastDetailDialog(day: WeatherDailyForecast, onDismiss: () -> U
             }
         },
         confirmButton = {
-            Button(onClick = onDismiss) { Text("关闭") }
+            Button(onClick = onDismiss) { Text(stringResource(R.string.weather_close)) }
         },
     )
 }

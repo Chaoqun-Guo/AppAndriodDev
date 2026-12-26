@@ -558,7 +558,7 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text("户外采样策略", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.record_sampling_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                             Text(
                                 "约 ${"%.1f".format(effectiveInterval / 1000.0)}s / 点",
                                 style = MaterialTheme.typography.labelSmall,

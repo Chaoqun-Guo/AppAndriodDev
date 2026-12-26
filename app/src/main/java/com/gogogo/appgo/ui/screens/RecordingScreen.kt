@@ -439,7 +439,7 @@ fun RecordingScreen(
                         )
                     }
                 } else null,
-                placeholder = { Text("搜索轨迹名称或地点...") },
+                placeholder = { Text(stringResource(R.string.history_search_placeholder)) },
             )
             if (multiSelectMode) {
                 val selectedCount = batchSelectedNames.count { name -> displayedFiles.any { it.name == name } }
@@ -468,7 +468,7 @@ fun RecordingScreen(
                                 batchSelectedNames = if (allSelected) emptySet()
                                 else displayedFiles.map { it.name }.toSet()
                             },
-                            label = { Text(if (allSelected) "取消全选" else "全选") },
+                            label = { Text(if (allSelected) stringResource(R.string.history_clear_selection) else stringResource(R.string.history_select_all)) },
                         )
                         AssistChip(
                             enabled = selectedCount >= 2,
@@ -496,7 +496,7 @@ fun RecordingScreen(
                                 multiSelectMode = false
                                 batchSelectedNames = emptySet()
                             },
-                            label = { Text("完成") },
+                            label = { Text(stringResource(R.string.history_done)) },
                         )
                     }
                 }
@@ -507,7 +507,11 @@ fun RecordingScreen(
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    val sorts = listOf("DATE" to "最新", "DIST" to "里程最长", "GAIN" to "爬升最高")
+                    val sorts = listOf(
+                        "DATE" to stringResource(R.string.history_sort_latest),
+                        "DIST" to stringResource(R.string.history_sort_distance),
+                        "GAIN" to stringResource(R.string.history_sort_gain),
+                    )
                     sorts.forEach { (key, label) ->
                         AssistChip(
                             onClick = { sortMode = key },
@@ -533,7 +537,7 @@ fun RecordingScreen(
                             batchSelectedNames = emptySet()
                             multiSelectMode = true
                         },
-                        label = { Text("多选") },
+                        label = { Text(stringResource(R.string.history_multiselect)) },
                         border = AssistChipDefaults.assistChipBorder(enabled = true),
                     )
                 }

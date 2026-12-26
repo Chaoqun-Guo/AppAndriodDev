@@ -307,7 +307,7 @@ internal fun SystemSettingsSection(
             icon = ProfileIconKind.LOCK,
             iconTint = MaterialTheme.colorScheme.primary,
             title = stringResource(R.string.profile_backup_title),
-            subtitle = "一键打包轨迹与航点照片（不含加密密码）",
+            subtitle = stringResource(R.string.profile_backup_subtitle),
             expanded = backupDrawerExpanded,
             onToggle = { backupDrawerExpanded = !backupDrawerExpanded },
         ) {

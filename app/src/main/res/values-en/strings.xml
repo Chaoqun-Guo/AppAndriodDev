@@ -108,4 +108,27 @@
     <string name="history_trim_btn">Trim</string>
     <string name="history_poster_btn">Poster</string>
     <string name="history_clean_btn">Clean Spikes</string>
+
+    <!-- Wave 3 i18n: Backup subtitle, Panel controls, Weather sections & History controls -->
+    <string name="profile_backup_subtitle">Tracks, photos, settings &amp; favorites (no secrets)</string>
+    <string name="panel_lock_bearing">Lock Bearing</string>
+    <string name="panel_unlock_bearing">Unlock</string>
+    <string name="panel_level_tare">Zero Level</string>
+    <string name="panel_level_reset">Reset Zero</string>
+    <string name="panel_calibrate">Calibrate ▸</string>
+    <string name="panel_calibrate_hide">Hide ▾</string>
+    <string name="weather_hourly_title">24h Temperature Trend</string>
+    <string name="weather_details_title">Details &amp; Daylight</string>
+    <string name="weather_forecast_7d_title">%1$d-Day Forecast</string>
+    <string name="weather_close">Close</string>
+    <string name="weather_select_location">Select Location</string>
+    <string name="history_multiselect">Select</string>
+    <string name="history_select_all">All</string>
+    <string name="history_clear_selection">None</string>
+    <string name="history_done">Done</string>
+    <string name="history_search_placeholder">Search track name or place...</string>
+    <string name="history_sort_latest">Latest</string>
+    <string name="history_sort_distance">Distance</string>
+    <string name="history_sort_gain">Elevation</string>
+    <string name="record_sampling_title">Sampling Preset</string>
 </resources>

@@ -549,7 +549,7 @@ fun DataPanelScreen(
                             ) SensorWorkStatus.GOOD else uiState.azimuthWorkStatus,
                         )
                         Text(
-                            text = if (calibrationExpanded) "收起校准 ▾" else "校准 ▸",
+                            text = if (calibrationExpanded) stringResource(R.string.panel_calibrate_hide) else stringResource(R.string.panel_calibrate),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier
@@ -638,7 +638,7 @@ fun DataPanelScreen(
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                         ) {
                             Text(
-                                if (lockedBearingDeg == null) "锁定方位" else "解除锁定",
+                                if (lockedBearingDeg == null) stringResource(R.string.panel_lock_bearing) else stringResource(R.string.panel_unlock_bearing),
                                 style = MaterialTheme.typography.labelMedium,
                                 maxLines = 1,
                             )
@@ -704,7 +704,7 @@ fun DataPanelScreen(
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                         ) {
                             Text(
-                                if (pitchTareDeg == 0f && rollTareDeg == 0f) "一键归零" else "恢复基准",
+                                if (pitchTareDeg == 0f && rollTareDeg == 0f) stringResource(R.string.panel_level_tare) else stringResource(R.string.panel_level_reset),
                                 style = MaterialTheme.typography.labelMedium,
                                 maxLines = 1,
                             )

@@ -108,4 +108,27 @@
     <string name="history_trim_btn">裁剪轨迹</string>
     <string name="history_poster_btn">生成轨迹海报</string>
     <string name="history_clean_btn">清理飞点</string>
+
+    <!-- Wave 3 i18n: Backup subtitle, Panel controls, Weather sections & History controls -->
+    <string name="profile_backup_subtitle">打包轨迹、照片、配置与收藏天气（不含加密密码）</string>
+    <string name="panel_lock_bearing">锁定方位</string>
+    <string name="panel_unlock_bearing">解除锁定</string>
+    <string name="panel_level_tare">一键归零</string>
+    <string name="panel_level_reset">恢复基准</string>
+    <string name="panel_calibrate">校准 ▸</string>
+    <string name="panel_calibrate_hide">收起校准 ▾</string>
+    <string name="weather_hourly_title">24 小时温度趋势</string>
+    <string name="weather_details_title">详细气象与日照</string>
+    <string name="weather_forecast_7d_title">未来 %1$d 天预报</string>
+    <string name="weather_close">关闭</string>
+    <string name="weather_select_location">选择查看地点</string>
+    <string name="history_multiselect">多选</string>
+    <string name="history_select_all">全选</string>
+    <string name="history_clear_selection">取消全选</string>
+    <string name="history_done">完成</string>
+    <string name="history_search_placeholder">搜索轨迹名称或地点...</string>
+    <string name="history_sort_latest">最新</string>
+    <string name="history_sort_distance">里程最长</string>
+    <string name="history_sort_gain">爬升最高</string>
+    <string name="record_sampling_title">户外采样策略</string>
 </resources>
