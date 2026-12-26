@@ -131,4 +131,37 @@
     <string name="history_sort_distance">Distance</string>
     <string name="history_sort_gain">Elevation</string>
     <string name="record_sampling_title">Sampling Preset</string>
+
+    <!-- Wave 4 i18n: Recovery dialog, Undo snackbar, SOS dialog, Battery & Diagnostics -->
+    <string name="recovery_dialog_title">Unfinished Recording Found</string>
+    <string name="recovery_dialog_body">Track "%1$s" may have stopped due to low battery or system kill. Resume or finalize it?</string>
+    <string name="recovery_action_resume">Resume</string>
+    <string name="recovery_action_finish">Save &amp; Finish</string>
+    <string name="action_undo">Undo</string>
+    <string name="history_deleted_single">Deleted "%1$s"</string>
+    <string name="history_deleted_batch">Deleted %1$d tracks</string>
+    <string name="sos_offline_badge">Offline</string>
+    <string name="sos_offline_hint">No internet connection. Use SMS or Copy Coordinates via cellular or satellite messenger.</string>
+    <string name="sos_send_sms">Send SOS SMS (No Data Needed)</string>
+    <string name="sos_email_sending">Sending email...</string>
+    <string name="sos_email_offline">Send SMTP Email (Offline)</string>
+    <string name="sos_email_unconfigured">Send SMTP Email (Configure in Profile)</string>
+    <string name="sos_email_send">Send SMTP Email</string>
+    <string name="sos_torch_start">SOS Strobe Light</string>
+    <string name="sos_torch_stop">Stop Strobe</string>
+    <string name="sos_whistle_start">3kHz Whistle</string>
+    <string name="sos_whistle_stop">Stop Whistle</string>
+    <string name="sos_copy_info">Copy Info</string>
+    <string name="sos_system_share">Share</string>
+    <string name="profile_battery_title">Background Battery</string>
+    <string name="profile_battery_unrestricted">Unrestricted</string>
+    <string name="profile_battery_restricted">May Restrict</string>
+    <string name="profile_battery_hint">Set to "Unrestricted" for long hikes so screen-off tracking never stops</string>
+    <string name="profile_open_app_settings">Open App Permission Settings</string>
+    <string name="diag_healthy">Diagnostics: Healthy (0 crash logs)</string>
+    <string name="diag_has_logs">Diagnostics: %1$d crash log(s) found</string>
+    <string name="diag_view_btn">View</string>
+    <string name="diag_dialog_title">Latest Crash Log</string>
+    <string name="diag_copy_close">Copy &amp; Close</string>
+    <string name="diag_clear">Clear</string>
 </resources>

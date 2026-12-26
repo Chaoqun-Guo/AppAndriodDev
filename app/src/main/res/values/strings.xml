@@ -131,4 +131,37 @@
     <string name="history_sort_distance">里程最长</string>
     <string name="history_sort_gain">爬升最高</string>
     <string name="record_sampling_title">户外采样策略</string>
+
+    <!-- Wave 4 i18n: Recovery dialog, Undo snackbar, SOS dialog, Battery & Diagnostics -->
+    <string name="recovery_dialog_title">检测到未完成的轨迹记录</string>
+    <string name="recovery_dialog_body">轨迹「%1$s」上次可能因电量耗尽或系统回收中断，是否继续记录或直接收尾保存？</string>
+    <string name="recovery_action_resume">继续记录</string>
+    <string name="recovery_action_finish">收尾保存</string>
+    <string name="action_undo">撤销</string>
+    <string name="history_deleted_single">已删除「%1$s」</string>
+    <string name="history_deleted_batch">已删除 %1$d 条轨迹</string>
+    <string name="sos_offline_badge">无网络</string>
+    <string name="sos_offline_hint">当前无互联网连接，建议优先使用“发求助短信”或“复制坐标”通过电话/卫星信道发送。</string>
+    <string name="sos_send_sms">发求助短信（无流量可用）</string>
+    <string name="sos_email_sending">邮件发送中...</string>
+    <string name="sos_email_offline">发 SMTP 邮件（当前无网）</string>
+    <string name="sos_email_unconfigured">发 SMTP 邮件（需先在“我的”配置）</string>
+    <string name="sos_email_send">发 SMTP 邮件给联系人</string>
+    <string name="sos_torch_start">手电 SOS 爆闪</string>
+    <string name="sos_torch_stop">停止 SOS 爆闪</string>
+    <string name="sos_whistle_start">3kHz 急救哨声</string>
+    <string name="sos_whistle_stop">停止急救哨声</string>
+    <string name="sos_copy_info">复制信息</string>
+    <string name="sos_system_share">系统分享</string>
+    <string name="profile_battery_title">电池后台保活</string>
+    <string name="profile_battery_unrestricted">不受限制</string>
+    <string name="profile_battery_restricted">可能被限制</string>
+    <string name="profile_battery_hint">长时徒步请设为“不受限制”，防止锁屏后中断记录</string>
+    <string name="profile_open_app_settings">前往系统应用权限设置</string>
+    <string name="diag_healthy">本地诊断：运行健康（0 份异常日志）</string>
+    <string name="diag_has_logs">本地诊断：检测到 %1$d 份异常日志</string>
+    <string name="diag_view_btn">查看日志</string>
+    <string name="diag_dialog_title">最近异常诊断日志</string>
+    <string name="diag_copy_close">复制并关闭</string>
+    <string name="diag_clear">清空日志</string>
 </resources>

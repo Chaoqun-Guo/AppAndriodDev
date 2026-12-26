@@ -180,10 +180,13 @@ fun AppGoApp(viewModel: AppViewModel = viewModel()) {
     }
     val requestUndoableDelete: (String) -> Unit = { fileName ->
         pendingDeleteNames = pendingDeleteNames + fileName
+        val label = fileName.removeSuffix(".gpx")
+        val msg = context.getString(R.string.history_deleted_single, label)
+        val undoLabel = context.getString(R.string.action_undo)
         uiScope.launch {
             val result = snackbarHostState.showSnackbar(
-                message = "已删除「${fileName.removeSuffix(".gpx")}」",
-                actionLabel = "撤销",
+                message = msg,
+                actionLabel = undoLabel,
                 duration = SnackbarDuration.Short,
             )
             pendingDeleteNames = pendingDeleteNames - fileName
@@ -196,10 +199,16 @@ fun AppGoApp(viewModel: AppViewModel = viewModel()) {
         val batch = fileNames.distinct()
         if (batch.isNotEmpty()) {
             pendingDeleteNames = pendingDeleteNames + batch
+            val msg = if (batch.size == 1) {
+                context.getString(R.string.history_deleted_single, batch.first().removeSuffix(".gpx"))
+            } else {
+                context.getString(R.string.history_deleted_batch, batch.size)
+            }
+            val undoLabel = context.getString(R.string.action_undo)
             uiScope.launch {
                 val result = snackbarHostState.showSnackbar(
-                    message = if (batch.size == 1) "已删除「${batch.first().removeSuffix(".gpx")}」" else "已删除 ${batch.size} 条轨迹",
-                    actionLabel = "撤销",
+                    message = msg,
+                    actionLabel = undoLabel,
                     duration = SnackbarDuration.Long,
                 )
                 pendingDeleteNames = pendingDeleteNames - batch.toSet()
@@ -376,10 +385,10 @@ fun AppGoApp(viewModel: AppViewModel = viewModel()) {
         uiState.pendingRecoveryFileName?.let { recoveryFile ->
             androidx.compose.material3.AlertDialog(
                 onDismissRequest = viewModel::dismissRecoveryPrompt,
-                title = { androidx.compose.material3.Text("检测到未完成的轨迹记录") },
+                title = { androidx.compose.material3.Text(stringResource(R.string.recovery_dialog_title)) },
                 text = {
                     androidx.compose.material3.Text(
-                        "轨迹「${recoveryFile.removeSuffix(".gpx")}」上次可能因电量耗尽或系统回收中断，是否继续记录或直接收尾保存？"
+                        stringResource(R.string.recovery_dialog_body, recoveryFile.removeSuffix(".gpx"))
                     )
                 },
                 confirmButton = {
@@ -388,12 +397,12 @@ fun AppGoApp(viewModel: AppViewModel = viewModel()) {
                             viewModel.resumeRecoveredRecording()
                             currentDestination = AppDestination.HOME
                         },
-                    ) { androidx.compose.material3.Text("继续记录") }
+                    ) { androidx.compose.material3.Text(stringResource(R.string.recovery_action_resume)) }
                 },
                 dismissButton = {
                     androidx.compose.material3.OutlinedButton(
                         onClick = viewModel::dismissAndFinishRecovery,
-                    ) { androidx.compose.material3.Text("收尾保存") }
+                    ) { androidx.compose.material3.Text(stringResource(R.string.recovery_action_finish)) }
                 },
             )
         }

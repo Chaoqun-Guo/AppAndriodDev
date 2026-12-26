@@ -168,13 +168,13 @@ internal fun SystemSettingsSection(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            Text("电池后台保活", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.profile_battery_title), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                             Surface(
                                 shape = RoundedCornerShape(6.dp),
                                 color = if (uiState.batteryOptimizationIgnored) sem.safeBg else sem.warnBg,
                             ) {
                                 Text(
-                                    if (uiState.batteryOptimizationIgnored) "不受限制" else "可能被限制",
+                                    stringResource(if (uiState.batteryOptimizationIgnored) R.string.profile_battery_unrestricted else R.string.profile_battery_restricted),
                                     color = if (uiState.batteryOptimizationIgnored) sem.safe else sem.warn,
                                     style = MaterialTheme.typography.labelSmall,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
@@ -182,18 +182,18 @@ internal fun SystemSettingsSection(
                             }
                         }
                         Text(
-                            "长时徒步请设为“不受限制”，防止锁屏后中断记录",
+                            stringResource(R.string.profile_battery_hint),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     CompactOutlinedButton(onClick = onOpenBatterySettings) {
-                        Text("去设置", style = MaterialTheme.typography.labelLarge)
+                        Text(stringResource(R.string.action_settings), style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }
             CompactOutlinedButton(onClick = onOpenAppSettings, modifier = Modifier.fillMaxWidth()) {
-                Text("前往系统应用权限设置", style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(R.string.profile_open_app_settings), style = MaterialTheme.typography.labelLarge)
             }
         }
 
@@ -376,8 +376,8 @@ internal fun AboutSection() {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = if (crashLogCount == 0) "本地诊断：运行健康（0 份异常日志）"
-                    else "本地诊断：检测到 $crashLogCount 份异常日志",
+                    text = if (crashLogCount == 0) stringResource(R.string.diag_healthy)
+                    else stringResource(R.string.diag_has_logs, crashLogCount),
                     style = MaterialTheme.typography.labelSmall,
                     color = if (crashLogCount == 0) appSemanticColors().safe else appSemanticColors().warn,
                     modifier = Modifier.weight(1f),
@@ -385,7 +385,7 @@ internal fun AboutSection() {
                 if (crashLogCount > 0) {
                     CompactOutlinedButton(
                         onClick = { crashDialogVisible = true },
-                    ) { Text("查看日志", style = MaterialTheme.typography.labelLarge) }
+                    ) { Text(stringResource(R.string.diag_view_btn), style = MaterialTheme.typography.labelLarge) }
                 }
             }
         }
@@ -397,7 +397,7 @@ internal fun AboutSection() {
         }
         AlertDialog(
             onDismissRequest = { crashDialogVisible = false },
-            title = { Text("最近异常诊断日志") },
+            title = { Text(stringResource(R.string.diag_dialog_title)) },
             text = {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     Text(
@@ -412,14 +412,14 @@ internal fun AboutSection() {
                     val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                     cb?.setPrimaryClip(ClipData.newPlainText("AppGo Crash Log", latest))
                     crashDialogVisible = false
-                }) { Text("复制并关闭", style = MaterialTheme.typography.labelLarge) }
+                }) { Text(stringResource(R.string.diag_copy_close), style = MaterialTheme.typography.labelLarge) }
             },
             dismissButton = {
                 CompactOutlinedButton(onClick = {
                     CrashLogStore.clearAll(context.filesDir)
                     crashLogCount = 0
                     crashDialogVisible = false
-                }) { Text("清空日志", style = MaterialTheme.typography.labelLarge) }
+                }) { Text(stringResource(R.string.diag_clear), style = MaterialTheme.typography.labelLarge) }
             },
         )
     }
