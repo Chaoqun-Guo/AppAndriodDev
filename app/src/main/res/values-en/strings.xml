@@ -424,4 +424,15 @@
     <string name="profile_weight_kg">Weight(kg)</string>
     <string name="profile_age_years">Age</string>
     <string name="profile_height_cm">Height(cm)</string>
+    <string name="ms_title">Milestones &amp; Personal Bests</string>
+    <string name="ms_subtitle">%1$d / %2$d badges unlocked</string>
+    <string name="ms_pb_dist">Longest</string>
+    <string name="ms_pb_climb">Max Climb</string>
+    <string name="ms_pb_time">Longest Time</string>
+    <string name="ms_first_track">First Track</string>
+    <string name="ms_10km">10 km</string>
+    <string name="ms_50km">50 km</string>
+    <string name="ms_climb_1k">Climber 1k</string>
+    <string name="ms_climb_5k">Summit 5k</string>
+    <string name="ms_tracks_10">10 Tracks</string>
 </resources>

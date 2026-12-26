@@ -73,7 +73,7 @@ class AppBackupManagerTest {
             assertEquals(0, restored.photoCount)
             assertTrue(dstDir.resolve("gps_logs/safe.gpx").exists())
             assertFalse(dstDir.resolve("shared_prefs/secrets.xml").exists())
-            assertFalse(dstDir.parentFile.resolve("evil.txt").exists())
+            assertFalse(dstDir.parentFile?.resolve("evil.txt")?.exists() == true)
         } finally {
             dstDir.deleteRecursively()
         }

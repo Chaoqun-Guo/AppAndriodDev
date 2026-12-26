@@ -424,4 +424,15 @@
     <string name="profile_weight_kg">体重(kg)</string>
     <string name="profile_age_years">年龄</string>
     <string name="profile_height_cm">身高(cm)</string>
+    <string name="ms_title">里程碑与最佳记录 (PB)</string>
+    <string name="ms_subtitle">已解锁 %1$d / %2$d 枚成就徽章</string>
+    <string name="ms_pb_dist">最长距离</string>
+    <string name="ms_pb_climb">最大爬升</string>
+    <string name="ms_pb_time">最长时间</string>
+    <string name="ms_first_track">首条轨迹</string>
+    <string name="ms_10km">初探山野</string>
+    <string name="ms_50km">百里徒步</string>
+    <string name="ms_climb_1k">攀登者</string>
+    <string name="ms_climb_5k">海拔大师</string>
+    <string name="ms_tracks_10">持续记录</string>
 </resources>

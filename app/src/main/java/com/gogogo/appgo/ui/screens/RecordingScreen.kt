@@ -143,6 +143,7 @@ fun RecordingScreen(
     var expandedFileName by rememberSaveable { mutableStateOf<String?>(null) }
     var importDrawerExpanded by rememberSaveable { mutableStateOf(false) }
     var statsDrawerExpanded by rememberSaveable { mutableStateOf(false) }
+    var milestonesDrawerExpanded by rememberSaveable { mutableStateOf(false) }
     var statsPeriodMode by rememberSaveable { mutableStateOf("WEEK") }
     var statsMetricMode by rememberSaveable { mutableStateOf("DIST") }
     var convertGcj02ToWgs84 by rememberSaveable { mutableStateOf(false) }
@@ -302,7 +303,7 @@ fun RecordingScreen(
                 ) {
                     MetricItem(Modifier.weight(1f), stringResource(R.string.history_stat_count), stringResource(R.string.history_stat_count_val, visibleFiles.size))
                     MetricItem(Modifier.weight(1f), stringResource(R.string.history_stat_dist), formatDistance(totalDist, uiState.settings.unitSystem))
-                    MetricItem(Modifier.weight(1f), stringResource(R.string.history_stat_gain), "${totalGain.roundToInt()} m")
+                    MetricItem(Modifier.weight(1f), stringResource(R.string.history_stat_gain), formatAltitude(totalGain, uiState.settings.unitSystem))
                     MetricItem(Modifier.weight(1f), stringResource(R.string.history_stat_dur), if (totalDur > 0L) formatDuration(totalDur) else "--")
                 }
             }
@@ -356,6 +357,13 @@ fun RecordingScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
+
+            com.gogogo.appgo.ui.screens.history.HistoryMilestonesCard(
+                files = visibleFiles,
+                unitSystem = uiState.settings.unitSystem,
+                expanded = milestonesDrawerExpanded,
+                onToggle = { milestonesDrawerExpanded = !milestonesDrawerExpanded },
+            )
         }
 
         // DRAWER: 导入轨迹文件（支持 GPX / KML / GeoJSON，可选 GCJ-02 纠偏）

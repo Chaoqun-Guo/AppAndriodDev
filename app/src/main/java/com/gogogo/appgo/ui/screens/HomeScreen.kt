@@ -1079,8 +1079,8 @@ private fun ReferenceRouteDrawer(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     LiveStatCell(Modifier.weight(1f), "进度", "$pct%")
-                    LiveStatCell(Modifier.weight(1f), "剩余距离", formatDistance(prog.remainingDistanceMeters))
-                    LiveStatCell(Modifier.weight(1f), "剩余爬升", "${prog.remainingElevationGainMeters.toInt()} m")
+                    LiveStatCell(Modifier.weight(1f), "剩余距离", formatDistance(prog.remainingDistanceMeters, uiState.settings.unitSystem))
+                    LiveStatCell(Modifier.weight(1f), "剩余爬升", com.gogogo.appgo.ui.common.formatAltitude(prog.remainingElevationGainMeters, uiState.settings.unitSystem))
                     LiveStatCell(Modifier.weight(1f), "预估剩余", etaText)
                 }
             }
