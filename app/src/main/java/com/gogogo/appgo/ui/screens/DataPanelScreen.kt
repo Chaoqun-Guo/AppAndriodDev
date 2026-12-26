@@ -125,7 +125,21 @@ fun DataPanelScreen(
     val adjRoll = uiState.rollDegree - rollTareDeg
     val slopeDeg = CoordFormatter.combinedSlopeDeg(adjPitch, adjRoll)
     val slopePct = CoordFormatter.slopePercent(slopeDeg)
-    val (slopeLabel, _) = CoordFormatter.slopeRating(slopeDeg)
+    val slopeLabel = stringResource(
+        when {
+            slopeDeg < 5f -> R.string.slope_flat
+            slopeDeg < 15f -> R.string.slope_gentle
+            slopeDeg < 28f -> R.string.slope_moderate
+            slopeDeg < 35f -> R.string.slope_steep
+            else -> R.string.slope_extreme
+        },
+    )
+    val localizedAltSource = when (uiState.altitudeSourceLabel) {
+        "气压(气象校准)" -> stringResource(R.string.alt_src_baro_weather)
+        "气压(GPS校准)" -> stringResource(R.string.alt_src_baro_gps)
+        "气压计(未校准)" -> stringResource(R.string.alt_src_baro_raw)
+        else -> uiState.altitudeSourceLabel
+    }
     val slopeSem = appSemanticColors()
     val slopeColor = when {
         slopeDeg < 5f -> slopeSem.safe
@@ -282,7 +296,7 @@ fun DataPanelScreen(
                                 modifier = Modifier.padding(bottom = 4.dp),
                             )
                             Spacer(modifier = Modifier.width(4.dp))
-                            SensorStatusDot(uiState.altitudeSourceLabel, uiState.altitudeWorkStatus)
+                            SensorStatusDot(localizedAltSource, uiState.altitudeWorkStatus)
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         Text(
@@ -383,13 +397,19 @@ fun DataPanelScreen(
                 if (baroTrend.level == BaroTrendLevel.STORM_ALERT || baroTrend.level == BaroTrendLevel.FALLING_WARN) {
                     val sem = appSemanticColors()
                     val isStorm = baroTrend.level == BaroTrendLevel.STORM_ALERT
+                    val bannerLabel = stringResource(if (isStorm) R.string.baro_lvl_storm else R.string.baro_lvl_falling)
+                    val bannerAdv = stringResource(
+                        if (isStorm) R.string.baro_adv_storm else R.string.baro_adv_falling,
+                        baroTrend.windowMinutes,
+                        "%.1f".format(abs(baroTrend.deltaHpa ?: 0f)),
+                    )
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(10.dp),
                         color = if (isStorm) sem.dangerBg else sem.warnBg,
                     ) {
                         Text(
-                            text = "${if (isStorm) "⚠ " else "↘ "}${baroTrend.label}：${baroTrend.advice}",
+                            text = "${if (isStorm) "⚠ " else "↘ "}$bannerLabel：$bannerAdv",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = if (isStorm) sem.danger else sem.warn,
@@ -587,8 +607,9 @@ fun DataPanelScreen(
                         val cardinalPair = CoordFormatter.cardinal16(uiState.azimuthDegree)
                         val shortDir = cardinalPair.substringBefore(" (")
                         val engDir = cardinalPair.substringAfter(" (", "").removeSuffix(")")
+                        val isZh = LocalContext.current.resources.configuration.locales[0].language.startsWith("zh", ignoreCase = true)
                         Text(
-                            text = "${uiState.azimuthDegree.roundToInt()}° · $shortDir",
+                            text = "${uiState.azimuthDegree.roundToInt()}° · ${if (isZh) shortDir else engDir}",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
@@ -914,9 +935,16 @@ private fun BarometerTrendSectionCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                val trendLabel = when (trend.level) {
+                    BaroTrendLevel.COLLECTING -> stringResource(R.string.baro_lvl_collecting)
+                    BaroTrendLevel.STABLE -> stringResource(R.string.baro_lvl_stable)
+                    BaroTrendLevel.RISING -> stringResource(R.string.baro_lvl_rising)
+                    BaroTrendLevel.FALLING_WARN -> stringResource(R.string.baro_lvl_falling)
+                    BaroTrendLevel.STORM_ALERT -> stringResource(R.string.baro_lvl_storm)
+                }
                 Surface(shape = RoundedCornerShape(8.dp), color = badgeBg) {
                     Text(
-                        text = trend.deltaHpa?.let { "${trend.label} ${"%+.1f".format(it)} hPa" } ?: trend.label,
+                        text = trend.deltaHpa?.let { "$trendLabel ${"%+.1f".format(it)} hPa" } ?: trendLabel,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = accent,
@@ -1122,8 +1150,15 @@ private fun BarometerTrendSectionCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            val cardAdvice = when (trend.level) {
+                BaroTrendLevel.COLLECTING -> stringResource(R.string.baro_adv_collecting)
+                BaroTrendLevel.STABLE -> stringResource(R.string.baro_adv_stable, trend.windowMinutes, "%+.1f".format(trend.deltaHpa ?: 0f))
+                BaroTrendLevel.RISING -> stringResource(R.string.baro_adv_rising, trend.windowMinutes, "%.1f".format(abs(trend.deltaHpa ?: 0f)))
+                BaroTrendLevel.FALLING_WARN -> stringResource(R.string.baro_adv_falling, trend.windowMinutes, "%.1f".format(abs(trend.deltaHpa ?: 0f)))
+                BaroTrendLevel.STORM_ALERT -> stringResource(R.string.baro_adv_storm, trend.windowMinutes, "%.1f".format(abs(trend.deltaHpa ?: 0f)))
+            }
             Text(
-                trend.advice,
+                cardAdvice,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

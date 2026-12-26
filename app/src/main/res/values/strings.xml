@@ -237,4 +237,24 @@
     <string name="profile_perms_ok">完备</string>
     <string name="profile_perms_pending">待授权</string>
     <string name="profile_appearance_subtitle">%1$s · 偏航 %2$dm · 刷新 %3$ds</string>
+
+    <!-- Wave 7 i18n: Dynamic Dashboard telemetry, barometer & slope states -->
+    <string name="alt_src_baro_weather">气压(气象校准)</string>
+    <string name="alt_src_baro_gps">气压(GPS校准)</string>
+    <string name="alt_src_baro_raw">气压计(未校准)</string>
+    <string name="baro_lvl_collecting">采样中</string>
+    <string name="baro_lvl_stable">气压平稳</string>
+    <string name="baro_lvl_rising">气压上升</string>
+    <string name="baro_lvl_falling">气压下降</string>
+    <string name="baro_lvl_storm">风暴预警</string>
+    <string name="baro_adv_collecting">需持续采集约 15 分钟以判断气压走势</string>
+    <string name="baro_adv_stable">近 %1$d 分钟变化 %2$s hPa，暂无明显锋面信号</string>
+    <string name="baro_adv_rising">近 %1$d 分钟上升 %2$s hPa，天气趋于稳定</string>
+    <string name="baro_adv_falling">约 %1$d 分钟下降 %2$s hPa，天气可能转坏，请留意云层与风速变化</string>
+    <string name="baro_adv_storm">约 %1$d 分钟骤降 %2$s hPa，警惕强对流或风暴，建议尽快下撤</string>
+    <string name="slope_flat">平缓 · 适合行进</string>
+    <string name="slope_gentle">缓坡 · 稳步攀升</string>
+    <string name="slope_moderate">中坡 · 常规攀登</string>
+    <string name="slope_steep">陡坡 · 注意防滑</string>
+    <string name="slope_extreme">极陡 · 注意滑坠/雪崩风险</string>
 </resources>

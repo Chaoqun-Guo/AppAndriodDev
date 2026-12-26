@@ -237,4 +237,24 @@
     <string name="profile_perms_ok">Ready</string>
     <string name="profile_perms_pending">Needed</string>
     <string name="profile_appearance_subtitle">%1$s · Off-route %2$dm · %3$ds</string>
+
+    <!-- Wave 7 i18n: Dynamic Dashboard telemetry, barometer & slope states -->
+    <string name="alt_src_baro_weather">Baro (QNH Cal.)</string>
+    <string name="alt_src_baro_gps">Baro (GPS Cal.)</string>
+    <string name="alt_src_baro_raw">Baro (Uncal.)</string>
+    <string name="baro_lvl_collecting">Sampling</string>
+    <string name="baro_lvl_stable">Steady</string>
+    <string name="baro_lvl_rising">Rising</string>
+    <string name="baro_lvl_falling">Falling</string>
+    <string name="baro_lvl_storm">Storm Alert</string>
+    <string name="baro_adv_collecting">Sampling ~15 min to analyze pressure trend</string>
+    <string name="baro_adv_stable">Δ %2$s hPa over %1$d min · No front detected</string>
+    <string name="baro_adv_rising">Rising %2$s hPa over %1$d min · Weather stabilizing</string>
+    <string name="baro_adv_falling">Falling %2$s hPa over %1$d min · Watch clouds &amp; wind</string>
+    <string name="baro_adv_storm">Sharp drop %2$s hPa over %1$d min · Consider descending</string>
+    <string name="slope_flat">Gentle · Good to Go</string>
+    <string name="slope_gentle">Easy Grade · Steady</string>
+    <string name="slope_moderate">Moderate · Climb</string>
+    <string name="slope_steep">Steep · Watch Footing</string>
+    <string name="slope_extreme">Extreme · Fall/Avalanche Risk</string>
 </resources>
