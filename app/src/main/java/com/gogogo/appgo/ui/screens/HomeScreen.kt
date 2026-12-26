@@ -304,7 +304,15 @@ fun HomeScreen(
                                 .horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
+                            val tplIsZh = androidx.compose.ui.platform.LocalContext.current.resources.configuration.locales[0].language.startsWith("zh", ignoreCase = true)
                             GpxNameTemplate.entries.forEach { tpl ->
+                                val tplDisplay = if (tplIsZh) tpl.label else when (tpl.label) {
+                                    "日期" -> "Date"
+                                    "日期时间" -> "DateTime"
+                                    "地点" -> "Place"
+                                    "日期+地点" -> "Date+Place"
+                                    else -> tpl.label
+                                }
                                 AssistChip(
                                     onClick = {
                                         selectedTemplate = tpl
@@ -321,7 +329,7 @@ fun HomeScreen(
                                             )
                                         )
                                     },
-                                    label = { Text(tpl.label) },
+                                    label = { Text(tplDisplay) },
                                     border = if (selectedTemplate == tpl) {
                                         BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
                                     } else AssistChipDefaults.assistChipBorder(enabled = true),
@@ -336,7 +344,17 @@ fun HomeScreen(
                                 .horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
+                            val tagIsZh = androidx.compose.ui.platform.LocalContext.current.resources.configuration.locales[0].language.startsWith("zh", ignoreCase = true)
                             GpxNamePreset.ACTIVITY_TAGS.forEach { tag ->
+                                val tagDisplay = if (tagIsZh) tag else when (tag) {
+                                    "徒步" -> "Hike"
+                                    "跑步" -> "Run"
+                                    "骑行" -> "Bike"
+                                    "越野" -> "Trail"
+                                    "攀登" -> "Climb"
+                                    "露营" -> "Camp"
+                                    else -> tag
+                                }
                                 AssistChip(
                                     onClick = {
                                         selectedActivity = tag
@@ -351,7 +369,7 @@ fun HomeScreen(
                                             )
                                         )
                                     },
-                                    label = { Text(tag) },
+                                    label = { Text(tagDisplay) },
                                     border = if (selectedActivity == tag) {
                                         BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
                                     } else AssistChipDefaults.assistChipBorder(enabled = true),
