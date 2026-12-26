@@ -6,6 +6,7 @@ import com.gogogo.appgo.model.AppSettings
 import com.gogogo.appgo.model.AppThemeMode
 import com.gogogo.appgo.model.RecordingMetric
 import com.gogogo.appgo.model.ServiceIntegrationConfig
+import com.gogogo.appgo.model.UnitSystem
 import com.gogogo.appgo.model.UserProfile
 import com.gogogo.appgo.ui.AppUiState
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,6 +47,16 @@ class SettingsCoordinator(
         persistSettings()
     }
 
+    fun setUnitSystem(unitSystem: UnitSystem) {
+        uiState.update { it.copy(settings = it.settings.copy(unitSystem = unitSystem)) }
+        persistSettings()
+    }
+
+    fun setUseTrueNorth(useTrueNorth: Boolean) {
+        uiState.update { it.copy(settings = it.settings.copy(useTrueNorth = useTrueNorth)) }
+        persistSettings()
+    }
+
     fun setPanelRefreshIntervalSeconds(seconds: Int): Int {
         val clamped = seconds.coerceIn(1, 30)
         uiState.update { it.copy(settings = it.settings.copy(panelRefreshIntervalSeconds = clamped)) }
@@ -70,6 +81,12 @@ class SettingsCoordinator(
                 prefs.getString("app_theme_mode", AppThemeMode.SYSTEM.name) ?: AppThemeMode.SYSTEM.name,
             )
         }.getOrElse { AppThemeMode.SYSTEM }
+        val unitSystem = runCatching {
+            UnitSystem.valueOf(
+                prefs.getString("app_unit_system", UnitSystem.METRIC.name) ?: UnitSystem.METRIC.name,
+            )
+        }.getOrElse { UnitSystem.METRIC }
+        val useTrueNorth = prefs.getBoolean("use_true_north", true)
         val offRouteAlertEnabled = prefs.getBoolean("off_route_alert_enabled", true)
         val offRouteThresholdMeters = prefs.getInt("off_route_threshold_meters", 20).coerceIn(10, 200)
         val voiceMilestonesEnabled = prefs.getBoolean("voice_milestones_enabled", false)
@@ -111,6 +128,8 @@ class SettingsCoordinator(
                 offRouteThresholdMeters = offRouteThresholdMeters,
                 settings = AppSettings(
                     themeMode = themeMode,
+                    unitSystem = unitSystem,
+                    useTrueNorth = useTrueNorth,
                     offRouteAlertEnabled = offRouteAlertEnabled,
                     offRouteThresholdMeters = offRouteThresholdMeters,
                     voiceMilestonesEnabled = voiceMilestonesEnabled,
@@ -154,6 +173,8 @@ class SettingsCoordinator(
         val settings = uiState.value.settings
         prefs.edit()
             .putString("app_theme_mode", settings.themeMode.name)
+            .putString("app_unit_system", settings.unitSystem.name)
+            .putBoolean("use_true_north", settings.useTrueNorth)
             .putBoolean("off_route_alert_enabled", settings.offRouteAlertEnabled)
             .putInt("off_route_threshold_meters", settings.offRouteThresholdMeters)
             .putBoolean("voice_milestones_enabled", settings.voiceMilestonesEnabled)

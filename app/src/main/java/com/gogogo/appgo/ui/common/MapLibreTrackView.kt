@@ -181,6 +181,8 @@ fun MapLibreTrackView(
         mapView.getMapAsync { map ->
             map.uiSettings.isCompassEnabled = true
             map.uiSettings.isAttributionEnabled = true
+            map.uiSettings.attributionGravity = android.view.Gravity.BOTTOM or android.view.Gravity.START
+            map.uiSettings.setAttributionMargins(16, 0, 0, 16)
             map.uiSettings.isLogoEnabled = false
             var lastMoveEmit = 0L
             map.addOnCameraMoveListener {

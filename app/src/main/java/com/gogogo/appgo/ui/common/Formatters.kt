@@ -1,5 +1,6 @@
 package com.gogogo.appgo.ui.common
 
+import com.gogogo.appgo.model.UnitSystem
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -7,8 +8,44 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
 
-fun formatDistance(distanceMeters: Double): String =
-    if (distanceMeters >= 1000) "${"%.2f".format(distanceMeters / 1000.0)} km" else "${distanceMeters.roundToInt()} m"
+private const val METERS_PER_MILE = 1609.344
+private const val FEET_PER_METER = 3.28084
+
+fun formatDistance(distanceMeters: Double, unitSystem: UnitSystem = UnitSystem.METRIC): String =
+    when (unitSystem) {
+        UnitSystem.METRIC ->
+            if (distanceMeters >= 1000) "${"%.2f".format(Locale.US, distanceMeters / 1000.0)} km"
+            else "${distanceMeters.roundToInt()} m"
+        UnitSystem.IMPERIAL -> {
+            val miles = distanceMeters / METERS_PER_MILE
+            if (miles >= 0.1) "${"%.2f".format(Locale.US, miles)} mi"
+            else "${(distanceMeters * FEET_PER_METER).roundToInt()} ft"
+        }
+    }
+
+fun formatAltitude(altitudeMeters: Double, unitSystem: UnitSystem = UnitSystem.METRIC, decimals: Int = 0): String =
+    when (unitSystem) {
+        UnitSystem.METRIC ->
+            if (decimals <= 0) "${altitudeMeters.roundToInt()} m"
+            else "${"%.${decimals}f".format(Locale.US, altitudeMeters)} m"
+        UnitSystem.IMPERIAL -> {
+            val ft = altitudeMeters * FEET_PER_METER
+            if (decimals <= 0) "${ft.roundToInt()} ft"
+            else "${"%.${decimals}f".format(Locale.US, ft)} ft"
+        }
+    }
+
+fun formatTemperature(tempC: Float, unitSystem: UnitSystem = UnitSystem.METRIC, decimals: Int = 1): String =
+    when (unitSystem) {
+        UnitSystem.METRIC -> "${"%.${decimals}f".format(Locale.US, tempC)}°C"
+        UnitSystem.IMPERIAL -> "${"%.${decimals}f".format(Locale.US, tempC * 9f / 5f + 32f)}°F"
+    }
+
+fun formatWindSpeed(speedMs: Float, unitSystem: UnitSystem = UnitSystem.METRIC): String =
+    when (unitSystem) {
+        UnitSystem.METRIC -> "${"%.1f".format(Locale.US, speedMs)} m/s"
+        UnitSystem.IMPERIAL -> "${"%.1f".format(Locale.US, speedMs * 2.23694f)} mph"
+    }
 
 fun formatDuration(totalSeconds: Long): String {
     val hours = totalSeconds / 3600
@@ -17,11 +54,16 @@ fun formatDuration(totalSeconds: Long): String {
     return "%02d:%02d:%02d".format(hours, minutes, seconds)
 }
 
-fun formatPace(secondsPerKm: Int): String {
+fun formatPace(secondsPerKm: Int, unitSystem: UnitSystem = UnitSystem.METRIC): String {
     if (secondsPerKm <= 0) return "--"
-    val min = secondsPerKm / 60
-    val sec = secondsPerKm % 60
-    return "%d'%02d\"/km".format(min, sec)
+    val adjSec = when (unitSystem) {
+        UnitSystem.METRIC -> secondsPerKm
+        UnitSystem.IMPERIAL -> (secondsPerKm * 1.609344).roundToInt()
+    }
+    val unit = if (unitSystem == UnitSystem.IMPERIAL) "mi" else "km"
+    val min = adjSec / 60
+    val sec = adjSec % 60
+    return "%d'%02d\"/%s".format(min, sec, unit)
 }
 
 fun formatDateTime(millis: Long): String =
@@ -49,4 +91,8 @@ fun azimuthDirection(azimuth: Float): String {
     }
 }
 
-fun formatMps(speed: Double): String = String.format(Locale.getDefault(), "%.2f m/s", speed)
+fun formatMps(speed: Double, unitSystem: UnitSystem = UnitSystem.METRIC): String =
+    when (unitSystem) {
+        UnitSystem.METRIC -> String.format(Locale.getDefault(), "%.2f m/s", speed)
+        UnitSystem.IMPERIAL -> String.format(Locale.getDefault(), "%.2f mph", speed * 2.23694)
+    }

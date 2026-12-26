@@ -17,6 +17,7 @@ import com.gogogo.appgo.model.GpsLogFileItem
 import com.gogogo.appgo.model.GpsRecordStep
 import com.gogogo.appgo.model.GpsTrackPoint
 import com.gogogo.appgo.model.GpsWaypoint
+import com.gogogo.appgo.model.WaypointCategory
 import com.gogogo.appgo.service.GpsRecordingSession
 import com.gogogo.appgo.ui.AppUiState
 import kotlinx.coroutines.CoroutineScope
@@ -140,8 +141,8 @@ class TrackHistoryCoordinator(
             uiState.update {
                 it.copy(
                     gpsLogSelectedFile = fileName,
-                    gpsLogStatus = "已选中 $fileName（$count 个轨迹点）",
-                    gpsLogStatusIsError = false,
+                    historyStatus = "已选中 $fileName（$count 个轨迹点）",
+                    historyStatusIsError = false,
                 )
             }
         }
@@ -156,8 +157,8 @@ class TrackHistoryCoordinator(
                         it.copy(
                             gpsLogDetail = detail,
                             gpsLogDetailLoading = false,
-                            gpsLogStatus = "已加载轨迹预览：$fileName（${detail.points.size} 点）",
-                            gpsLogStatusIsError = false,
+                            historyStatus = "已加载轨迹预览：$fileName（${detail.points.size} 点）",
+                            historyStatusIsError = false,
                         )
                     }
                 }
@@ -165,8 +166,8 @@ class TrackHistoryCoordinator(
                     uiState.update {
                         it.copy(
                             gpsLogDetailLoading = false,
-                            gpsLogStatus = "解析 GPX 失败: ${err.message ?: "格式异常"}",
-                            gpsLogStatusIsError = true,
+                            historyStatus = "解析 GPX 失败: ${err.message ?: "格式异常"}",
+                            historyStatusIsError = true,
                         )
                     }
                 }
@@ -177,13 +178,88 @@ class TrackHistoryCoordinator(
         uiState.update { it.copy(gpsLogDetail = null, gpsLogDetailLoading = false) }
     }
 
+    fun updateWaypoint(
+        fileName: String,
+        waypointIndex: Int,
+        newName: String,
+        newCategory: WaypointCategory,
+        newNote: String,
+    ) {
+        val currentDetail = uiState.value.gpsLogDetail ?: return
+        if (currentDetail.fileName != fileName) return
+        if (waypointIndex !in currentDetail.waypoints.indices) return
+        val updatedWpts = currentDetail.waypoints.mapIndexed { idx, wpt ->
+            if (idx == waypointIndex) {
+                wpt.copy(
+                    name = newName.trim().ifBlank { wpt.name },
+                    category = newCategory,
+                    note = newNote.trim(),
+                )
+            } else wpt
+        }
+        scope.launch {
+            gpsLogRepository.rewriteCleanedTrack(
+                fileName = fileName,
+                trackName = currentDetail.trackName,
+                points = currentDetail.points,
+                waypoints = updatedWpts,
+            ).onSuccess {
+                uiState.update {
+                    it.copy(
+                        historyStatus = "已更新航点「${newName.trim().ifBlank { updatedWpts[waypointIndex].name }}」",
+                        historyStatusIsError = false,
+                    )
+                }
+                openDetail(fileName)
+            }.onFailure { err ->
+                uiState.update {
+                    it.copy(
+                        historyStatus = "更新航点失败: ${err.message ?: "写入异常"}",
+                        historyStatusIsError = true,
+                    )
+                }
+            }
+        }
+    }
+
+    fun deleteWaypoint(fileName: String, waypointIndex: Int) {
+        val currentDetail = uiState.value.gpsLogDetail ?: return
+        if (currentDetail.fileName != fileName) return
+        if (waypointIndex !in currentDetail.waypoints.indices) return
+        val targetName = currentDetail.waypoints[waypointIndex].name
+        val remainingWpts = currentDetail.waypoints.filterIndexed { idx, _ -> idx != waypointIndex }
+        scope.launch {
+            gpsLogRepository.rewriteCleanedTrack(
+                fileName = fileName,
+                trackName = currentDetail.trackName,
+                points = currentDetail.points,
+                waypoints = remainingWpts,
+            ).onSuccess {
+                uiState.update {
+                    it.copy(
+                        historyStatus = "已删除航点「$targetName」",
+                        historyStatusIsError = false,
+                    )
+                }
+                openDetail(fileName)
+            }.onFailure { err ->
+                uiState.update {
+                    it.copy(
+                        historyStatus = "删除航点失败: ${err.message ?: "写入异常"}",
+                        historyStatusIsError = true,
+                    )
+                }
+            }
+        }
+    }
+
     fun cleanTrack(fileName: String) {
         val currentDetail = uiState.value.gpsLogDetail ?: return
         if (currentDetail.fileName != fileName) return
         val cleanResult = TrackCleaner.clean(currentDetail.points)
         if (cleanResult.totalRemoved == 0) {
             uiState.update {
-                it.copy(gpsLogStatus = "轨迹质量良好，未检测到漂移飞点或重复点", gpsLogStatusIsError = false)
+                it.copy(historyStatus = "轨迹质量良好，未检测到漂移飞点或重复点", historyStatusIsError = false)
             }
             return
         }
@@ -196,15 +272,15 @@ class TrackHistoryCoordinator(
             ).onSuccess { remaining ->
                 uiState.update {
                     it.copy(
-                        gpsLogStatus = "已清理 ${cleanResult.removedSpikes} 个飞点、${cleanResult.removedDuplicates} 个重复点（保留 $remaining 点）",
-                        gpsLogStatusIsError = false,
+                        historyStatus = "已清理 ${cleanResult.removedSpikes} 个飞点、${cleanResult.removedDuplicates} 个重复点（保留 $remaining 点）",
+                        historyStatusIsError = false,
                     )
                 }
                 openDetail(fileName)
                 refreshFiles()
             }.onFailure { err ->
                 uiState.update {
-                    it.copy(gpsLogStatus = "清理失败: ${err.message ?: "写入异常"}", gpsLogStatusIsError = true)
+                    it.copy(historyStatus = "清理失败: ${err.message ?: "写入异常"}", historyStatusIsError = true)
                 }
             }
         }
@@ -220,7 +296,7 @@ class TrackHistoryCoordinator(
             endFraction = endFraction,
         )
         if (edited.points.size < 2) {
-            uiState.update { it.copy(gpsLogStatus = "裁剪后轨迹点不足，请扩大范围", gpsLogStatusIsError = true) }
+            uiState.update { it.copy(historyStatus = "裁剪后轨迹点不足，请扩大范围", historyStatusIsError = true) }
             return
         }
         val baseName = fileName.removeSuffix(".gpx") + "_裁剪"
@@ -233,15 +309,15 @@ class TrackHistoryCoordinator(
             ).onSuccess { newName ->
                 uiState.update {
                     it.copy(
-                        gpsLogStatus = "已保存裁剪副本：$newName（${edited.points.size} 点）",
-                        gpsLogStatusIsError = false,
+                        historyStatus = "已保存裁剪副本：$newName（${edited.points.size} 点）",
+                        historyStatusIsError = false,
                     )
                 }
                 refreshFiles()
                 openDetail(newName)
             }.onFailure { err ->
                 uiState.update {
-                    it.copy(gpsLogStatus = "裁剪保存失败: ${err.message ?: "写入异常"}", gpsLogStatusIsError = true)
+                    it.copy(historyStatus = "裁剪保存失败: ${err.message ?: "写入异常"}", historyStatusIsError = true)
                 }
             }
         }
@@ -249,7 +325,7 @@ class TrackHistoryCoordinator(
 
     fun mergeTracks(fileNames: List<String>, mergedNameInput: String) {
         if (fileNames.size < 2) {
-            uiState.update { it.copy(gpsLogStatus = "请至少选择 2 条轨迹进行合并", gpsLogStatusIsError = true) }
+            uiState.update { it.copy(historyStatus = "请至少选择 2 条轨迹进行合并", historyStatusIsError = true) }
             return
         }
         scope.launch {
@@ -261,7 +337,7 @@ class TrackHistoryCoordinator(
             }
             val merged = TrackEditor.merge(loaded)
             if (merged.points.isEmpty()) {
-                uiState.update { it.copy(gpsLogStatus = "所选轨迹无有效坐标点，无法合并", gpsLogStatusIsError = true) }
+                uiState.update { it.copy(historyStatus = "所选轨迹无有效坐标点，无法合并", historyStatusIsError = true) }
                 return@launch
             }
             val defaultName = "合并_${java.time.LocalDate.now().toString().replace("-", "")}"
@@ -274,14 +350,14 @@ class TrackHistoryCoordinator(
             ).onSuccess { newName ->
                 uiState.update {
                     it.copy(
-                        gpsLogStatus = "已合并 ${loaded.size} 条轨迹 -> $newName（${merged.points.size} 点，${merged.waypoints.size} 航点）",
-                        gpsLogStatusIsError = false,
+                        historyStatus = "已合并 ${loaded.size} 条轨迹 -> $newName（${merged.points.size} 点，${merged.waypoints.size} 航点）",
+                        historyStatusIsError = false,
                     )
                 }
                 refreshFiles()
             }.onFailure { err ->
                 uiState.update {
-                    it.copy(gpsLogStatus = "合并失败: ${err.message ?: "写入异常"}", gpsLogStatusIsError = true)
+                    it.copy(historyStatus = "合并失败: ${err.message ?: "写入异常"}", historyStatusIsError = true)
                 }
             }
         }
@@ -308,11 +384,11 @@ class TrackHistoryCoordinator(
                 pngFile.name
             }.onSuccess { posterName ->
                 uiState.update {
-                    it.copy(gpsLogStatus = "已生成离线轨迹海报：$posterName", gpsLogStatusIsError = false)
+                    it.copy(historyStatus = "已生成离线轨迹海报：$posterName", historyStatusIsError = false)
                 }
             }.onFailure { err ->
                 uiState.update {
-                    it.copy(gpsLogStatus = "生成海报失败: ${err.message ?: "未知错误"}", gpsLogStatusIsError = true)
+                    it.copy(historyStatus = "生成海报失败: ${err.message ?: "未知错误"}", historyStatusIsError = true)
                 }
             }
         }
@@ -328,8 +404,8 @@ class TrackHistoryCoordinator(
                     }
                     uiState.update {
                         it.copy(
-                            gpsLogStatus = if (newName == oldName) "文件名未变化" else "重命名成功: $oldName -> $newName",
-                            gpsLogStatusIsError = false,
+                            historyStatus = if (newName == oldName) "文件名未变化" else "重命名成功: $oldName -> $newName",
+                            historyStatusIsError = false,
                             gpsLogCurrentFile = if (it.gpsLogCurrentFile == oldName) newName else it.gpsLogCurrentFile,
                             gpsLogSelectedFile = if (it.gpsLogSelectedFile == oldName) newName else it.gpsLogSelectedFile,
                             referenceRouteFileName = if (it.referenceRouteFileName == oldName) newName else it.referenceRouteFileName,
@@ -343,7 +419,7 @@ class TrackHistoryCoordinator(
                 }
                 .onFailure { throwable ->
                     uiState.update {
-                        it.copy(gpsLogStatus = "重命名失败: ${throwable.message ?: "未知错误"}", gpsLogStatusIsError = true)
+                        it.copy(historyStatus = "重命名失败: ${throwable.message ?: "未知错误"}", historyStatusIsError = true)
                     }
                 }
         }
@@ -364,8 +440,8 @@ class TrackHistoryCoordinator(
                     }
                     uiState.update {
                         it.copy(
-                            gpsLogStatus = "删除成功: $fileName",
-                            gpsLogStatusIsError = false,
+                            historyStatus = "删除成功: $fileName",
+                            historyStatusIsError = false,
                             gpsLogCurrentFile = if (wasCurrent) null else it.gpsLogCurrentFile,
                             gpsLogPointCount = if (wasCurrent) 0 else it.gpsLogPointCount,
                             gpsLogLivePoints = if (wasCurrent) emptyList() else it.gpsLogLivePoints,
@@ -385,7 +461,7 @@ class TrackHistoryCoordinator(
                 }
                 .onFailure { throwable ->
                     uiState.update {
-                        it.copy(gpsLogStatus = "删除失败: ${throwable.message ?: "未知错误"}", gpsLogStatusIsError = true)
+                        it.copy(historyStatus = "删除失败: ${throwable.message ?: "未知错误"}", historyStatusIsError = true)
                     }
                 }
         }
@@ -411,13 +487,13 @@ class TrackHistoryCoordinator(
                         app.startActivity(chooser)
                     }.onFailure { err ->
                         uiState.update {
-                            it.copy(gpsLogStatus = "分享失败: ${err.message ?: "无法打开分享面板"}", gpsLogStatusIsError = true)
+                            it.copy(historyStatus = "分享失败: ${err.message ?: "无法打开分享面板"}", historyStatusIsError = true)
                         }
                     }
                 }
                 .onFailure { err ->
                     uiState.update {
-                        it.copy(gpsLogStatus = "分享失败: ${err.message ?: "文件不存在"}", gpsLogStatusIsError = true)
+                        it.copy(historyStatus = "分享失败: ${err.message ?: "文件不存在"}", historyStatusIsError = true)
                     }
                 }
         }
@@ -428,12 +504,12 @@ class TrackHistoryCoordinator(
             gpsLogRepository.exportToInternal(fileName)
                 .onSuccess { target ->
                     uiState.update {
-                        it.copy(gpsLogStatus = "已导出至应用目录: ${target.absolutePath}", gpsLogStatusIsError = false)
+                        it.copy(historyStatus = "已导出至应用目录: ${target.absolutePath}", historyStatusIsError = false)
                     }
                 }
                 .onFailure { throwable ->
                     uiState.update {
-                        it.copy(gpsLogStatus = "导出失败: ${throwable.message ?: "未知错误"}", gpsLogStatusIsError = true)
+                        it.copy(historyStatus = "导出失败: ${throwable.message ?: "未知错误"}", historyStatusIsError = true)
                     }
                 }
         }
@@ -449,18 +525,18 @@ class TrackHistoryCoordinator(
                     gpsLogRepository.exportToStream(fileName, out)
                         .onSuccess {
                             uiState.update {
-                                it.copy(gpsLogStatus = "导出成功: $fileName", gpsLogStatusIsError = false)
+                                it.copy(historyStatus = "导出成功: $fileName", historyStatusIsError = false)
                             }
                         }
                         .onFailure { err ->
                             uiState.update {
-                                it.copy(gpsLogStatus = "导出失败: ${err.message ?: "未知错误"}", gpsLogStatusIsError = true)
+                                it.copy(historyStatus = "导出失败: ${err.message ?: "未知错误"}", historyStatusIsError = true)
                             }
                         }
                 },
                 onFailure = { err ->
                     uiState.update {
-                        it.copy(gpsLogStatus = "导出失败: ${err.message ?: "无法写入所选位置"}", gpsLogStatusIsError = true)
+                        it.copy(historyStatus = "导出失败: ${err.message ?: "无法写入所选位置"}", historyStatusIsError = true)
                     }
                 },
             )
@@ -480,8 +556,8 @@ class TrackHistoryCoordinator(
                             val convTag = if (result.convertedFromGcj02) " · 已转 WGS-84" else ""
                             uiState.update {
                                 it.copy(
-                                    gpsLogStatus = "导入成功 (${result.importFormat.label}${convTag}): ${result.fileItem.name}（${result.pointCount} 个轨迹点）",
-                                    gpsLogStatusIsError = false,
+                                    historyStatus = "导入成功 (${result.importFormat.label}${convTag}): ${result.fileItem.name}（${result.pointCount} 个轨迹点）",
+                                    historyStatusIsError = false,
                                     gpsLogSelectedFile = result.fileItem.name,
                                 )
                             }
@@ -489,13 +565,13 @@ class TrackHistoryCoordinator(
                         }
                         .onFailure { err ->
                             uiState.update {
-                                it.copy(gpsLogStatus = "导入失败: ${err.message ?: "未知错误"}", gpsLogStatusIsError = true)
+                                it.copy(historyStatus = "导入失败: ${err.message ?: "未知错误"}", historyStatusIsError = true)
                             }
                         }
                 },
                 onFailure = { err ->
                     uiState.update {
-                        it.copy(gpsLogStatus = "导入失败: ${err.message ?: "未知错误"}", gpsLogStatusIsError = true)
+                        it.copy(historyStatus = "导入失败: ${err.message ?: "未知错误"}", historyStatusIsError = true)
                     }
                 },
             )
@@ -510,8 +586,8 @@ class TrackHistoryCoordinator(
                     val convTag = if (result.convertedFromGcj02) " · 已转 WGS-84" else ""
                     uiState.update {
                         it.copy(
-                            gpsLogStatus = "导入成功 (${result.importFormat.label}${convTag}): ${result.fileItem.name}（${result.pointCount} 个轨迹点）",
-                            gpsLogStatusIsError = false,
+                            historyStatus = "导入成功 (${result.importFormat.label}${convTag}): ${result.fileItem.name}（${result.pointCount} 个轨迹点）",
+                            historyStatusIsError = false,
                             gpsLogSelectedFile = result.fileItem.name,
                         )
                     }
@@ -519,7 +595,7 @@ class TrackHistoryCoordinator(
                 }
                 .onFailure { throwable ->
                     uiState.update {
-                        it.copy(gpsLogStatus = "导入失败: ${throwable.message ?: "未知错误"}", gpsLogStatusIsError = true)
+                        it.copy(historyStatus = "导入失败: ${throwable.message ?: "未知错误"}", historyStatusIsError = true)
                     }
                 }
         }

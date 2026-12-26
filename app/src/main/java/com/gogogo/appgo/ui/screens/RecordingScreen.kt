@@ -104,6 +104,7 @@ import com.gogogo.appgo.ui.common.MapLibreTrackView
 import com.gogogo.appgo.ui.common.OfflineMapPickerDialog
 import com.gogogo.appgo.ui.theme.appSemanticColors
 import com.gogogo.appgo.ui.common.TrackMapBasemap
+import com.gogogo.appgo.ui.common.formatAltitude
 import com.gogogo.appgo.ui.common.formatDateTime
 import com.gogogo.appgo.ui.common.formatDistance
 import com.gogogo.appgo.ui.common.formatDuration
@@ -136,6 +137,8 @@ fun RecordingScreen(
     onImportPathChange: (String) -> Unit,
     onImportFile: (Boolean) -> Unit,
     onImportFileFromUri: (Uri, Boolean) -> Unit,
+    onUpdateWaypoint: (String, Int, String, com.gogogo.appgo.model.WaypointCategory, String) -> Unit = { _, _, _, _, _ -> },
+    onDeleteWaypoint: (String, Int) -> Unit = { _, _ -> },
 ) {
     var expandedFileName by rememberSaveable { mutableStateOf<String?>(null) }
     var importDrawerExpanded by rememberSaveable { mutableStateOf(false) }
@@ -221,6 +224,13 @@ fun RecordingScreen(
                 val kmlName = activeDetail.fileName.removeSuffix(".gpx") + ".kml"
                 exportKmlLauncher.launch(kmlName)
             },
+            unitSystem = uiState.settings.unitSystem,
+            onUpdateWaypoint = { idx, name, cat, note ->
+                onUpdateWaypoint(activeDetail.fileName, idx, name, cat, note)
+            },
+            onDeleteWaypoint = { idx ->
+                onDeleteWaypoint(activeDetail.fileName, idx)
+            },
         )
         return
     }
@@ -287,7 +297,7 @@ fun RecordingScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     MetricItem(Modifier.weight(1f), stringResource(R.string.history_stat_count), stringResource(R.string.history_stat_count_val, visibleFiles.size))
-                    MetricItem(Modifier.weight(1f), stringResource(R.string.history_stat_dist), formatDistance(totalDist))
+                    MetricItem(Modifier.weight(1f), stringResource(R.string.history_stat_dist), formatDistance(totalDist, uiState.settings.unitSystem))
                     MetricItem(Modifier.weight(1f), stringResource(R.string.history_stat_gain), "${totalGain.roundToInt()} m")
                     MetricItem(Modifier.weight(1f), stringResource(R.string.history_stat_dur), if (totalDur > 0L) formatDuration(totalDur) else "--")
                 }
@@ -401,11 +411,11 @@ fun RecordingScreen(
             }
         }
 
-        if (uiState.gpsLogStatus.isNotBlank()) {
+        if (uiState.historyStatus.isNotBlank()) {
             Text(
-                uiState.gpsLogStatus,
+                uiState.historyStatus,
                 style = MaterialTheme.typography.bodySmall,
-                color = if (uiState.gpsLogStatusIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                color = if (uiState.historyStatusIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
             )
         }
 
@@ -671,7 +681,7 @@ fun RecordingScreen(
                                         if (item.totalDistanceMeters > 10.0) {
                                             Surface(shape = RoundedCornerShape(6.dp), color = accentColor.copy(alpha = 0.14f)) {
                                                 Text(
-                                                    formatDistance(item.totalDistanceMeters),
+                                                    formatDistance(item.totalDistanceMeters, uiState.settings.unitSystem),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = accentColor,
                                                     fontWeight = FontWeight.SemiBold,
@@ -960,6 +970,9 @@ private fun GpxTrackDetailView(
     onSharePoster: () -> Unit,
     onExport: () -> Unit,
     onExportKml: () -> Unit,
+    unitSystem: com.gogogo.appgo.model.UnitSystem = com.gogogo.appgo.model.UnitSystem.METRIC,
+    onUpdateWaypoint: (Int, String, com.gogogo.appgo.model.WaypointCategory, String) -> Unit = { _, _, _, _ -> },
+    onDeleteWaypoint: (Int) -> Unit = {},
 ) {
     val cleanPreview = remember(detail.points) { TrackCleaner.clean(detail.points) }
     var confirmCleanVisible by remember { mutableStateOf(false) }
@@ -1013,7 +1026,7 @@ private fun GpxTrackDetailView(
                     .padding(14.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                MetricItem(Modifier.weight(1f), "总距离", formatDistance(detail.totalDistanceMeters))
+                MetricItem(Modifier.weight(1f), "总距离", formatDistance(detail.totalDistanceMeters, unitSystem))
                 MetricItem(Modifier.weight(1f), "时长", if (detail.durationSeconds > 0) formatDuration(detail.durationSeconds) else "--")
                 MetricItem(Modifier.weight(1f), "爬升", "${detail.elevationGainMeters.roundToInt()} m")
                 MetricItem(Modifier.weight(1f), "点数", "${detail.points.size}")
@@ -1076,7 +1089,7 @@ private fun GpxTrackDetailView(
         // DRAWER: 更多统计数据
         CollapsibleSectionCard(
             title = "更多统计指标",
-            subtitle = "配速 ${detail.averagePaceSecondsPerKm?.let { formatPace(it) } ?: "--"} · 下降 ${detail.elevationLossMeters.roundToInt()} m",
+            subtitle = "配速 ${detail.averagePaceSecondsPerKm?.let { formatPace(it, unitSystem) } ?: "--"} · 下降 ${formatAltitude(detail.elevationLossMeters, unitSystem)}",
             expanded = moreStatsExpanded,
             onToggle = { moreStatsExpanded = !moreStatsExpanded },
         ) {
@@ -1138,7 +1151,7 @@ private fun GpxTrackDetailView(
                                     fontWeight = FontWeight.SemiBold,
                                 )
                                 Text(
-                                    "${split.paceSecondsPerKm?.let { formatPace(it) } ?: "--"} · ↑${split.elevationGainMeters.roundToInt()}m",
+                                    "${split.paceSecondsPerKm?.let { formatPace(it, unitSystem) } ?: "--"} · ↑${formatAltitude(split.elevationGainMeters, unitSystem)}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.primary,
                                 )
@@ -1191,7 +1204,7 @@ private fun GpxTrackDetailView(
                     color = MaterialTheme.colorScheme.primaryContainer,
                 ) {
                     Text(
-                        "游标：${formatDistance(highlightEntry.cumulativeDistanceMeters)}" +
+                        "游标：${formatDistance(highlightEntry.cumulativeDistanceMeters, unitSystem)}" +
                             (highlightEntry.point.altitudeMeters?.let { " · 海拔 ${it.roundToInt()}m" } ?: "") +
                             (highlightEntry.point.heartRateBpm?.let { " · ♥ ${it}bpm" } ?: "") +
                             (highlightEntry.point.speedMps?.let { " · ${"%.2f".format(it)}m/s" } ?: ""),
@@ -1274,13 +1287,18 @@ private fun GpxTrackDetailView(
         if (detail.waypoints.isNotEmpty()) {
             val context = LocalContext.current
             var previewPhotoFile by remember { mutableStateOf<Pair<String, File>?>(null) }
+            var editingWptIndex by remember { mutableStateOf<Int?>(null) }
+            var editWptName by remember { mutableStateOf("") }
+            var editWptNote by remember { mutableStateOf("") }
+            var editWptCategory by remember { mutableStateOf(com.gogogo.appgo.model.WaypointCategory.CAMP) }
+            var deletingWptIndex by remember { mutableStateOf<Int?>(null) }
             CollapsibleSectionCard(
                 title = "航点标记清单",
                 subtitle = "共 ${detail.waypoints.size} 个航点",
                 expanded = waypointsExpanded,
                 onToggle = { waypointsExpanded = !waypointsExpanded },
             ) {
-                detail.waypoints.forEach { wpt ->
+                detail.waypoints.forEachIndexed { idx, wpt ->
                     val photoFile = wpt.photoFileName?.let { name ->
                         val f = File(File(context.filesDir, "waypoint_photos"), File(name).name)
                         if (f.exists() && f.isFile) f else null
@@ -1306,7 +1324,7 @@ private fun GpxTrackDetailView(
                                     modifier = Modifier.weight(1f),
                                 )
                                 wpt.altitudeMeters?.let {
-                                    Text("${it.roundToInt()} m", style = MaterialTheme.typography.labelSmall)
+                                    Text(formatAltitude(it, unitSystem), style = MaterialTheme.typography.labelSmall)
                                 }
                             }
                             if (wpt.note.isNotBlank()) {
@@ -1324,6 +1342,11 @@ private fun GpxTrackDetailView(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.weight(1f),
                                 )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+                            ) {
                                 if (photoFile != null) {
                                     OutlinedButton(
                                         onClick = { previewPhotoFile = wpt.name to photoFile },
@@ -1332,10 +1355,104 @@ private fun GpxTrackDetailView(
                                         Text("查看照片", style = MaterialTheme.typography.labelSmall)
                                     }
                                 }
+                                OutlinedButton(
+                                    onClick = {
+                                        editingWptIndex = idx
+                                        editWptName = wpt.name
+                                        editWptNote = wpt.note
+                                        editWptCategory = wpt.category
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                ) {
+                                    Text(stringResource(R.string.wpt_edit), style = MaterialTheme.typography.labelSmall)
+                                }
+                                OutlinedButton(
+                                    onClick = { deletingWptIndex = idx },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                ) {
+                                    Text(
+                                        stringResource(R.string.wpt_delete),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                }
                             }
                         }
                     }
                 }
+            }
+            editingWptIndex?.let { idx ->
+                AlertDialog(
+                    onDismissRequest = { editingWptIndex = null },
+                    title = { Text(stringResource(R.string.wpt_edit_title)) },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = editWptName,
+                                onValueChange = { editWptName = it },
+                                label = { Text(stringResource(R.string.wpt_name_label)) },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                com.gogogo.appgo.model.WaypointCategory.entries.forEach { cat ->
+                                    AssistChip(
+                                        onClick = { editWptCategory = cat },
+                                        label = { Text(cat.label) },
+                                        border = if (editWptCategory == cat) {
+                                            BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                                        } else AssistChipDefaults.assistChipBorder(enabled = true),
+                                    )
+                                }
+                            }
+                            OutlinedTextField(
+                                value = editWptNote,
+                                onValueChange = { editWptNote = it },
+                                label = { Text(stringResource(R.string.wpt_note_label)) },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                onUpdateWaypoint(idx, editWptName, editWptCategory, editWptNote)
+                                editingWptIndex = null
+                            },
+                        ) { Text(stringResource(R.string.action_save)) }
+                    },
+                    dismissButton = {
+                        OutlinedButton(onClick = { editingWptIndex = null }) {
+                            Text(stringResource(R.string.action_cancel))
+                        }
+                    },
+                )
+            }
+            deletingWptIndex?.let { idx ->
+                val targetName = detail.waypoints.getOrNull(idx)?.name ?: ""
+                AlertDialog(
+                    onDismissRequest = { deletingWptIndex = null },
+                    title = { Text(stringResource(R.string.wpt_delete_title)) },
+                    text = { Text(stringResource(R.string.wpt_delete_body, targetName)) },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                onDeleteWaypoint(idx)
+                                deletingWptIndex = null
+                            },
+                        ) { Text(stringResource(R.string.wpt_delete)) }
+                    },
+                    dismissButton = {
+                        OutlinedButton(onClick = { deletingWptIndex = null }) {
+                            Text(stringResource(R.string.action_cancel))
+                        }
+                    },
+                )
             }
             previewPhotoFile?.let { (title, file) ->
                 val bmp = remember(file.absolutePath) {

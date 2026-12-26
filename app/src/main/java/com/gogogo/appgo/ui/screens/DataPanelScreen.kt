@@ -107,6 +107,7 @@ fun DataPanelScreen(
     onToggleCalibrationMode: (Boolean) -> Unit,
     onCalibrateSetNorth: () -> Unit,
     onResetCalibration: () -> Unit,
+    onUseTrueNorthChange: (Boolean) -> Unit = {},
     onShowMessage: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -283,14 +284,19 @@ fun DataPanelScreen(
                             verticalAlignment = Alignment.Bottom,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
+                            val isImp = uiState.settings.unitSystem == com.gogogo.appgo.model.UnitSystem.IMPERIAL
+                            val heroAltValue = if (uiState.hasAltitudeData) {
+                                if (isImp) "${(uiState.currentAltitude * 3.28084).roundToInt()}"
+                                else "${uiState.currentAltitude.roundToInt()}"
+                            } else "--"
                             Text(
-                                text = if (uiState.hasAltitudeData) "${uiState.currentAltitude.roundToInt()}" else "--",
+                                text = heroAltValue,
                                 style = MaterialTheme.typography.headlineLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary,
                             )
                             Text(
-                                text = "m",
+                                text = if (isImp) "ft" else "m",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(bottom = 4.dp),
@@ -556,7 +562,10 @@ fun DataPanelScreen(
                     Column {
                         Text(stringResource(R.string.panel_compass_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                         Text(
-                            stringResource(R.string.panel_true_north_decl, "%+.1f".format(uiState.magneticDeclinationDegrees)),
+                            stringResource(
+                                if (uiState.settings.useTrueNorth) R.string.panel_true_north_decl else R.string.panel_mag_north_decl,
+                                "%+.1f".format(uiState.magneticDeclinationDegrees),
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -565,6 +574,29 @@ fun DataPanelScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (uiState.settings.useTrueNorth) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHigh
+                            },
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onUseTrueNorthChange(!uiState.settings.useTrueNorth) },
+                        ) {
+                            Text(
+                                text = stringResource(if (uiState.settings.useTrueNorth) R.string.north_badge_true else R.string.north_badge_mag),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (uiState.settings.useTrueNorth) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                            )
+                        }
                         SensorStatusDot(
                             title = "",
                             status = if (uiState.azimuthWorkStatus == SensorWorkStatus.GOOD &&
@@ -637,7 +669,10 @@ fun DataPanelScreen(
                             )
                         } else {
                             Text(
-                                text = stringResource(R.string.panel_true_heading, engDir),
+                                text = stringResource(
+                                    if (uiState.settings.useTrueNorth) R.string.panel_true_heading else R.string.panel_mag_heading,
+                                    engDir,
+                                ),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.Medium,

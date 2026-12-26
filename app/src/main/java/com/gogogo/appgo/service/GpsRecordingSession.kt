@@ -28,6 +28,8 @@ data class GpsRecordingSessionState(
     val isOffRoute: Boolean = false,
     val batteryPercent: Int? = null,
     val lowBatteryWarning: Boolean = false,
+    val recordingStartMillis: Long? = null,
+    val recordingStartBatteryPercent: Int? = null,
     val voiceMilestonesEnabled: Boolean = false,
     val currentHeartRateBpm: Int? = null,
     val seaLevelPressureHpa: Float? = null,

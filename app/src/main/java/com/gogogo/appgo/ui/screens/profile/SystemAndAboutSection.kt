@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import com.gogogo.appgo.R
 import com.gogogo.appgo.data.CrashLogStore
 import com.gogogo.appgo.model.AppThemeMode
+import com.gogogo.appgo.model.UnitSystem
 import com.gogogo.appgo.ui.AppUiState
 import com.gogogo.appgo.ui.theme.appSemanticColors
 
@@ -57,6 +58,8 @@ internal fun SystemSettingsSection(
     onOpenAppSettings: () -> Unit,
     onOpenBatterySettings: () -> Unit,
     onThemeModeChange: (AppThemeMode) -> Unit,
+    onUnitSystemChange: (UnitSystem) -> Unit = {},
+    onUseTrueNorthChange: (Boolean) -> Unit = {},
     onOffRouteAlertEnabledChange: (Boolean) -> Unit,
     onOffRouteThresholdChange: (Int) -> Unit,
     onVoiceMilestonesEnabledChange: (Boolean) -> Unit,
@@ -268,6 +271,45 @@ internal fun SystemSettingsSection(
                         else AssistChipDefaults.assistChipBorder(enabled = true),
                     )
                 }
+            }
+            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+            Text(
+                stringResource(R.string.units_label),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AssistChip(
+                    onClick = { onUnitSystemChange(UnitSystem.METRIC) },
+                    label = { Text(stringResource(R.string.units_metric)) },
+                    border = if (uiState.settings.unitSystem == UnitSystem.METRIC) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                    else AssistChipDefaults.assistChipBorder(enabled = true),
+                )
+                AssistChip(
+                    onClick = { onUnitSystemChange(UnitSystem.IMPERIAL) },
+                    label = { Text(stringResource(R.string.units_imperial)) },
+                    border = if (uiState.settings.unitSystem == UnitSystem.IMPERIAL) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                    else AssistChipDefaults.assistChipBorder(enabled = true),
+                )
+            }
+            Text(
+                stringResource(R.string.north_ref_label),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AssistChip(
+                    onClick = { onUseTrueNorthChange(true) },
+                    label = { Text(stringResource(R.string.north_true)) },
+                    border = if (uiState.settings.useTrueNorth) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                    else AssistChipDefaults.assistChipBorder(enabled = true),
+                )
+                AssistChip(
+                    onClick = { onUseTrueNorthChange(false) },
+                    label = { Text(stringResource(R.string.north_magnetic)) },
+                    border = if (!uiState.settings.useTrueNorth) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                    else AssistChipDefaults.assistChipBorder(enabled = true),
+                )
             }
             HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
             Row(

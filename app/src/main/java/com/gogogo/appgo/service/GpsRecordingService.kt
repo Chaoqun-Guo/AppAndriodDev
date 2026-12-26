@@ -33,6 +33,9 @@ import com.gogogo.appgo.domain.navigation.AutoPauseTransition
 import com.gogogo.appgo.domain.navigation.GpsFilterResult
 import com.gogogo.appgo.domain.navigation.GpsQualityFilter
 import com.gogogo.appgo.domain.navigation.OffRouteDetector
+import com.gogogo.appgo.domain.safety.BaroSample
+import com.gogogo.appgo.domain.safety.BaroTrendLevel
+import com.gogogo.appgo.domain.safety.BarometricTrendAnalyzer
 import com.gogogo.appgo.domain.replay.ReplayDomain
 import com.gogogo.appgo.model.GpsTrackPoint
 import com.gogogo.appgo.widget.AppGoWidgetProvider
@@ -68,6 +71,10 @@ class GpsRecordingService : Service() {
     private var lastOffRouteNotifyMillis: Long = 0L
     @Volatile
     private var lowBatteryNotified: Boolean = false
+    @Volatile
+    private var lastStormAlertNotifyMillis: Long = 0L
+    @Volatile
+    private var baroSamples: List<BaroSample> = emptyList()
     private val altitudeSmoother = AltitudeSmoother(windowSize = 5, emaAlpha = 0.22, maxSingleStepMeters = 25.0)
     @Volatile
     private var baroOffsetMeters: Double? = null
@@ -113,7 +120,9 @@ class GpsRecordingService : Service() {
             if (event.sensor.type != Sensor.TYPE_PRESSURE) return
             val value = event.values.getOrNull(0) ?: return
             latestPressureHpa = value
-            lastPressureMillis = System.currentTimeMillis()
+            val nowMs = System.currentTimeMillis()
+            lastPressureMillis = nowMs
+            checkBarometricStormAlert(value, nowMs)
         }
 
         override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
@@ -165,6 +174,17 @@ class GpsRecordingService : Service() {
                 val initialPointCount = intent.getIntExtra(EXTRA_INITIAL_POINT_COUNT, 0).coerceAtLeast(0)
                 currentFileName = fileName
                 lowBatteryNotified = false
+                lastStormAlertNotifyMillis = 0L
+                val prefs = getSharedPreferences("appgo_prefs", Context.MODE_PRIVATE)
+                baroSamples = BarometricTrendAnalyzer.decode(prefs.getString("baro_history_samples", null))
+                val bm = getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+                val startPct = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).takeIf { it in 0..100 }
+                GpsRecordingSession.update {
+                    it.copy(
+                        recordingStartMillis = System.currentTimeMillis(),
+                        recordingStartBatteryPercent = startPct,
+                    )
+                }
 
                 val notification = buildOngoingNotification(
                     fileName = fileName,
@@ -497,7 +517,11 @@ class GpsRecordingService : Service() {
 
         val isLow = pct <= LOW_BATTERY_THRESHOLD_PERCENT
         GpsRecordingSession.update {
-            it.copy(batteryPercent = pct, lowBatteryWarning = isLow)
+            it.copy(
+                batteryPercent = pct,
+                lowBatteryWarning = isLow,
+                recordingStartBatteryPercent = it.recordingStartBatteryPercent ?: pct,
+            )
         }
 
         if (isLow && !lowBatteryNotified) {
@@ -509,6 +533,25 @@ class GpsRecordingService : Service() {
             )
         } else if (!isLow) {
             lowBatteryNotified = false
+        }
+    }
+
+    private fun checkBarometricStormAlert(pressureHpa: Float, nowMs: Long) {
+        val updated = BarometricTrendAnalyzer.recordSample(baroSamples, nowMs, pressureHpa)
+        if (updated !== baroSamples) {
+            baroSamples = updated
+            val trend = BarometricTrendAnalyzer.analyze(updated, nowMs)
+            if (trend.level == BaroTrendLevel.STORM_ALERT &&
+                nowMs - lastStormAlertNotifyMillis >= STORM_ALERT_COOLDOWN_MS
+            ) {
+                lastStormAlertNotifyMillis = nowMs
+                val drop = kotlin.math.abs(trend.deltaHpa ?: 0f)
+                postAlertNotification(
+                    id = STORM_ALERT_NOTIFICATION_ID,
+                    title = getString(R.string.storm_notif_title),
+                    body = getString(R.string.storm_notif_body, trend.windowMinutes, "%.1f".format(drop)),
+                )
+            }
         }
     }
 
@@ -635,7 +678,9 @@ class GpsRecordingService : Service() {
         private const val NOTIFICATION_ID = 1001
         private const val OFF_ROUTE_NOTIFICATION_ID = 1002
         private const val LOW_BATTERY_NOTIFICATION_ID = 1003
+        private const val STORM_ALERT_NOTIFICATION_ID = 1004
         private const val ALERT_COOLDOWN_MS = 30_000L
+        private const val STORM_ALERT_COOLDOWN_MS = 60L * 60L * 1000L
         private const val LOW_BATTERY_THRESHOLD_PERCENT = 15
 
         const val ACTION_START = "com.gogogo.appgo.action.START_GPS_RECORDING"

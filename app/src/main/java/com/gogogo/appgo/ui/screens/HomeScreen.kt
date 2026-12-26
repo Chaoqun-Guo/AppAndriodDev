@@ -110,6 +110,7 @@ fun HomeScreen(
     onFinishRecording: () -> Unit,
     onSaveCustomPreset: (SavedGpxPreset) -> Unit = {},
     onDeleteCustomPreset: (String) -> Unit = {},
+    onOpenOfflineMaps: () -> Unit = {},
 ) {
     var periodInput by remember(uiState.gpsLogPeriodSeconds) { mutableStateOf(uiState.gpsLogPeriodSeconds.toString()) }
     var frequencyInput by remember(uiState.gpsLogFrequencyPerPeriod) { mutableStateOf(uiState.gpsLogFrequencyPerPeriod.toString()) }
@@ -304,14 +305,12 @@ fun HomeScreen(
                                 .horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            val tplIsZh = androidx.compose.ui.platform.LocalContext.current.resources.configuration.locales[0].language.startsWith("zh", ignoreCase = true)
                             GpxNameTemplate.entries.forEach { tpl ->
-                                val tplDisplay = if (tplIsZh) tpl.label else when (tpl.label) {
-                                    "日期" -> "Date"
-                                    "日期时间" -> "DateTime"
-                                    "地点" -> "Place"
-                                    "日期+地点" -> "Date+Place"
-                                    else -> tpl.label
+                                val tplDisplay = when (tpl) {
+                                    GpxNameTemplate.DATE -> stringResource(R.string.tmpl_date)
+                                    GpxNameTemplate.DATE_TIME -> stringResource(R.string.tmpl_date_time)
+                                    GpxNameTemplate.LOCATION -> stringResource(R.string.tmpl_location)
+                                    GpxNameTemplate.DATE_LOCATION -> stringResource(R.string.tmpl_date_location)
                                 }
                                 AssistChip(
                                     onClick = {
@@ -344,15 +343,14 @@ fun HomeScreen(
                                 .horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            val tagIsZh = androidx.compose.ui.platform.LocalContext.current.resources.configuration.locales[0].language.startsWith("zh", ignoreCase = true)
                             GpxNamePreset.ACTIVITY_TAGS.forEach { tag ->
-                                val tagDisplay = if (tagIsZh) tag else when (tag) {
-                                    "徒步" -> "Hike"
-                                    "跑步" -> "Run"
-                                    "骑行" -> "Bike"
-                                    "越野" -> "Trail"
-                                    "攀登" -> "Climb"
-                                    "露营" -> "Camp"
+                                val tagDisplay = when (tag) {
+                                    "徒步" -> stringResource(R.string.act_hike)
+                                    "跑步" -> stringResource(R.string.act_run)
+                                    "骑行" -> stringResource(R.string.act_bike)
+                                    "越野" -> stringResource(R.string.act_trail)
+                                    "攀登" -> stringResource(R.string.act_climb)
+                                    "露营" -> stringResource(R.string.act_camp)
                                     else -> tag
                                 }
                                 AssistChip(
@@ -656,6 +654,54 @@ fun HomeScreen(
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                     label = { Text("频率(次/周期)") },
                                 )
+                            }
+                        }
+                    }
+                }
+
+                // Pre-hike hint when current GPS location is not covered by any downloaded offline region
+                val curLat = uiState.currentLatitude
+                val curLon = uiState.currentLongitude
+                val coveredByOffline = if (curLat != null && curLon != null) {
+                    uiState.offlineRegions.any { reg ->
+                        val minLat = minOf(reg.south, reg.north)
+                        val maxLat = maxOf(reg.south, reg.north)
+                        val minLon = minOf(reg.west, reg.east)
+                        val maxLon = maxOf(reg.west, reg.east)
+                        curLat in minLat..maxLat && curLon in minLon..maxLon
+                    }
+                } else true
+                if (uiState.hasLocationFix && !coveredByOffline) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        color = appSemanticColors().warnBg,
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    stringResource(R.string.rec_no_offline_map_title),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = appSemanticColors().warn,
+                                )
+                                Text(
+                                    stringResource(R.string.rec_no_offline_map_desc),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = onOpenOfflineMaps,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            ) {
+                                Text(stringResource(R.string.rec_go_offline_maps), style = MaterialTheme.typography.labelMedium)
                             }
                         }
                     }

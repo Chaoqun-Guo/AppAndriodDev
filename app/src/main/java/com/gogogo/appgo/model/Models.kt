@@ -273,8 +273,15 @@ enum class AppThemeMode(val label: String) {
     DARK("深色"),
 }
 
+enum class UnitSystem {
+    METRIC,
+    IMPERIAL,
+}
+
 data class AppSettings(
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    val unitSystem: UnitSystem = UnitSystem.METRIC,
+    val useTrueNorth: Boolean = true,
     val offRouteAlertEnabled: Boolean = true,
     val offRouteThresholdMeters: Int = 20,
     val voiceMilestonesEnabled: Boolean = false,

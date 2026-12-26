@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import com.gogogo.appgo.R
 import com.gogogo.appgo.data.OfflineDownloadRequest
 import com.gogogo.appgo.model.AppThemeMode
+import com.gogogo.appgo.model.UnitSystem
 import com.gogogo.appgo.model.UserProfile
 import com.gogogo.appgo.service.BleHeartRateDevice
 import com.gogogo.appgo.service.BleHrConnectionState
@@ -39,6 +40,7 @@ import com.gogogo.appgo.ui.screens.profile.AccessoriesSection
 import com.gogogo.appgo.ui.screens.profile.EmergencyCommsSection
 import com.gogogo.appgo.ui.screens.profile.OfflineMapSection
 import com.gogogo.appgo.ui.screens.profile.OverviewMetricTile
+import com.gogogo.appgo.ui.screens.profile.SystemAvailabilitySection
 import com.gogogo.appgo.ui.screens.profile.SystemSettingsSection
 import com.gogogo.appgo.ui.theme.appSemanticColors
 
@@ -58,6 +60,9 @@ fun ProfileScreen(
     onRenameOfflineRegion: (Long, String) -> Unit,
     onDeleteOfflineRegion: (Long) -> Unit,
     onThemeModeChange: (AppThemeMode) -> Unit,
+    onUnitSystemChange: (UnitSystem) -> Unit = {},
+    onUseTrueNorthChange: (Boolean) -> Unit = {},
+    appSessionStartMillis: Long = System.currentTimeMillis(),
     onOffRouteAlertEnabledChange: (Boolean) -> Unit,
     onOffRouteThresholdChange: (Int) -> Unit,
     onVoiceMilestonesEnabledChange: (Boolean) -> Unit,
@@ -84,6 +89,7 @@ fun ProfileScreen(
     var accessoriesExpanded by rememberSaveable { mutableStateOf(false) }
     var emergencySectionExpanded by rememberSaveable { mutableStateOf(false) }
     var permissionsDrawerExpanded by rememberSaveable { mutableStateOf(false) }
+    var availabilityDrawerExpanded by rememberSaveable { mutableStateOf(false) }
 
     val sem = appSemanticColors()
     val grantedCount = uiState.permissionStatuses.count { it.granted }
@@ -210,6 +216,14 @@ fun ProfileScreen(
             onSendTestSmtpEmail = onSendTestSmtpEmail,
         )
 
+        SystemAvailabilitySection(
+            uiState = uiState,
+            appSessionStartMillis = appSessionStartMillis,
+            expanded = availabilityDrawerExpanded,
+            onToggleExpanded = { availabilityDrawerExpanded = it },
+            onOpenBatterySettings = onOpenBatterySettings,
+        )
+
         SystemSettingsSection(
             uiState = uiState,
             permissionsExpanded = permissionsDrawerExpanded,
@@ -218,6 +232,8 @@ fun ProfileScreen(
             onOpenAppSettings = onOpenAppSettings,
             onOpenBatterySettings = onOpenBatterySettings,
             onThemeModeChange = onThemeModeChange,
+            onUnitSystemChange = onUnitSystemChange,
+            onUseTrueNorthChange = onUseTrueNorthChange,
             onOffRouteAlertEnabledChange = onOffRouteAlertEnabledChange,
             onOffRouteThresholdChange = onOffRouteThresholdChange,
             onVoiceMilestonesEnabledChange = onVoiceMilestonesEnabledChange,

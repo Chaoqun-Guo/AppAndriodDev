@@ -62,6 +62,7 @@ internal enum class ProfileIconKind {
     CONTRAST,
     BARS,
     INFO,
+    ACTIVITY,
 }
 
 @Composable
@@ -276,6 +277,17 @@ internal fun ProfileIconBadge(icon: ProfileIconKind, tint: Color) {
                     drawCircle(color = tint, radius = w * 0.40f, style = stroke)
                     drawLine(tint, Offset(w * 0.50f, h * 0.46f), Offset(w * 0.50f, h * 0.72f), strokeWidth = sw, cap = StrokeCap.Round)
                     drawCircle(color = tint, radius = sw * 0.7f, center = Offset(w * 0.50f, h * 0.29f))
+                }
+                ProfileIconKind.ACTIVITY -> {
+                    val p = Path().apply {
+                        moveTo(w * 0.08f, h * 0.54f)
+                        lineTo(w * 0.28f, h * 0.54f)
+                        lineTo(w * 0.40f, h * 0.20f)
+                        lineTo(w * 0.58f, h * 0.80f)
+                        lineTo(w * 0.70f, h * 0.54f)
+                        lineTo(w * 0.92f, h * 0.54f)
+                    }
+                    drawPath(p, color = tint, style = stroke)
                 }
             }
         }

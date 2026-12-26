@@ -83,6 +83,7 @@ import com.gogogo.appgo.model.RecordingMetric
 import com.gogogo.appgo.model.RegionWeatherEntry
 import com.gogogo.appgo.model.SensorWorkStatus
 import com.gogogo.appgo.model.ServiceIntegrationConfig
+import com.gogogo.appgo.model.UnitSystem
 import com.gogogo.appgo.model.UserProfile
 import com.gogogo.appgo.model.WaypointCategory
 import com.gogogo.appgo.model.WeatherDailyForecast
@@ -171,6 +172,8 @@ data class AppUiState(
     val gpsLogCurrentFile: String? = null,
     val gpsLogStatus: String = "",
     val gpsLogStatusIsError: Boolean = false,
+    val historyStatus: String = "",
+    val historyStatusIsError: Boolean = false,
     val gpsLogAutoRunning: Boolean = false,
     val gpsLogPeriodSeconds: Int = 5,
     val gpsLogFrequencyPerPeriod: Int = 1,
@@ -224,6 +227,7 @@ data class AppPermissionStatus(
 )
 
 class AppViewModel(application: Application) : AndroidViewModel(application) {
+    val appSessionStartMillis: Long = System.currentTimeMillis()
     private val gpsLogRepository = GpsLogRepositoryProvider.get(application)
     private var voiceAnnouncerInstance: VoiceMilestoneAnnouncer? = null
     private fun getVoiceAnnouncer(): VoiceMilestoneAnnouncer =
@@ -1088,6 +1092,19 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun trimGpsLogTrack(fileName: String, startFraction: Float, endFraction: Float) = trackHistoryCoordinator.trimTrack(fileName, startFraction, endFraction)
 
+    fun updateHistoryWaypoint(
+        fileName: String,
+        waypointIndex: Int,
+        newName: String,
+        newCategory: WaypointCategory,
+        newNote: String,
+    ) = trackHistoryCoordinator.updateWaypoint(fileName, waypointIndex, newName, newCategory, newNote)
+
+    fun deleteHistoryWaypoint(
+        fileName: String,
+        waypointIndex: Int,
+    ) = trackHistoryCoordinator.deleteWaypoint(fileName, waypointIndex)
+
     fun mergeGpsLogTracks(fileNames: List<String>, mergedNameInput: String) = trackHistoryCoordinator.mergeTracks(fileNames, mergedNameInput)
 
     fun shareTrackPoster(detail: GpxTrackDetail) = trackHistoryCoordinator.sharePoster(detail)
@@ -1171,6 +1188,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun setThemeMode(mode: AppThemeMode) {
         _uiState.update { it.copy(settings = it.settings.copy(themeMode = mode)) }
         persistSettings()
+    }
+
+    fun setUnitSystem(unitSystem: UnitSystem) {
+        settingsCoordinator.setUnitSystem(unitSystem)
+    }
+
+    fun setUseTrueNorth(useTrueNorth: Boolean) {
+        settingsCoordinator.setUseTrueNorth(useTrueNorth)
+        updateAzimuthDisplay()
     }
 
     fun setVoiceMilestonesEnabled(enabled: Boolean) {
@@ -1759,7 +1785,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val state = _uiState.value
         val baseAzimuth = latestAzimuthRawDegrees
         val offset = _uiState.value.settings.compassCalibrationOffsetDegrees
-        val target = normalizeDegrees(baseAzimuth + declination + offset)
+        val appliedDeclination = if (state.settings.useTrueNorth) declination else 0f
+        val target = normalizeDegrees(baseAzimuth + appliedDeclination + offset)
         latestAzimuthDegrees = if (state.settings.compassAutoCalibrationEnabled) {
             val current = latestAzimuthDegrees
             if (current == 0f) {

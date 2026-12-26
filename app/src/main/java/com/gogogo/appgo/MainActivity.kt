@@ -280,6 +280,7 @@ fun AppGoApp(viewModel: AppViewModel = viewModel()) {
                     onFinishRecording = viewModel::finishGpsRecording,
                     onSaveCustomPreset = viewModel::saveCustomGpxPreset,
                     onDeleteCustomPreset = viewModel::deleteCustomGpxPreset,
+                    onOpenOfflineMaps = { currentDestination = AppDestination.PROFILE },
                 )
 
                 AppDestination.RECORD -> RecordingScreen(
@@ -313,6 +314,8 @@ fun AppGoApp(viewModel: AppViewModel = viewModel()) {
                     onImportPathChange = viewModel::updateGpsLogImportPath,
                     onImportFile = viewModel::importGpsLogFile,
                     onImportFileFromUri = viewModel::importGpsLogFileFromUri,
+                    onUpdateWaypoint = viewModel::updateHistoryWaypoint,
+                    onDeleteWaypoint = viewModel::deleteHistoryWaypoint,
                 )
 
                 AppDestination.PANEL -> DataPanelScreen(
@@ -324,6 +327,7 @@ fun AppGoApp(viewModel: AppViewModel = viewModel()) {
                     onToggleCalibrationMode = viewModel::setCompassCalibrationMode,
                     onCalibrateSetNorth = viewModel::calibrateCompassSetCurrentAsNorth,
                     onResetCalibration = viewModel::resetCompassCalibration,
+                    onUseTrueNorthChange = viewModel::setUseTrueNorth,
                     onShowMessage = showNotice,
                 )
 
@@ -359,6 +363,9 @@ fun AppGoApp(viewModel: AppViewModel = viewModel()) {
                     onRenameOfflineRegion = viewModel::renameOfflineRegion,
                     onDeleteOfflineRegion = viewModel::deleteOfflineRegion,
                     onThemeModeChange = viewModel::setThemeMode,
+                    onUnitSystemChange = viewModel::setUnitSystem,
+                    onUseTrueNorthChange = viewModel::setUseTrueNorth,
+                    appSessionStartMillis = viewModel.appSessionStartMillis,
                     onOffRouteAlertEnabledChange = viewModel::setOffRouteAlertEnabled,
                     onOffRouteThresholdChange = viewModel::setOffRouteThresholdMeters,
                     onVoiceMilestonesEnabledChange = viewModel::setVoiceMilestonesEnabled,

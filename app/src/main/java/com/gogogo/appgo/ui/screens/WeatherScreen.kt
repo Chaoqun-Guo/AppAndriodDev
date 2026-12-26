@@ -659,14 +659,22 @@ fun WeatherScreen(
                         )
                     }
                     Column(horizontalAlignment = Alignment.End) {
+                        val unitSys = uiState.settings.unitSystem
                         Text(
-                            text = activeSnapshot.temperatureC?.let { "${"%.1f".format(it)}°" } ?: "--",
+                            text = activeSnapshot.temperatureC?.let {
+                                com.gogogo.appgo.ui.common.formatTemperature(it, unitSys)
+                            } ?: "--",
                             style = MaterialTheme.typography.displaySmall,
                             fontWeight = FontWeight.Bold,
                             color = wxTempSeverity(activeSnapshot.temperatureC).fg(),
                         )
                         Text(
-                            text = stringResource(R.string.wx_feels_like, activeSnapshot.feelsLikeC?.let { "${"%.1f".format(it)}°C" } ?: "--"),
+                            text = stringResource(
+                                R.string.wx_feels_like,
+                                activeSnapshot.feelsLikeC?.let {
+                                    com.gogogo.appgo.ui.common.formatTemperature(it, uiState.settings.unitSystem)
+                                } ?: "--",
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -681,7 +689,9 @@ fun WeatherScreen(
                     WxSeverityTile(
                         Modifier.weight(1f),
                         stringResource(R.string.wx_tile_temp),
-                        activeSnapshot.temperatureC?.let { "${"%.1f".format(it)}°C" } ?: "--",
+                        activeSnapshot.temperatureC?.let {
+                            com.gogogo.appgo.ui.common.formatTemperature(it, uiState.settings.unitSystem)
+                        } ?: "--",
                         wxTempSeverity(activeSnapshot.temperatureC),
                     )
                     WxSeverityTile(
@@ -693,7 +703,9 @@ fun WeatherScreen(
                     WxSeverityTile(
                         Modifier.weight(1f),
                         stringResource(R.string.wx_tile_wind),
-                        activeSnapshot.windSpeedMs?.let { "${"%.1f".format(it)}m/s" } ?: "--",
+                        activeSnapshot.windSpeedMs?.let {
+                            com.gogogo.appgo.ui.common.formatWindSpeed(it, uiState.settings.unitSystem)
+                        } ?: "--",
                         wxWindSeverity(activeSnapshot.windSpeedMs),
                     )
                     WxSeverityTile(
