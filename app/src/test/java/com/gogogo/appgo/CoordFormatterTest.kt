@@ -24,7 +24,10 @@ class CoordFormatterTest {
 
         assertEquals(100, CoordFormatter.slopePercent(45f))
         assertEquals(0, CoordFormatter.slopePercent(0f))
-        val (rating, _) = CoordFormatter.slopeRating(38f)
-        assertTrue(rating.contains("极陡"))
+        assertTrue(CoordFormatter.slopeRating(2f).first.contains("平缓"))
+        assertTrue(CoordFormatter.slopeRating(10.5f).first.contains("缓坡"))
+        assertTrue(CoordFormatter.slopeRating(20f).first.contains("中坡"))
+        assertTrue(CoordFormatter.slopeRating(32f).first.contains("陡坡"))
+        assertTrue(CoordFormatter.slopeRating(38f).first.contains("极陡"))
     }
 }

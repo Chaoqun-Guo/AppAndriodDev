@@ -125,7 +125,14 @@ fun DataPanelScreen(
     val adjRoll = uiState.rollDegree - rollTareDeg
     val slopeDeg = CoordFormatter.combinedSlopeDeg(adjPitch, adjRoll)
     val slopePct = CoordFormatter.slopePercent(slopeDeg)
-    val (slopeLabel, slopeColorHex) = CoordFormatter.slopeRating(slopeDeg)
+    val (slopeLabel, _) = CoordFormatter.slopeRating(slopeDeg)
+    val slopeSem = appSemanticColors()
+    val slopeColor = when {
+        slopeDeg < 5f -> slopeSem.safe
+        slopeDeg < 15f -> slopeSem.cool
+        slopeDeg < 35f -> slopeSem.warn
+        else -> slopeSem.danger
+    }
 
     val currentLatLon = if (uiState.currentLatitude != null && uiState.currentLongitude != null) {
         uiState.currentLatitude to uiState.currentLongitude
@@ -570,7 +577,7 @@ fun DataPanelScreen(
                             azimuthDegree = uiState.azimuthDegree,
                             lockedBearingDeg = lockedBearingDeg,
                             modifier = Modifier
-                                .fillMaxWidth(0.76f)
+                                .fillMaxWidth(0.70f)
                                 .aspectRatio(1f),
                         )
                         val cardinalPair = CoordFormatter.cardinal16(uiState.azimuthDegree)
@@ -625,7 +632,7 @@ fun DataPanelScreen(
                             },
                             modifier = Modifier
                                 .fillMaxWidth(0.86f)
-                                .height(34.dp),
+                                .height(36.dp),
                             shape = RoundedCornerShape(10.dp),
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                         ) {
@@ -639,7 +646,7 @@ fun DataPanelScreen(
 
                     VerticalDivider(
                         modifier = Modifier
-                            .height(196.dp)
+                            .height(184.dp)
                             .padding(horizontal = 6.dp),
                         color = MaterialTheme.colorScheme.outlineVariant,
                     )
@@ -654,20 +661,20 @@ fun DataPanelScreen(
                             pitchDegree = adjPitch,
                             rollDegree = adjRoll,
                             modifier = Modifier
-                                .fillMaxWidth(0.76f)
+                                .fillMaxWidth(0.70f)
                                 .aspectRatio(1f),
                         )
                         Text(
                             text = "坡度 ${"%.1f".format(slopeDeg)}° · ${slopePct}%",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            color = Color(slopeColorHex),
+                            color = slopeColor,
                             maxLines = 1,
                         )
                         Text(
                             text = slopeLabel,
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color(slopeColorHex),
+                            color = slopeColor,
                             fontWeight = FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -691,7 +698,7 @@ fun DataPanelScreen(
                             },
                             modifier = Modifier
                                 .fillMaxWidth(0.86f)
-                                .height(34.dp),
+                                .height(36.dp),
                             shape = RoundedCornerShape(10.dp),
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                         ) {
@@ -861,7 +868,7 @@ private fun BarometerTrendSectionCard(
         Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).format(timeFmt)
     }.getOrDefault("--:--")
 
-    val chartHeight = 96.dp
+    val chartHeight = 82.dp
     val midP = if (minP != null && maxP != null) (minP + maxP) / 2f else null
     val peakIdx = remember(samples) { samples.indices.maxByOrNull { samples[it].pressureHpa } ?: 0 }
     val troughIdx = remember(samples) { samples.indices.minByOrNull { samples[it].pressureHpa } ?: 0 }
@@ -1422,9 +1429,14 @@ private fun LevelIndicator(
     val minorTick = MaterialTheme.colorScheme.onSurfaceVariant
     val sem = appSemanticColors()
     val primaryColor = sem.safe
-    val warnColor = sem.warn
+    val bubbleSlope = CoordFormatter.combinedSlopeDeg(pitchDegree, rollDegree)
     val bubbleCentered = abs(pitchDegree) <= 2f && abs(rollDegree) <= 2f
-    val bubbleColor = if (bubbleCentered) primaryColor else warnColor
+    val bubbleColor = when {
+        bubbleSlope < 5f -> sem.safe
+        bubbleSlope < 15f -> sem.cool
+        bubbleSlope < 35f -> sem.warn
+        else -> sem.danger
+    }
 
     Canvas(modifier = modifier) {
         val center = Offset(size.width / 2f, size.height / 2f)

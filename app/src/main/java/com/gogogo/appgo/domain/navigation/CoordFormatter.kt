@@ -117,9 +117,10 @@ object CoordFormatter {
      * Outdoor slope/clinometer safety guideline (including backcountry snowpack range).
      */
     fun slopeRating(angleDeg: Float): Pair<String, Long> = when {
-        angleDeg < 15f -> "平缓 · 适合行进" to 0xFF2E7D32L
-        angleDeg < 25f -> "缓坡 · 常规攀登" to 0xFF0277BDL
-        angleDeg < 35f -> "陡坡 · 注意防滑" to 0xFFEF6C00L
+        angleDeg < 5f -> "平缓 · 适合行进" to 0xFF2E7D32L
+        angleDeg < 15f -> "缓坡 · 稳步攀升" to 0xFF0277BDL
+        angleDeg < 28f -> "中坡 · 常规攀登" to 0xFFEF6C00L
+        angleDeg < 35f -> "陡坡 · 注意防滑" to 0xFFD84315L
         else -> "极陡 · 注意滑坠/雪崩风险" to 0xFFC62828L
     }
 }
