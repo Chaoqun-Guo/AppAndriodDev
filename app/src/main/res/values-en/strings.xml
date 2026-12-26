@@ -409,4 +409,19 @@
     <string name="hike_plan_diff">Difficulty</string>
     <string name="hike_plan_sunset_ok">Depart now → ETA %1$s (%2$d min before sunset)</string>
     <string name="hike_plan_sunset_late">Depart now → ETA %1$s (%2$d min after sunset — bring headlamp)</string>
+    <string name="hr_zones_title">Heart Rate Zones (Z1–Z5)</string>
+    <string name="hr_zones_subtitle">Avg %1$d · Max %2$d · Est. Peak %3$d bpm</string>
+    <string name="hr_stat_avg">Avg HR</string>
+    <string name="hr_stat_max">Max HR</string>
+    <string name="hr_stat_min">Min HR</string>
+    <string name="hr_zone_z1">Z1 Recovery</string>
+    <string name="hr_zone_z2">Z2 Aerobic</string>
+    <string name="hr_zone_z3">Z3 Tempo</string>
+    <string name="hr_zone_z4">Z4 Threshold</string>
+    <string name="hr_zone_z5">Z5 Peak</string>
+    <string name="hr_zones_tanaka_note">Tanaka formula (age %1$d → max HR %2$d bpm). Adjust in Profile → Appearance &amp; Safety.</string>
+    <string name="profile_body_metrics_label">Body Metrics (for calories &amp; HR zones)</string>
+    <string name="profile_weight_kg">Weight(kg)</string>
+    <string name="profile_age_years">Age</string>
+    <string name="profile_height_cm">Height(cm)</string>
 </resources>

@@ -226,6 +226,7 @@ fun RecordingScreen(
             },
             unitSystem = uiState.settings.unitSystem,
             userWeightKg = uiState.profile.weightKg,
+            userAge = uiState.profile.age,
             ambientTempC = uiState.weather.temperatureC,
             sunsetTimeText = uiState.weather.sunsetTimeText,
             onUpdateWaypoint = { idx, name, cat, note ->
@@ -975,6 +976,7 @@ private fun GpxTrackDetailView(
     onExportKml: () -> Unit,
     unitSystem: com.gogogo.appgo.model.UnitSystem = com.gogogo.appgo.model.UnitSystem.METRIC,
     userWeightKg: Int = 68,
+    userAge: Int = 28,
     ambientTempC: Float? = null,
     sunsetTimeText: String? = null,
     onUpdateWaypoint: (Int, String, com.gogogo.appgo.model.WaypointCategory, String) -> Unit = { _, _, _, _ -> },
@@ -987,6 +989,7 @@ private fun GpxTrackDetailView(
     var selectedBasemap by rememberSaveable { mutableStateOf(TrackMapBasemap.OPENTOPO_HIKING) }
     var moreStatsExpanded by rememberSaveable { mutableStateOf(false) }
     var hikePlanExpanded by rememberSaveable { mutableStateOf(false) }
+    var hrZonesExpanded by rememberSaveable { mutableStateOf(false) }
     var elevationExpanded by rememberSaveable { mutableStateOf(false) }
     var splitsExpanded by rememberSaveable { mutableStateOf(false) }
     var waypointsExpanded by rememberSaveable { mutableStateOf(false) }
@@ -1128,78 +1131,22 @@ private fun GpxTrackDetailView(
             }
         }
 
-        // DRAWER: 行程难度与补给规划（Naismith / Tobler / 热量 / 饮水 / 日落余量）
-        val hikePlan = remember(detail, userWeightKg, ambientTempC, sunsetTimeText) {
-            com.gogogo.appgo.domain.navigation.HikePlanner.evaluate(
-                distanceMeters = detail.totalDistanceMeters,
-                elevationGainMeters = detail.elevationGainMeters,
-                elevationLossMeters = detail.elevationLossMeters,
-                points = detail.points,
-                userWeightKg = userWeightKg,
-                ambientTempC = ambientTempC,
-                sunsetTimeText = sunsetTimeText,
-                nowLocalTime = java.time.LocalTime.now(),
-            )
-        }
-        val diffLabel = stringResource(
-            when (hikePlan.difficulty) {
-                com.gogogo.appgo.domain.navigation.HikeDifficulty.EASY -> R.string.hike_plan_diff_easy
-                com.gogogo.appgo.domain.navigation.HikeDifficulty.MODERATE -> R.string.hike_plan_diff_mod
-                com.gogogo.appgo.domain.navigation.HikeDifficulty.HARD -> R.string.hike_plan_diff_hard
-                com.gogogo.appgo.domain.navigation.HikeDifficulty.EXPERT -> R.string.hike_plan_diff_expert
-            },
-        )
-        val semPlan = appSemanticColors()
-        val diffColor = when (hikePlan.difficulty) {
-            com.gogogo.appgo.domain.navigation.HikeDifficulty.EASY -> semPlan.safe
-            com.gogogo.appgo.domain.navigation.HikeDifficulty.MODERATE -> semPlan.cool
-            com.gogogo.appgo.domain.navigation.HikeDifficulty.HARD -> semPlan.warn
-            com.gogogo.appgo.domain.navigation.HikeDifficulty.EXPERT -> semPlan.danger
-        }
-        CollapsibleSectionCard(
-            title = stringResource(R.string.hike_plan_title),
-            subtitle = stringResource(
-                R.string.hike_plan_subtitle,
-                diffLabel,
-                hikePlan.difficultyScore,
-                GpxAnalytics.formatCompactDuration(hikePlan.toblerSeconds),
-                "%.1f".format(hikePlan.recommendedWaterLiters),
-            ),
+        // DRAWER: 行程难度与补给规划 & 心率训练区间（已模块化抽离至 history/HistoryInsightsCards.kt）
+        com.gogogo.appgo.ui.screens.history.HikePlannerCard(
+            detail = detail,
+            userWeightKg = userWeightKg,
+            ambientTempC = ambientTempC,
+            sunsetTimeText = sunsetTimeText,
             expanded = hikePlanExpanded,
             onToggle = { hikePlanExpanded = !hikePlanExpanded },
-        ) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MetricItem(Modifier.weight(1f), stringResource(R.string.hike_plan_diff), "$diffLabel · ${hikePlan.difficultyScore}")
-                MetricItem(Modifier.weight(1f), stringResource(R.string.hike_plan_naismith), GpxAnalytics.formatCompactDuration(hikePlan.naismithSeconds))
-                MetricItem(Modifier.weight(1f), stringResource(R.string.hike_plan_tobler), GpxAnalytics.formatCompactDuration(hikePlan.toblerSeconds))
-            }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MetricItem(Modifier.weight(1f), stringResource(R.string.hike_plan_max_slope), "${"%.1f".format(hikePlan.maxSlopePercent)}%")
-                MetricItem(Modifier.weight(1f), stringResource(R.string.hike_plan_calories), "${hikePlan.estimatedCaloriesKcal} kcal")
-                MetricItem(Modifier.weight(1f), stringResource(R.string.hike_plan_water), "${"%.1f".format(hikePlan.recommendedWaterLiters)} L")
-            }
-            val margin = hikePlan.sunsetMarginMinutes
-            val eta = hikePlan.etaLocalTimeText
-            if (margin != null && eta != null) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (margin >= 0) semPlan.safeBg else semPlan.warnBg,
-                ) {
-                    Text(
-                        text = if (margin >= 0) {
-                            stringResource(R.string.hike_plan_sunset_ok, eta, margin)
-                        } else {
-                            stringResource(R.string.hike_plan_sunset_late, eta, -margin)
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (margin >= 0) semPlan.safe else diffColor,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                    )
-                }
-            }
-        }
+        )
+
+        com.gogogo.appgo.ui.screens.history.HeartRateZonesCard(
+            detail = detail,
+            userAge = userAge,
+            expanded = hrZonesExpanded,
+            onToggle = { hrZonesExpanded = !hrZonesExpanded },
+        )
 
         // DRAWER: 分公里配速表
         if (kmSplits.isNotEmpty()) {

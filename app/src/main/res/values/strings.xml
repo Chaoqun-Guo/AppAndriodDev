@@ -409,4 +409,19 @@
     <string name="hike_plan_diff">难度指数</string>
     <string name="hike_plan_sunset_ok">若此刻出发预计 %1$s 抵达（日落前余 %2$d 分钟）</string>
     <string name="hike_plan_sunset_late">若此刻出发预计 %1$s 抵达（日落后约 %2$d 分钟，务必带头灯）</string>
+    <string name="hr_zones_title">心率训练区间（Z1–Z5）</string>
+    <string name="hr_zones_subtitle">均值 %1$d · 峰值 %2$d · 估算最大 %3$d bpm</string>
+    <string name="hr_stat_avg">平均心率</string>
+    <string name="hr_stat_max">最高心率</string>
+    <string name="hr_stat_min">最低心率</string>
+    <string name="hr_zone_z1">Z1 恢复</string>
+    <string name="hr_zone_z2">Z2 有氧</string>
+    <string name="hr_zone_z3">Z3 节奏</string>
+    <string name="hr_zone_z4">Z4 阈值</string>
+    <string name="hr_zone_z5">Z5 极限</string>
+    <string name="hr_zones_tanaka_note">基于 Tanaka 公式（年龄 %1$d 岁 → 最大心率 %2$d bpm），可在「我的 → 外观与户外安全」调整。</string>
+    <string name="profile_body_metrics_label">体质与生理参数（用于热量与心率区间计算）</string>
+    <string name="profile_weight_kg">体重(kg)</string>
+    <string name="profile_age_years">年龄</string>
+    <string name="profile_height_cm">身高(cm)</string>
 </resources>

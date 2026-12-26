@@ -60,6 +60,7 @@ internal fun SystemSettingsSection(
     onThemeModeChange: (AppThemeMode) -> Unit,
     onUnitSystemChange: (UnitSystem) -> Unit = {},
     onUseTrueNorthChange: (Boolean) -> Unit = {},
+    onUpdateProfile: (com.gogogo.appgo.model.UserProfile) -> Unit = {},
     onOffRouteAlertEnabledChange: (Boolean) -> Unit,
     onOffRouteThresholdChange: (Int) -> Unit,
     onVoiceMilestonesEnabledChange: (Boolean) -> Unit,
@@ -362,6 +363,50 @@ internal fun SystemSettingsSection(
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     label = { Text("定位刷新(秒)") },
+                )
+            }
+            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+            var weightInput by remember(uiState.profile.weightKg) { mutableStateOf(uiState.profile.weightKg.toString()) }
+            var ageInput by remember(uiState.profile.age) { mutableStateOf(uiState.profile.age.toString()) }
+            var heightInput by remember(uiState.profile.heightCm) { mutableStateOf(uiState.profile.heightCm.toString()) }
+            Text(
+                stringResource(R.string.profile_body_metrics_label),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = weightInput,
+                    onValueChange = { v ->
+                        weightInput = v
+                        v.toIntOrNull()?.takeIf { it in 30..200 }?.let { onUpdateProfile(uiState.profile.copy(weightKg = it)) }
+                    },
+                    modifier = Modifier.weight(1f),
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    label = { Text(stringResource(R.string.profile_weight_kg)) },
+                )
+                OutlinedTextField(
+                    value = ageInput,
+                    onValueChange = { v ->
+                        ageInput = v
+                        v.toIntOrNull()?.takeIf { it in 10..110 }?.let { onUpdateProfile(uiState.profile.copy(age = it)) }
+                    },
+                    modifier = Modifier.weight(1f),
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    label = { Text(stringResource(R.string.profile_age_years)) },
+                )
+                OutlinedTextField(
+                    value = heightInput,
+                    onValueChange = { v ->
+                        heightInput = v
+                        v.toIntOrNull()?.takeIf { it in 100..240 }?.let { onUpdateProfile(uiState.profile.copy(heightCm = it)) }
+                    },
+                    modifier = Modifier.weight(1f),
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    label = { Text(stringResource(R.string.profile_height_cm)) },
                 )
             }
         }

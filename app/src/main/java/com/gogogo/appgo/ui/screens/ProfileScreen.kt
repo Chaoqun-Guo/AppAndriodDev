@@ -234,6 +234,7 @@ fun ProfileScreen(
             onThemeModeChange = onThemeModeChange,
             onUnitSystemChange = onUnitSystemChange,
             onUseTrueNorthChange = onUseTrueNorthChange,
+            onUpdateProfile = onUpdateProfile,
             onOffRouteAlertEnabledChange = onOffRouteAlertEnabledChange,
             onOffRouteThresholdChange = onOffRouteThresholdChange,
             onVoiceMilestonesEnabledChange = onVoiceMilestonesEnabledChange,

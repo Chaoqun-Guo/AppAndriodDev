@@ -166,7 +166,17 @@ class SettingsCoordinator(
             ?.filter { it.isNotBlank() }
             ?.distinct()
             ?: emptyList()
-        uiState.update { it.copy(profile = it.profile.copy(shareRecipientEmails = recipients)) }
+        uiState.update {
+            it.copy(
+                profile = it.profile.copy(
+                    heightCm = prefs.getInt("profile_height_cm", it.profile.heightCm).coerceIn(100, 240),
+                    weightKg = prefs.getInt("profile_weight_kg", it.profile.weightKg).coerceIn(30, 200),
+                    age = prefs.getInt("profile_age", it.profile.age).coerceIn(10, 110),
+                    preferences = prefs.getString("profile_preferences", it.profile.preferences) ?: it.profile.preferences,
+                    shareRecipientEmails = recipients,
+                ),
+            )
+        }
     }
 
     fun persistSettings() {
@@ -196,6 +206,10 @@ class SettingsCoordinator(
     fun persistProfile() {
         val profile = uiState.value.profile
         prefs.edit()
+            .putInt("profile_height_cm", profile.heightCm.coerceIn(100, 240))
+            .putInt("profile_weight_kg", profile.weightKg.coerceIn(30, 200))
+            .putInt("profile_age", profile.age.coerceIn(10, 110))
+            .putString("profile_preferences", profile.preferences)
             .putString("profile_share_recipients", profile.shareRecipientEmails.joinToString(";"))
             .apply()
     }
