@@ -43,6 +43,28 @@ object OfflineMapStateReducer {
 }
 
 /**
+ * Classifies MapLibre / OkHttp offline download errors into concise, actionable user guidance.
+ */
+object OfflineMapErrorClassifier {
+    fun formatActionableMessage(rawError: String): String {
+        val lower = rawError.lowercase()
+        return when {
+            lower.contains("429") || lower.contains("too many requests") || lower.contains("rate limit") ->
+                "公共瓦片源限流（HTTP 429），建议减少并发任务并稍后点击「续传」"
+            lower.contains("403") || lower.contains("forbidden") ->
+                "瓦片源拒绝访问（HTTP 403），可切换其他底图源或稍后重试"
+            lower.contains("enospc") || lower.contains("no space left") || lower.contains("disk full") ->
+                "设备存储空间不足，请清理空间或删除旧区域后再续传"
+            lower.contains("unknownhost") || lower.contains("unable to resolve host") || lower.contains("no address") ->
+                "网络不可用或 DNS 解析失败，已下载进度已保留，联网后可续传"
+            lower.contains("timeout") || lower.contains("timed out") ->
+                "网络连接超时，已缓存进度保留，可稍后点击「续传」"
+            else -> "$rawError（已缓存瓦片保留，可再次点击「续传」）"
+        }
+    }
+}
+
+/**
  * Domain coordinator encapsulating offline map region listing, concurrent downloads,
  * pause/resume/migration, rename/delete, and automatic local DEM elevation caching.
  */
@@ -196,13 +218,14 @@ class OfflineMapCoordinator(
             },
             onError = { err ->
                 val id = createdRegionId
+                val friendly = OfflineMapErrorClassifier.formatActionableMessage(err)
                 uiState.update { state ->
                     val nextMap = if (id != null) OfflineMapStateReducer.removeTask(state.offlineActiveDownloads, id)
                     else state.offlineActiveDownloads
                     state.copy(
                         offlineActiveDownloads = nextMap,
                         offlineMapDownloading = nextMap.isNotEmpty(),
-                        offlineMapStatus = "「${safeRequest.name}」下载提示: $err",
+                        offlineMapStatus = "「${safeRequest.name}」下载提示: $friendly",
                         offlineMapStatusIsError = true,
                     )
                 }
@@ -299,12 +322,13 @@ class OfflineMapCoordinator(
                 refreshRegions()
             },
             onError = { err ->
+                val friendly = OfflineMapErrorClassifier.formatActionableMessage(err)
                 uiState.update { state ->
                     val nextMap = OfflineMapStateReducer.removeTask(state.offlineActiveDownloads, trackedId)
                     state.copy(
                         offlineActiveDownloads = nextMap,
                         offlineMapDownloading = nextMap.isNotEmpty(),
-                        offlineMapStatus = "「$regionName」续传中断: $err（可再次点击续传）",
+                        offlineMapStatus = "「$regionName」续传中断: $friendly",
                         offlineMapStatusIsError = true,
                     )
                 }

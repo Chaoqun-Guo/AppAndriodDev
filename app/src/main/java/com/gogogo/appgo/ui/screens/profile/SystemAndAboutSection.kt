@@ -1,5 +1,8 @@
 package com.gogogo.appgo.ui.screens.profile
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -10,8 +13,11 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
@@ -30,11 +36,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.gogogo.appgo.R
+import com.gogogo.appgo.data.CrashLogStore
 import com.gogogo.appgo.model.AppThemeMode
 import com.gogogo.appgo.ui.AppUiState
 import com.gogogo.appgo.ui.theme.appSemanticColors
@@ -333,7 +342,10 @@ internal fun SystemSettingsSection(
 
 @Composable
 internal fun AboutSection() {
+    val context = LocalContext.current
     var aboutDrawerExpanded by rememberSaveable { mutableStateOf(false) }
+    var crashLogCount by remember { mutableStateOf(CrashLogStore.listLogs(context.filesDir).size) }
+    var crashDialogVisible by remember { mutableStateOf(false) }
 
     SettingsGroupSection(title = stringResource(R.string.profile_group_about)) {
         SettingsDrawerRow(
@@ -342,7 +354,10 @@ internal fun AboutSection() {
             title = stringResource(R.string.profile_about_title),
             subtitle = stringResource(R.string.profile_about_subtitle),
             expanded = aboutDrawerExpanded,
-            onToggle = { aboutDrawerExpanded = !aboutDrawerExpanded },
+            onToggle = {
+                crashLogCount = CrashLogStore.listLogs(context.filesDir).size
+                aboutDrawerExpanded = !aboutDrawerExpanded
+            },
         ) {
             Text(
                 "• 地图渲染：MapLibre Native (OpenGL ES)\n• 户外底图：OpenTopoMap 等高线 / Waymarked Trails 步道 / OSM / OpenFreeMap\n• 气象与地名：Open-Meteo（欧洲开源免费 API，无需 Key）\n• 凭据安全：Android Keystore AES-256-GCM\n• 外设与语音：原生 BluetoothGatt (0x180D) 与 TextToSpeech",
@@ -354,6 +369,58 @@ internal fun AboutSection() {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.primary,
             )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = if (crashLogCount == 0) "本地诊断：运行健康（0 份异常日志）"
+                    else "本地诊断：检测到 $crashLogCount 份异常日志",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (crashLogCount == 0) appSemanticColors().safe else appSemanticColors().warn,
+                    modifier = Modifier.weight(1f),
+                )
+                if (crashLogCount > 0) {
+                    CompactOutlinedButton(
+                        onClick = { crashDialogVisible = true },
+                    ) { Text("查看日志", style = MaterialTheme.typography.labelLarge) }
+                }
+            }
         }
+    }
+
+    if (crashDialogVisible) {
+        val latest = remember(crashDialogVisible) {
+            CrashLogStore.readLatest(context.filesDir).orEmpty()
+        }
+        AlertDialog(
+            onDismissRequest = { crashDialogVisible = false },
+            title = { Text("最近异常诊断日志") },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Text(
+                        latest.ifBlank { "暂无日志内容" },
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                    )
+                }
+            },
+            confirmButton = {
+                CompactActionButton(onClick = {
+                    val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    cb?.setPrimaryClip(ClipData.newPlainText("AppGo Crash Log", latest))
+                    crashDialogVisible = false
+                }) { Text("复制并关闭", style = MaterialTheme.typography.labelLarge) }
+            },
+            dismissButton = {
+                CompactOutlinedButton(onClick = {
+                    CrashLogStore.clearAll(context.filesDir)
+                    crashLogCount = 0
+                    crashDialogVisible = false
+                }) { Text("清空日志", style = MaterialTheme.typography.labelLarge) }
+            },
+        )
     }
 }
