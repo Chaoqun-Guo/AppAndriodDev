@@ -257,4 +257,25 @@
     <string name="slope_moderate">中坡 · 常规攀登</string>
     <string name="slope_steep">陡坡 · 注意防滑</string>
     <string name="slope_extreme">极陡 · 注意滑坠/雪崩风险</string>
+
+    <!-- Wave 8 i18n: Weather main dashboard & chart labels -->
+    <string name="wx_current_location">当前位置</string>
+    <string name="wx_collapse">收起</string>
+    <string name="wx_feels_like">体感 %1$s</string>
+    <string name="wx_tile_temp">温度</string>
+    <string name="wx_tile_precip">降水</string>
+    <string name="wx_tile_wind">风速</string>
+    <string name="wx_tile_uv">紫外线</string>
+    <string name="wx_sev_safe">适宜</string>
+    <string name="wx_sev_cool">偏凉</string>
+    <string name="wx_sev_warn">注意</string>
+    <string name="wx_sev_danger">警戒</string>
+    <string name="wx_updated_at">更新：%1$s</string>
+    <string name="wx_not_fetched">尚未获取</string>
+    <string name="wx_legend_temp">● 温度 (°C)</string>
+    <string name="wx_legend_precip">▮ 降水(峰%1$d%%)</string>
+    <string name="wx_legend_subzero">❄ 全程冰点以下</string>
+    <string name="wx_legend_high_low">高 %1$s° · 低 %2$s°</string>
+    <string name="wx_daylight_summary">日出 %1$s · 日落 %2$s · 昼长 %3$s</string>
+    <string name="wx_tomorrow_summary">明天 %1$s %2$s · 昼长 %3$s</string>
 </resources>

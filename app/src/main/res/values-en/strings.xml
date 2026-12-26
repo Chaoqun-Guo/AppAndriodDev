@@ -257,4 +257,25 @@
     <string name="slope_moderate">Moderate · Climb</string>
     <string name="slope_steep">Steep · Watch Footing</string>
     <string name="slope_extreme">Extreme · Fall/Avalanche Risk</string>
+
+    <!-- Wave 8 i18n: Weather main dashboard & chart labels -->
+    <string name="wx_current_location">Current Location</string>
+    <string name="wx_collapse">Hide</string>
+    <string name="wx_feels_like">Feels %1$s</string>
+    <string name="wx_tile_temp">Temp</string>
+    <string name="wx_tile_precip">Precip</string>
+    <string name="wx_tile_wind">Wind</string>
+    <string name="wx_tile_uv">UV</string>
+    <string name="wx_sev_safe">Good</string>
+    <string name="wx_sev_cool">Cool</string>
+    <string name="wx_sev_warn">Caution</string>
+    <string name="wx_sev_danger">Alert</string>
+    <string name="wx_updated_at">Updated: %1$s</string>
+    <string name="wx_not_fetched">Not yet fetched</string>
+    <string name="wx_legend_temp">● Temp (°C)</string>
+    <string name="wx_legend_precip">▮ Precip (%1$d%%)</string>
+    <string name="wx_legend_subzero">❄ Sub-zero 24h</string>
+    <string name="wx_legend_high_low">H %1$s° · L %2$s°</string>
+    <string name="wx_daylight_summary">Rise %1$s · Set %2$s · %3$s</string>
+    <string name="wx_tomorrow_summary">Tomorrow %1$s %2$s · %3$s</string>
 </resources>

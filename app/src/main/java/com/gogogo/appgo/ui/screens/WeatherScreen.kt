@@ -267,7 +267,7 @@ fun WeatherScreen(
         }
         else -> {
             activeIconPrefix = "📍"
-            activeName = "当前位置"
+            activeName = stringResource(R.string.wx_current_location)
             activeSubtitle = uiState.currentAddressText.ifBlank {
                 if (uiState.currentLatitude != null && uiState.currentLongitude != null) {
                     "${"%.4f".format(uiState.currentLatitude)}, ${"%.4f".format(uiState.currentLongitude)}"
@@ -358,7 +358,7 @@ fun WeatherScreen(
                     onClick = { searchDrawerVisible = !searchDrawerVisible },
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                 ) {
-                    Text(if (searchDrawerVisible) "收起" else "查询")
+                    Text(stringResource(if (searchDrawerVisible) R.string.wx_collapse else R.string.weather_search_btn))
                 }
                 OutlinedButton(
                     onClick = {
@@ -432,7 +432,7 @@ fun WeatherScreen(
                             onClick = onSearchSubmit,
                             enabled = !uiState.weatherSearching,
                         ) {
-                            Text(if (uiState.weatherSearching) "..." else "查询")
+                            Text(if (uiState.weatherSearching) "..." else stringResource(R.string.weather_search_btn))
                         }
                     }
                     if (uiState.weatherSearchError.isNotBlank()) {
@@ -590,7 +590,7 @@ fun WeatherScreen(
                             color = wxTempSeverity(activeSnapshot.temperatureC).fg(),
                         )
                         Text(
-                            text = "体感 ${activeSnapshot.feelsLikeC?.let { "${"%.1f".format(it)}°C" } ?: "--"}",
+                            text = stringResource(R.string.wx_feels_like, activeSnapshot.feelsLikeC?.let { "${"%.1f".format(it)}°C" } ?: "--"),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -604,25 +604,25 @@ fun WeatherScreen(
                 ) {
                     WxSeverityTile(
                         Modifier.weight(1f),
-                        "温度",
+                        stringResource(R.string.wx_tile_temp),
                         activeSnapshot.temperatureC?.let { "${"%.1f".format(it)}°C" } ?: "--",
                         wxTempSeverity(activeSnapshot.temperatureC),
                     )
                     WxSeverityTile(
                         Modifier.weight(1f),
-                        "降水",
+                        stringResource(R.string.wx_tile_precip),
                         activeSnapshot.precipitationMm?.let { "${"%.1f".format(it)}mm" } ?: "--",
                         wxRainSeverity(activeSnapshot.precipitationMm),
                     )
                     WxSeverityTile(
                         Modifier.weight(1f),
-                        "风速",
+                        stringResource(R.string.wx_tile_wind),
                         activeSnapshot.windSpeedMs?.let { "${"%.1f".format(it)}m/s" } ?: "--",
                         wxWindSeverity(activeSnapshot.windSpeedMs),
                     )
                     WxSeverityTile(
                         Modifier.weight(1f),
-                        "紫外线",
+                        stringResource(R.string.wx_tile_uv),
                         activeSnapshot.uvIndex?.let { "${"%.1f".format(it)}" } ?: "--",
                         wxUvSeverity(activeSnapshot.uvIndex),
                     )
@@ -634,7 +634,11 @@ fun WeatherScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        "更新：${if (activeSnapshot.updateTimeMillis > 0L) formatDateTime(activeSnapshot.updateTimeMillis) else "尚未获取"}" +
+                        stringResource(
+                            R.string.wx_updated_at,
+                            if (activeSnapshot.updateTimeMillis > 0L) formatDateTime(activeSnapshot.updateTimeMillis)
+                            else stringResource(R.string.wx_not_fetched),
+                        ) +
                             if (uiState.isOffline && activeSnapshot.updateTimeMillis > 0L) "（离线缓存）" else "",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -747,7 +751,7 @@ fun WeatherScreen(
                                     verticalArrangement = Arrangement.spacedBy(2.dp),
                                 ) {
                                     Text(
-                                        if (idx == 0) "现在" else h.timeText,
+                                        if (idx == 0) stringResource(R.string.panel_now) else h.timeText,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -781,7 +785,7 @@ fun WeatherScreen(
         val daylight = computeDaylightDuration(activeSnapshot.sunriseTimeText, activeSnapshot.sunsetTimeText)
         CollapsibleSectionCard(
             title = stringResource(R.string.weather_details_title),
-            subtitle = "日出 ${activeSnapshot.sunriseTimeText} · 日落 ${activeSnapshot.sunsetTimeText} · 昼长 $daylight",
+            subtitle = stringResource(R.string.wx_daylight_summary, activeSnapshot.sunriseTimeText, activeSnapshot.sunsetTimeText, daylight),
             expanded = detailsExpanded,
             onToggle = { detailsExpanded = !detailsExpanded },
         ) {
@@ -834,7 +838,8 @@ fun WeatherScreen(
             val summary = if (tomorrow != null) {
                 val dl = formatDaylightSeconds(tomorrow.daylightDurationSeconds)
                     ?: computeDaylightDuration(tomorrow.sunriseTimeText, tomorrow.sunsetTimeText)
-                "明天 ${wxEmoji(tomorrow.weatherLabel)} ${tomorrow.weatherLabel} ${if (tomorrow.minTempC.isFinite()) tomorrow.minTempC.roundToInt() else "--"}°/${if (tomorrow.maxTempC.isFinite()) tomorrow.maxTempC.roundToInt() else "--"}° · 昼长 $dl"
+                val tempPair = "${if (tomorrow.minTempC.isFinite()) tomorrow.minTempC.roundToInt() else "--"}°/${if (tomorrow.maxTempC.isFinite()) tomorrow.maxTempC.roundToInt() else "--"}°"
+                stringResource(R.string.wx_tomorrow_summary, "${wxEmoji(tomorrow.weatherLabel)} ${tomorrow.weatherLabel}", tempPair, dl)
             } else "点击展开查看"
             CollapsibleSectionCard(
                 title = stringResource(R.string.weather_forecast_7d_title, activeForecast.size),
@@ -901,7 +906,7 @@ fun WeatherScreen(
                 // Current Location (Level 1)
                 LocationSwitchRow(
                     icon = "📍",
-                    title = "当前位置",
+                    title = stringResource(R.string.wx_current_location),
                     subtitle = uiState.currentAddressText.ifBlank { uiState.weather.source },
                     tempC = uiState.weather.temperatureC,
                     windMs = uiState.weather.windSpeedMs,
@@ -1116,23 +1121,23 @@ private fun HourlyTempCurveChart(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("● 温度 (°C)", style = MaterialTheme.typography.labelSmall, color = tempColor)
+                Text(stringResource(R.string.wx_legend_temp), style = MaterialTheme.typography.labelSmall, color = tempColor)
                 if (hasRain) {
                     Text(
-                        "▮ 降水(峰$maxRain%)",
+                        stringResource(R.string.wx_legend_precip, maxRain),
                         style = MaterialTheme.typography.labelSmall,
                         color = rainColor,
                     )
                 } else if (allBelowZero) {
                     Text(
-                        "❄ 全程冰点以下",
+                        stringResource(R.string.wx_legend_subzero),
                         style = MaterialTheme.typography.labelSmall,
                         color = rainColor,
                     )
                 }
             }
             Text(
-                "高 ${"%.1f".format(maxT)}° · 低 ${"%.1f".format(minT)}°",
+                stringResource(R.string.wx_legend_high_low, "%.1f".format(maxT), "%.1f".format(minT)),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1302,7 +1307,7 @@ private fun HourlyTempCurveChart(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text("现在", style = MaterialTheme.typography.labelSmall, color = tempColor, fontWeight = FontWeight.Medium)
+                        Text(stringResource(R.string.panel_now), style = MaterialTheme.typography.labelSmall, color = tempColor, fontWeight = FontWeight.Medium)
                         Text(hourly[q1Idx].timeText, style = MaterialTheme.typography.labelSmall, color = chartColors.axisText)
                         Text(hourly[midIdx].timeText, style = MaterialTheme.typography.labelSmall, color = chartColors.axisText)
                         Text(hourly[q3Idx].timeText, style = MaterialTheme.typography.labelSmall, color = chartColors.axisText)
@@ -1358,6 +1363,13 @@ private fun WxSeverityTile(
 ) {
     val sem = appSemanticColors()
     val sevFg = severity.fg()
+    val sevLabel = when (severity) {
+        WxSeverity.SAFE -> stringResource(R.string.wx_sev_safe)
+        WxSeverity.COOL -> stringResource(R.string.wx_sev_cool)
+        WxSeverity.WARN -> stringResource(R.string.wx_sev_warn)
+        WxSeverity.DANGER -> stringResource(R.string.wx_sev_danger)
+        WxSeverity.UNKNOWN -> "--"
+    }
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
@@ -1368,7 +1380,7 @@ private fun WxSeverityTile(
     ) {
         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = sevFg, maxLines = 1)
-        Text(severity.label, style = MaterialTheme.typography.labelSmall, color = sevFg)
+        Text(sevLabel, style = MaterialTheme.typography.labelSmall, color = sevFg)
     }
 }
 
@@ -1665,13 +1677,13 @@ private fun WxForecastDetailDialog(day: WeatherDailyForecast, onDismiss: () -> U
                     )
                     WxSeverityTile(
                         Modifier.weight(1f),
-                        "降水",
+                        stringResource(R.string.wx_tile_precip),
                         "${"%.1f".format(day.precipitationMm)}mm",
                         wxRainSeverity(day.precipitationMm),
                     )
                     WxSeverityTile(
                         Modifier.weight(1f),
-                        "风速",
+                        stringResource(R.string.wx_tile_wind),
                         "${"%.1f".format(day.windSpeedMs)}m/s",
                         wxWindSeverity(day.windSpeedMs),
                     )
