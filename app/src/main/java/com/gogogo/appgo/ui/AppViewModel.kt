@@ -208,6 +208,8 @@ data class AppUiState(
     val bleHeartRate: BleHeartRateState = BleHeartRateState(),
     val barometricTrend: BarometricTrend = BarometricTrend(),
     val currentPressureHpa: Float? = null,
+    val pendingRecoveryFileName: String? = null,
+    val gpsLogAutoPaused: Boolean = false,
     val backupStatus: String = "",
     val backupStatusIsError: Boolean = false,
     val savedGpxPresets: List<SavedGpxPreset> = emptyList(),
@@ -511,14 +513,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             latestSeaLevelPressureHpa = cachedMsl
         }
         val savedPresets = GpxNamePreset.decodePresets(prefs.getString("saved_gpx_presets", null))
+        val cachedCurrentWx = weatherCacheStore.loadCurrent()
         val initialTrend = BarometricTrendAnalyzer.analyze(baroSamples)
         _uiState.update {
             it.copy(
                 hasLocationPermission = hasLocationPermission(),
                 barometricTrend = initialTrend,
                 savedGpxPresets = savedPresets,
+                weather = cachedCurrentWx?.snapshot ?: it.weather,
+                weatherHourly24h = cachedCurrentWx?.hourly24h ?: it.weatherHourly24h,
+                weatherForecast3d = cachedCurrentWx?.forecast7d?.take(3) ?: it.weatherForecast3d,
+                weatherForecast7d = cachedCurrentWx?.forecast7d ?: it.weatherForecast7d,
             )
         }
+        checkPendingRecordingRecovery()
         refreshGpsLogFiles()
         refreshPermissionStatuses()
         loadFavoriteWeatherLocations()
@@ -664,6 +672,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     state.copy(
                         gpsLogAutoRunning = session.isRunning,
+                        gpsLogAutoPaused = session.isRunning && session.isAutoPaused,
                         gpsLogCurrentFile = nextCurrentFile,
                         gpsLogLivePoints = updatedLivePoints,
                         batteryPercent = session.batteryPercent ?: state.batteryPercent,
@@ -1038,6 +1047,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun finishGpsRecording() {
+        GpsRecordingService.clearActiveMarker(getApplication())
         val wasRunning = _uiState.value.gpsLogAutoRunning || GpsRecordingSession.state.value.isRunning
         if (wasRunning) {
             GpsRecordingService.stop(getApplication())
@@ -1628,6 +1638,42 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun checkPendingRecordingRecovery() {
+        if (GpsRecordingSession.state.value.isRunning) return
+        val marker = GpsRecordingService.loadActiveMarker(getApplication()) ?: return
+        viewModelScope.launch {
+            val files = gpsLogRepository.listFiles()
+            val match = files.firstOrNull { it.name == marker.fileName }
+            if (match != null) {
+                _uiState.update { it.copy(pendingRecoveryFileName = marker.fileName) }
+            } else {
+                GpsRecordingService.clearActiveMarker(getApplication())
+            }
+        }
+    }
+
+    fun resumeRecoveredRecording() {
+        val fileName = _uiState.value.pendingRecoveryFileName ?: return
+        val marker = GpsRecordingService.loadActiveMarker(getApplication())
+        _uiState.update { it.copy(pendingRecoveryFileName = null) }
+        if (marker != null) {
+            setGpsLogPeriodSeconds(marker.periodSeconds)
+            setGpsLogFrequencyPerPeriod(marker.frequencyPerPeriod)
+        }
+        resumeRecordingFile(fileName)
+        startAutoGpsRecording()
+    }
+
+    fun dismissAndFinishRecovery() {
+        GpsRecordingService.clearActiveMarker(getApplication())
+        _uiState.update { it.copy(pendingRecoveryFileName = null) }
+        refreshGpsLogFiles()
+    }
+
+    fun dismissRecoveryPrompt() {
+        _uiState.update { it.copy(pendingRecoveryFileName = null) }
+    }
+
     private fun refreshWeatherSnapshot(location: Location? = latestLocation, force: Boolean = false) {
         val lat = location?.latitude ?: _uiState.value.currentLatitude
         val lon = location?.longitude ?: _uiState.value.currentLongitude
@@ -1649,6 +1695,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             OpenMeteoWeatherClient.fetchWeather(lat, lon, nowMillis = now)
                 .onSuccess { result ->
                     lastWeatherUpdateMillis = now
+                    weatherCacheStore.saveCurrent(result.snapshot, result.hourly24h, result.forecast7d)
                     val msl = result.snapshot.seaLevelPressureHpa
                     if (msl != null && msl in 900f..1100f) {
                         latestSeaLevelPressureHpa = msl

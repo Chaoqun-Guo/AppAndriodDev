@@ -28,6 +28,8 @@ import com.gogogo.appgo.MainActivity
 import com.gogogo.appgo.R
 import com.gogogo.appgo.data.GpsLogRepositoryProvider
 import com.gogogo.appgo.domain.navigation.AltitudeSmoother
+import com.gogogo.appgo.domain.navigation.AutoPauseDetector
+import com.gogogo.appgo.domain.navigation.AutoPauseTransition
 import com.gogogo.appgo.domain.navigation.GpsFilterResult
 import com.gogogo.appgo.domain.navigation.GpsQualityFilter
 import com.gogogo.appgo.domain.navigation.OffRouteDetector
@@ -249,10 +251,12 @@ class GpsRecordingService : Service() {
     private fun startAutoRecordLoop(fileName: String, initialPointCount: Int) {
         val repository = GpsLogRepositoryProvider.get(this)
         val intervalMillis = ((periodSeconds * 1000L) / frequencyPerPeriod).coerceAtLeast(1000L)
+        saveActiveMarker(this, fileName, periodSeconds, frequencyPerPeriod)
 
         GpsRecordingSession.update {
             it.copy(
                 isRunning = true,
+                isAutoPaused = false,
                 fileName = fileName,
                 pointCount = initialPointCount,
                 periodSeconds = periodSeconds,
@@ -273,6 +277,7 @@ class GpsRecordingService : Service() {
             var cumulativeGainMeters = 0.0
             var eleAnchor: Double? = null
             var lastAnnouncedKm = 0
+            val autoPauseDetector = AutoPauseDetector()
             altitudeSmoother.reset()
             baroOffsetMeters = GpsRecordingSession.state.value.barometricOffsetMeters
             val sessionStartMillis = System.currentTimeMillis()
@@ -319,6 +324,37 @@ class GpsRecordingService : Service() {
                         heartRateBpm = GpsRecordingSession.state.value.currentHeartRateBpm,
                     )
                     val accuracy = if (loc.hasAccuracy()) loc.accuracy else null
+                    val speedOpt = if (loc.hasSpeed()) loc.speed.toDouble() else null
+                    when (autoPauseDetector.evaluate(loc.latitude, loc.longitude, speedOpt, point.timestampMillis)) {
+                        AutoPauseTransition.PAUSED -> {
+                            GpsRecordingSession.update {
+                                it.copy(
+                                    isAutoPaused = true,
+                                    statusMessage = "自动暂停（休息静止中，移动后自动恢复）",
+                                    isError = false,
+                                )
+                            }
+                            updateOngoingNotification(fileName, count, "自动暂停 · 已记 $count 点")
+                            delay(intervalMillis)
+                            continue
+                        }
+                        AutoPauseTransition.RESUMED -> {
+                            GpsRecordingSession.update {
+                                it.copy(
+                                    isAutoPaused = false,
+                                    statusMessage = "检测到移动，已自动恢复记录",
+                                    isError = false,
+                                )
+                            }
+                        }
+                        AutoPauseTransition.NONE -> {
+                            if (autoPauseDetector.isPaused) {
+                                updateOngoingNotification(fileName, count, "自动暂停 · 已记 $count 点")
+                                delay(intervalMillis)
+                                continue
+                            }
+                        }
+                    }
                     when (val filterRes = GpsQualityFilter.evaluate(point, accuracy, lastAcceptedPoint)) {
                         is GpsFilterResult.Reject -> {
                             filteredCount += 1
@@ -472,9 +508,11 @@ class GpsRecordingService : Service() {
 
     private fun stopRecordingInternal(statusMessage: String, isError: Boolean = false) {
         stopUpdatesAndLoop()
+        clearActiveMarker(this)
         GpsRecordingSession.update {
             it.copy(
                 isRunning = false,
+                isAutoPaused = false,
                 statusMessage = statusMessage,
                 isError = isError,
             )
@@ -620,10 +658,50 @@ class GpsRecordingService : Service() {
         }
 
         fun stop(context: Context) {
+            clearActiveMarker(context)
             val intent = Intent(context, GpsRecordingService::class.java).apply {
                 action = ACTION_STOP
             }
             runCatching { context.startService(intent) }
+        }
+
+        private const val PREFS_RECOVERY = "appgo_recording_recovery"
+        private const val KEY_ACTIVE_FILE = "active_recording_file"
+        private const val KEY_ACTIVE_PERIOD = "active_recording_period"
+        private const val KEY_ACTIVE_FREQ = "active_recording_freq"
+
+        data class ActiveRecordingMarker(
+            val fileName: String,
+            val periodSeconds: Int,
+            val frequencyPerPeriod: Int,
+        )
+
+        fun saveActiveMarker(context: Context, fileName: String, periodSeconds: Int, freq: Int) {
+            context.applicationContext.getSharedPreferences(PREFS_RECOVERY, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_ACTIVE_FILE, fileName)
+                .putInt(KEY_ACTIVE_PERIOD, periodSeconds)
+                .putInt(KEY_ACTIVE_FREQ, freq)
+                .apply()
+        }
+
+        fun clearActiveMarker(context: Context) {
+            context.applicationContext.getSharedPreferences(PREFS_RECOVERY, Context.MODE_PRIVATE)
+                .edit()
+                .remove(KEY_ACTIVE_FILE)
+                .remove(KEY_ACTIVE_PERIOD)
+                .remove(KEY_ACTIVE_FREQ)
+                .apply()
+        }
+
+        fun loadActiveMarker(context: Context): ActiveRecordingMarker? {
+            val prefs = context.applicationContext.getSharedPreferences(PREFS_RECOVERY, Context.MODE_PRIVATE)
+            val file = prefs.getString(KEY_ACTIVE_FILE, null)?.takeIf { it.isNotBlank() } ?: return null
+            return ActiveRecordingMarker(
+                fileName = file,
+                periodSeconds = prefs.getInt(KEY_ACTIVE_PERIOD, 5).coerceIn(5, 3600),
+                frequencyPerPeriod = prefs.getInt(KEY_ACTIVE_FREQ, 1).coerceIn(1, 20),
+            )
         }
     }
 }

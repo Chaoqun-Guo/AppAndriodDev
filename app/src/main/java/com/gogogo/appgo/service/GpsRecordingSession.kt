@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.update
 
 data class GpsRecordingSessionState(
     val isRunning: Boolean = false,
+    val isAutoPaused: Boolean = false,
     val fileName: String? = null,
     val pointCount: Int = 0,
     val periodSeconds: Int = 60,

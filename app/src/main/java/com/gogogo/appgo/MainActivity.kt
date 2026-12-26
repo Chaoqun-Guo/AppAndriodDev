@@ -372,6 +372,31 @@ fun AppGoApp(viewModel: AppViewModel = viewModel()) {
             }
         }
 
+        uiState.pendingRecoveryFileName?.let { recoveryFile ->
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = viewModel::dismissRecoveryPrompt,
+                title = { androidx.compose.material3.Text("检测到未完成的轨迹记录") },
+                text = {
+                    androidx.compose.material3.Text(
+                        "轨迹「${recoveryFile.removeSuffix(".gpx")}」上次可能因电量耗尽或系统回收中断，是否继续记录或直接收尾保存？"
+                    )
+                },
+                confirmButton = {
+                    androidx.compose.material3.Button(
+                        onClick = {
+                            viewModel.resumeRecoveredRecording()
+                            currentDestination = AppDestination.HOME
+                        },
+                    ) { androidx.compose.material3.Text("继续记录") }
+                },
+                dismissButton = {
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = viewModel::dismissAndFinishRecovery,
+                    ) { androidx.compose.material3.Text("收尾保存") }
+                },
+            )
+        }
+
         if (sosDialogVisible) {
             SosDialog(
                 message = viewModel.buildCurrentSosMessage(),

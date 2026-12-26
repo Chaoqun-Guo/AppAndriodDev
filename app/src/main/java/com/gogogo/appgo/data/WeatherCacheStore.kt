@@ -9,12 +9,46 @@ import com.gogogo.appgo.model.WeatherSnapshot
 import org.json.JSONArray
 import org.json.JSONObject
 
+data class CachedCurrentWeather(
+    val snapshot: WeatherSnapshot,
+    val hourly24h: List<WeatherHourlyPoint>,
+    val forecast7d: List<WeatherDailyForecast>,
+)
+
 /**
- * Lightweight SharedPreferences JSON cache for downloaded offline-map region weather,
- * ensuring forecasts remain available completely offline in the backcountry.
+ * Lightweight SharedPreferences JSON cache for current location, favorite locations,
+ * and downloaded offline-map region weather, ensuring forecasts remain available
+ * completely offline in the backcountry.
  */
 class WeatherCacheStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("region_weather_cache", Context.MODE_PRIVATE)
+
+    fun saveCurrent(
+        snapshot: WeatherSnapshot,
+        hourly24h: List<WeatherHourlyPoint>,
+        forecast7d: List<WeatherDailyForecast>,
+    ) {
+        val obj = JSONObject().apply {
+            put("snapshot", encodeSnapshot(snapshot))
+            put("hourly24h", encodeHourly(hourly24h))
+            put("forecast7d", encodeDaily(forecast7d))
+        }
+        prefs.edit().putString(KEY_CURRENT, obj.toString()).apply()
+    }
+
+    fun loadCurrent(): CachedCurrentWeather? {
+        val raw = prefs.getString(KEY_CURRENT, null) ?: return null
+        return runCatching {
+            val o = JSONObject(raw)
+            val snap = decodeSnapshot(o.optJSONObject("snapshot"))
+            if (snap.updateTimeMillis <= 0L) return@runCatching null
+            CachedCurrentWeather(
+                snapshot = snap,
+                hourly24h = decodeHourly(o.optJSONArray("hourly24h")),
+                forecast7d = decodeDaily(o.optJSONArray("forecast7d")),
+            )
+        }.getOrNull()
+    }
 
     fun saveAll(entries: List<RegionWeatherEntry>) {
         val arr = JSONArray()
@@ -349,6 +383,7 @@ class WeatherCacheStore(context: Context) {
     }
 
     companion object {
+        private const val KEY_CURRENT = "current_location_weather_json"
         private const val KEY_REGIONS = "offline_region_weather_json"
         private const val KEY_FAVORITES = "favorite_weather_locations_json"
     }
