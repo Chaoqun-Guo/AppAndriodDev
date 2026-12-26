@@ -278,4 +278,31 @@
     <string name="wx_legend_high_low">高 %1$s° · 低 %2$s°</string>
     <string name="wx_daylight_summary">日出 %1$s · 日落 %2$s · 昼长 %3$s</string>
     <string name="wx_tomorrow_summary">明天 %1$s %2$s · 昼长 %3$s</string>
+
+    <!-- Wave 9 i18n: Record & History screens -->
+    <string name="history_file_count">%1$d 份</string>
+    <string name="history_stat_count">记录数</string>
+    <string name="history_stat_count_val">%1$d 次</string>
+    <string name="history_stat_dist">累计里程</string>
+    <string name="history_stat_gain">累计爬升</string>
+    <string name="history_stat_dur">累计时长</string>
+    <string name="history_trend_title">里程与爬升趋势</string>
+    <string name="history_trend_6w">近 6 周统计</string>
+    <string name="history_trend_6m">近 6 个月统计</string>
+    <string name="history_trend_6w_chip">近 6 周</string>
+    <string name="history_trend_6m_chip">近 6 月</string>
+    <string name="rec_naming_title">轨迹命名与预置</string>
+    <string name="rec_saves_as">将保存为：%1$s</string>
+    <string name="rec_templates_hint">命名模板（点击自动生成）</string>
+    <string name="rec_custom_tokens">自定义元模块组合（%1$s）</string>
+    <string name="rec_edit">编辑 ▸</string>
+    <string name="rec_hide">收起 ▾</string>
+    <string name="rec_timestamp">时间戳：%1$s</string>
+    <string name="rec_more">更多 ▸</string>
+    <string name="rec_interval_approx">约 %1$ss / 点</string>
+    <string name="rec_sample_fine">精细 1s</string>
+    <string name="rec_sample_std">标准 5s</string>
+    <string name="rec_sample_eco">省电 15s</string>
+    <string name="rec_sample_custom">自定义</string>
+    <string name="rec_map_subtitle">%1$s · 缩放 / 定位 / 划线测距</string>
 </resources>

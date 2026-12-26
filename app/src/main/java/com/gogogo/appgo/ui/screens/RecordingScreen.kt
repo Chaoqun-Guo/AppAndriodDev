@@ -245,7 +245,7 @@ fun RecordingScreen(
                     color = MaterialTheme.colorScheme.primaryContainer,
                 ) {
                     Text(
-                        "${visibleFiles.size} 份",
+                        stringResource(R.string.history_file_count, visibleFiles.size),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -281,10 +281,10 @@ fun RecordingScreen(
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    MetricItem(Modifier.weight(1f), "记录数", "${visibleFiles.size} 次")
-                    MetricItem(Modifier.weight(1f), "累计里程", formatDistance(totalDist))
-                    MetricItem(Modifier.weight(1f), "累计爬升", "${totalGain.roundToInt()} m")
-                    MetricItem(Modifier.weight(1f), "累计时长", if (totalDur > 0L) formatDuration(totalDur) else "--")
+                    MetricItem(Modifier.weight(1f), stringResource(R.string.history_stat_count), stringResource(R.string.history_stat_count_val, visibleFiles.size))
+                    MetricItem(Modifier.weight(1f), stringResource(R.string.history_stat_dist), formatDistance(totalDist))
+                    MetricItem(Modifier.weight(1f), stringResource(R.string.history_stat_gain), "${totalGain.roundToInt()} m")
+                    MetricItem(Modifier.weight(1f), stringResource(R.string.history_stat_dur), if (totalDur > 0L) formatDuration(totalDur) else "--")
                 }
             }
 
@@ -297,8 +297,8 @@ fun RecordingScreen(
                 }
             }
             CollapsibleSectionCard(
-                title = "里程与爬升趋势",
-                subtitle = if (statsPeriodMode == "MONTH") "近 6 个月统计" else "近 6 周统计",
+                title = stringResource(R.string.history_trend_title),
+                subtitle = stringResource(if (statsPeriodMode == "MONTH") R.string.history_trend_6m else R.string.history_trend_6w),
                 expanded = statsDrawerExpanded,
                 onToggle = { statsDrawerExpanded = !statsDrawerExpanded },
             ) {
@@ -308,7 +308,10 @@ fun RecordingScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("WEEK" to "近 6 周", "MONTH" to "近 6 月").forEach { (k, label) ->
+                        listOf(
+                            "WEEK" to stringResource(R.string.history_trend_6w_chip),
+                            "MONTH" to stringResource(R.string.history_trend_6m_chip),
+                        ).forEach { (k, label) ->
                             AssistChip(
                                 onClick = { statsPeriodMode = k },
                                 label = { Text(label) },

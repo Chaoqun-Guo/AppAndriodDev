@@ -278,4 +278,31 @@
     <string name="wx_legend_high_low">H %1$s° · L %2$s°</string>
     <string name="wx_daylight_summary">Rise %1$s · Set %2$s · %3$s</string>
     <string name="wx_tomorrow_summary">Tomorrow %1$s %2$s · %3$s</string>
+
+    <!-- Wave 9 i18n: Record & History screens -->
+    <string name="history_file_count">%1$d files</string>
+    <string name="history_stat_count">Tracks</string>
+    <string name="history_stat_count_val">%1$d</string>
+    <string name="history_stat_dist">Total Dist</string>
+    <string name="history_stat_gain">Total Climb</string>
+    <string name="history_stat_dur">Total Time</string>
+    <string name="history_trend_title">Distance &amp; Climb Trend</string>
+    <string name="history_trend_6w">Last 6 weeks</string>
+    <string name="history_trend_6m">Last 6 months</string>
+    <string name="history_trend_6w_chip">6W</string>
+    <string name="history_trend_6m_chip">6M</string>
+    <string name="rec_naming_title">Track Naming &amp; Presets</string>
+    <string name="rec_saves_as">Saves as: %1$s</string>
+    <string name="rec_templates_hint">Templates (tap to generate)</string>
+    <string name="rec_custom_tokens">Custom Tokens (%1$s)</string>
+    <string name="rec_edit">Edit ▸</string>
+    <string name="rec_hide">Hide ▾</string>
+    <string name="rec_timestamp">Timestamp: %1$s</string>
+    <string name="rec_more">More ▸</string>
+    <string name="rec_interval_approx">~%1$ss / pt</string>
+    <string name="rec_sample_fine">Fine 1s</string>
+    <string name="rec_sample_std">Std 5s</string>
+    <string name="rec_sample_eco">Eco 15s</string>
+    <string name="rec_sample_custom">Custom</string>
+    <string name="rec_map_subtitle">%1$s · Zoom / Locate / Measure</string>
 </resources>

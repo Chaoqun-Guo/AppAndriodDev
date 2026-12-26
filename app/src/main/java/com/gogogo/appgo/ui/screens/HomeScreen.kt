@@ -187,8 +187,14 @@ fun HomeScreen(
                                 shape = RoundedCornerShape(8.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             ) {
+                                val altSrcLocalized = when (uiState.altitudeSourceLabel) {
+                                    "气压(气象校准)" -> stringResource(R.string.alt_src_baro_weather)
+                                    "气压(GPS校准)" -> stringResource(R.string.alt_src_baro_gps)
+                                    "气压计(未校准)" -> stringResource(R.string.alt_src_baro_raw)
+                                    else -> uiState.altitudeSourceLabel
+                                }
                                 Text(
-                                    text = "${uiState.currentAltitude.roundToInt()}m · ${uiState.altitudeSourceLabel}",
+                                    text = "${uiState.currentAltitude.roundToInt()}m · $altSrcLocalized",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -273,7 +279,7 @@ fun HomeScreen(
                             .padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text("轨迹命名与预置", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.rec_naming_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                         OutlinedTextField(
                             value = uiState.gpsLogFileName,
                             onValueChange = onFileNameChange,
@@ -284,14 +290,14 @@ fun HomeScreen(
                             placeholder = { Text(previewName.removeSuffix(".gpx")) },
                         )
                         Text(
-                            "将保存为：$previewName",
+                            stringResource(R.string.rec_saves_as, previewName),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary,
                             maxLines = 1,
                         )
 
                         // Preset Template Chips
-                        Text("命名模板（点击自动生成）", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.rec_templates_hint), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -388,7 +394,7 @@ fun HomeScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                "自定义元模块组合（${customTokens.joinToString(" + ") { it.displayLabel() }}）",
+                                stringResource(R.string.rec_custom_tokens, customTokens.joinToString(" + ") { it.displayLabel() }),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.SemiBold,
@@ -396,7 +402,7 @@ fun HomeScreen(
                                 maxLines = 1,
                             )
                             Text(
-                                if (builderExpanded) "收起 ▾" else "编辑 ▸",
+                                stringResource(if (builderExpanded) R.string.rec_hide else R.string.rec_edit),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary,
                             )
@@ -512,12 +518,12 @@ fun HomeScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                "时间戳：${uiState.gpsLogDateTime.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))}",
+                                stringResource(R.string.rec_timestamp, uiState.gpsLogDateTime.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Text(
-                                if (timeDrawerExpanded) "收起 ▾" else "更多 ▸",
+                                stringResource(if (timeDrawerExpanded) R.string.rec_hide else R.string.rec_more),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary,
                             )
@@ -560,7 +566,7 @@ fun HomeScreen(
                         ) {
                             Text(stringResource(R.string.record_sampling_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                             Text(
-                                "约 ${"%.1f".format(effectiveInterval / 1000.0)}s / 点",
+                                stringResource(R.string.rec_interval_approx, "%.1f".format(effectiveInterval / 1000.0)),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.SemiBold,
@@ -573,9 +579,9 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             val presets = listOf(
-                                Triple("精细 1s", 1, "越野/技术"),
-                                Triple("标准 5s", 5, "徒步推荐"),
-                                Triple("省电 15s", 15, "重装多日"),
+                                Triple(stringResource(R.string.rec_sample_fine), 1, "越野/技术"),
+                                Triple(stringResource(R.string.rec_sample_std), 5, "徒步推荐"),
+                                Triple(stringResource(R.string.rec_sample_eco), 15, "重装多日"),
                             )
                             presets.forEach { (label, sec, _) ->
                                 val isSelected = !customSamplingExpanded &&
@@ -600,7 +606,7 @@ fun HomeScreen(
                             }
                             AssistChip(
                                 onClick = { customSamplingExpanded = !customSamplingExpanded },
-                                label = { Text("自定义") },
+                                label = { Text(stringResource(R.string.rec_sample_custom)) },
                                 border = if (customSamplingExpanded) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
                                 else AssistChipDefaults.assistChipBorder(enabled = true),
                             )
@@ -697,7 +703,7 @@ fun HomeScreen(
                 // Pre-trip interactive contour map & route-drawing/measure drawer
                 CollapsibleSectionCard(
                     title = androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.record_map_drawer_title),
-                    subtitle = "${setupBasemap.label} · 缩放 / 定位 / 划线测距",
+                    subtitle = stringResource(R.string.rec_map_subtitle, setupBasemap.label),
                     expanded = setupMapExpanded,
                     onToggle = { setupMapExpanded = !setupMapExpanded },
                 ) {
