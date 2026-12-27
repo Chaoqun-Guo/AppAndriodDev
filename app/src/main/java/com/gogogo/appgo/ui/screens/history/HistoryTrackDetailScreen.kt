@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -1046,7 +1047,6 @@ internal fun GpxTrackDetailView(
 
     if (reportDialogVisible) {
         val ctx = LocalContext.current
-        val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
         val isZh = remember(ctx) {
             val cfg = ctx.resources.configuration
             val locale = if (cfg.locales.isEmpty) java.util.Locale.getDefault() else cfg.locales[0]
@@ -1067,7 +1067,9 @@ internal fun GpxTrackDetailView(
                 Surface(
                     shape = RoundedCornerShape(10.dp),
                     color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 320.dp),
                 ) {
                     Text(
                         text = reportText,
@@ -1098,7 +1100,8 @@ internal fun GpxTrackDetailView(
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedButton(
                         onClick = {
-                            clipboard.setText(androidx.compose.ui.text.AnnotatedString(reportText))
+                            val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            cm.setPrimaryClip(android.content.ClipData.newPlainText("AppGo Trip Report", reportText))
                             copied = true
                         },
                     ) { Text(stringResource(if (copied) R.string.report_copied else R.string.report_copy_btn)) }
