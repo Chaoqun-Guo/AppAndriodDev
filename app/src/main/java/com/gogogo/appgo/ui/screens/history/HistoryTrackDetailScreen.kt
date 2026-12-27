@@ -142,6 +142,7 @@ internal fun GpxTrackDetailView(
     var confirmCleanVisible by remember { mutableStateOf(false) }
     var demDialogVisible by remember { mutableStateOf(false) }
     var trimDialogVisible by remember { mutableStateOf(false) }
+    var reportDialogVisible by remember { mutableStateOf(false) }
     var trimRange by remember(detail.fileName) { mutableStateOf(0f..1f) }
     var selectedBasemap by rememberSaveable { mutableStateOf(TrackMapBasemap.OPENTOPO_HIKING) }
     var moreStatsExpanded by rememberSaveable { mutableStateOf(false) }
@@ -903,8 +904,9 @@ internal fun GpxTrackDetailView(
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+            val compact = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
             OutlinedButton(
                 onClick = {
                     trimRange = 0f..1f
@@ -912,6 +914,7 @@ internal fun GpxTrackDetailView(
                 },
                 enabled = detail.points.size >= 4,
                 modifier = Modifier.weight(1f),
+                contentPadding = compact,
             ) {
                 Text(stringResource(R.string.history_trim_btn), maxLines = 1)
             }
@@ -919,8 +922,17 @@ internal fun GpxTrackDetailView(
                 onClick = onSharePoster,
                 enabled = detail.points.size >= 2,
                 modifier = Modifier.weight(1f),
+                contentPadding = compact,
             ) {
                 Text(stringResource(R.string.history_poster_btn), maxLines = 1)
+            }
+            OutlinedButton(
+                onClick = { reportDialogVisible = true },
+                enabled = detail.points.isNotEmpty(),
+                modifier = Modifier.weight(1f),
+                contentPadding = compact,
+            ) {
+                Text(stringResource(R.string.report_open_btn), maxLines = 1)
             }
         }
     }
@@ -1029,6 +1041,72 @@ internal fun GpxTrackDetailView(
             unitSystem = unitSystem,
             onApplied = onDemCalibrated,
             onDismiss = { demDialogVisible = false },
+        )
+    }
+
+    if (reportDialogVisible) {
+        val ctx = LocalContext.current
+        val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+        val isZh = remember(ctx) {
+            val cfg = ctx.resources.configuration
+            val locale = if (cfg.locales.isEmpty) java.util.Locale.getDefault() else cfg.locales[0]
+            locale.language.startsWith("zh")
+        }
+        val reportText = remember(detail, unitSystem, isZh) {
+            com.gogogo.appgo.domain.share.TrackReportFormatter.format(
+                detail = detail,
+                unitSystem = unitSystem,
+                isZh = isZh,
+            )
+        }
+        var copied by remember { mutableStateOf(false) }
+        AlertDialog(
+            onDismissRequest = { reportDialogVisible = false },
+            title = { Text(stringResource(R.string.report_dialog_title)) },
+            text = {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = reportText,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(10.dp),
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val sendIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(android.content.Intent.EXTRA_TEXT, reportText)
+                        }
+                        runCatching {
+                            ctx.startActivity(
+                                android.content.Intent.createChooser(sendIntent, ctx.getString(R.string.report_share_chooser))
+                            )
+                        }
+                    },
+                ) { Text(stringResource(R.string.action_share)) }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            clipboard.setText(androidx.compose.ui.text.AnnotatedString(reportText))
+                            copied = true
+                        },
+                    ) { Text(stringResource(if (copied) R.string.report_copied else R.string.report_copy_btn)) }
+                    OutlinedButton(onClick = { reportDialogVisible = false }) {
+                        Text(stringResource(R.string.det_close))
+                    }
+                }
+            },
         )
     }
 

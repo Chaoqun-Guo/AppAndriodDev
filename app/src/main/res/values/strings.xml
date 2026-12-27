@@ -896,4 +896,9 @@
     <string name="layer_acc_thermos">保温杯热水</string>
     <string name="layer_acc_water">补足饮水电解质</string>
     <string name="layer_note">结合当前体感、风速、降水与运动产热估算（行进等效体感 %1$s）。</string>
+    <string name="report_open_btn">行程简报</string>
+    <string name="report_dialog_title">纯文本行程简报</string>
+    <string name="report_copy_btn">复制</string>
+    <string name="report_copied">已复制</string>
+    <string name="report_share_chooser">分享行程简报</string>
 </resources>

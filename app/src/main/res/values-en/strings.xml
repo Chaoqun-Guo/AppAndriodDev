@@ -896,4 +896,9 @@
     <string name="layer_acc_thermos">Insulated Thermos</string>
     <string name="layer_acc_water">Extra Electrolytes</string>
     <string name="layer_note">Estimated offline from feels-like temp, wind, rain &amp; exertion (active feel %1$s).</string>
+    <string name="report_open_btn">Report</string>
+    <string name="report_dialog_title">Trip Summary Report</string>
+    <string name="report_copy_btn">Copy</string>
+    <string name="report_copied">Copied</string>
+    <string name="report_share_chooser">Share Trip Report</string>
 </resources>
