@@ -166,8 +166,9 @@ fun DataPanelScreen(
     fun copyText(label: String, content: String) {
         val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         cb?.setPrimaryClip(ClipData.newPlainText(label, content))
-        copiedNotice = "已复制$label"
-        onShowMessage("已复制$label")
+        val msg = context.getString(R.string.panel_copied, label)
+        copiedNotice = msg
+        onShowMessage(msg)
     }
 
     Column(
@@ -250,14 +251,14 @@ fun DataPanelScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("需要位置权限", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onErrorContainer)
+                        Text(stringResource(R.string.rec_perm_title), fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onErrorContainer)
                         Text(
-                            "授权后显示实时坐标、缩略地图与海拔。",
+                            stringResource(R.string.panel_perm_desc),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onErrorContainer,
                         )
                     }
-                    Button(onClick = onRequestLocationPermission) { Text("授权") }
+                    Button(onClick = onRequestLocationPermission) { Text(stringResource(R.string.rec_perm_grant)) }
                 }
             }
         }
@@ -378,7 +379,7 @@ fun DataPanelScreen(
                             } else {
                                 Box(contentAlignment = Alignment.Center) {
                                     Text(
-                                        "等待定位\n显示缩略图",
+                                        stringResource(R.string.panel_map_waiting),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -476,31 +477,31 @@ fun DataPanelScreen(
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         LocationRowCell(
-                            label = "十进制度 (DD)",
+                            label = stringResource(R.string.panel_coord_dd),
                             value = currentLatLon?.let { "${"%.6f".format(it.first)}, ${"%.6f".format(it.second)}" } ?: "--",
                         )
-                        LocationRowCell(label = "度分秒 (DMS)", value = dmsText)
-                        LocationRowCell(label = "UTM 网格", value = utmText)
+                        LocationRowCell(label = stringResource(R.string.panel_coord_dms), value = dmsText)
+                        LocationRowCell(label = stringResource(R.string.panel_coord_utm), value = utmText)
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             val isImpSpeed = uiState.settings.unitSystem == com.gogogo.appgo.model.UnitSystem.IMPERIAL
                             CompactInfoBox(
                                 modifier = Modifier.weight(1f),
-                                label = "地面速度",
+                                label = stringResource(R.string.panel_ground_speed),
                                 value = if (isImpSpeed) "${"%.1f".format(uiState.currentSpeedMps * 2.23694)} mph"
                                 else "${"%.1f".format(uiState.currentSpeedMps * 3.6)} km/h",
                                 sub = com.gogogo.appgo.ui.common.formatMps(uiState.currentSpeedMps, uiState.settings.unitSystem),
                             )
                             CompactInfoBox(
                                 modifier = Modifier.weight(1f),
-                                label = "定位精度",
+                                label = stringResource(R.string.panel_accuracy_lbl),
                                 value = uiState.locationAccuracyMeters?.let { "±${"%.0f".format(it)} m" } ?: "--",
-                                sub = if (uiState.hasLocationFix) "WGS-84" else "待锁定",
+                                sub = if (uiState.hasLocationFix) "WGS-84" else stringResource(R.string.panel_accuracy_wait),
                             )
                             CompactInfoBox(
                                 modifier = Modifier.weight(1f),
-                                label = "气压参考",
+                                label = stringResource(R.string.panel_baro_ref),
                                 value = (uiState.currentPressureHpa ?: uiState.weather.pressureHpa)?.let { "${"%.0f".format(it)} hPa" } ?: "--",
-                                sub = uiState.altitudeSourceLabel,
+                                sub = localizedAltSource,
                             )
                         }
                         if (currentLatLon != null) {
@@ -513,30 +514,31 @@ fun DataPanelScreen(
                                     modifier = Modifier.weight(1f),
                                     contentPadding = compact,
                                     onClick = {
-                                        copyText("DD 坐标", "${"%.6f".format(currentLatLon.first)}, ${"%.6f".format(currentLatLon.second)}")
+                                        copyText(context.getString(R.string.panel_copy_dd), "${"%.6f".format(currentLatLon.first)}, ${"%.6f".format(currentLatLon.second)}")
                                     },
                                 ) { Text("DD", style = MaterialTheme.typography.labelMedium) }
                                 OutlinedButton(
                                     modifier = Modifier.weight(1f),
                                     contentPadding = compact,
-                                    onClick = { copyText("DMS 坐标", dmsText) },
+                                    onClick = { copyText(context.getString(R.string.panel_copy_dms), dmsText) },
                                 ) { Text("DMS", style = MaterialTheme.typography.labelMedium) }
                                 OutlinedButton(
                                     modifier = Modifier.weight(1f),
                                     contentPadding = compact,
-                                    onClick = { copyText("UTM 网格", utmText) },
+                                    onClick = { copyText(context.getString(R.string.panel_copy_utm), utmText) },
                                 ) { Text("UTM", style = MaterialTheme.typography.labelMedium) }
                                 OutlinedButton(
                                     modifier = Modifier.weight(1f),
                                     contentPadding = compact,
                                     onClick = {
                                         val osm = "https://www.openstreetmap.org/?mlat=${"%.6f".format(currentLatLon.first)}&mlon=${"%.6f".format(currentLatLon.second)}#map=15/${"%.5f".format(currentLatLon.first)}/${"%.5f".format(currentLatLon.second)}"
+                                        val altText = com.gogogo.appgo.ui.common.formatAltitude(uiState.currentAltitude, uiState.settings.unitSystem)
                                         copyText(
-                                            "救援定位",
-                                            "${uiState.currentAddressText}\nWGS-84: ${"%.6f".format(currentLatLon.first)}, ${"%.6f".format(currentLatLon.second)}\nUTM: $utmText\n海拔: ${uiState.currentAltitude.roundToInt()}m\n$osm",
+                                            context.getString(R.string.panel_copy_sos_label),
+                                            "${uiState.currentAddressText}\nWGS-84: ${"%.6f".format(currentLatLon.first)}, ${"%.6f".format(currentLatLon.second)}\nUTM: $utmText\nAlt: $altText\n$osm",
                                         )
                                     },
-                                ) { Text("救援复制", style = MaterialTheme.typography.labelMedium) }
+                                ) { Text(stringResource(R.string.panel_copy_sos_btn), style = MaterialTheme.typography.labelMedium) }
                             }
                         }
                         if (copiedNotice.isNotBlank()) {
@@ -663,9 +665,9 @@ fun DataPanelScreen(
                         if (lock != null) {
                             val delta = CoordFormatter.signedDeltaDeg(uiState.azimuthDegree, lock)
                             val steer = when {
-                                abs(delta) <= 3f -> "✓ 正对目标"
-                                delta > 0f -> "→ 右转 ${delta.roundToInt()}°"
-                                else -> "← 左转 ${(-delta).roundToInt()}°"
+                                abs(delta) <= 3f -> stringResource(R.string.panel_steer_on)
+                                delta > 0f -> stringResource(R.string.panel_steer_right, delta.roundToInt())
+                                else -> stringResource(R.string.panel_steer_left, (-delta).roundToInt())
                             }
                             Text(
                                 text = steer,
@@ -675,7 +677,7 @@ fun DataPanelScreen(
                                 maxLines = 1,
                             )
                             Text(
-                                text = "已锁定 ${lock.roundToInt()}°",
+                                text = stringResource(R.string.panel_locked_deg, lock.roundToInt()),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -800,9 +802,9 @@ fun DataPanelScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            SensorStatusDot("方位", uiState.azimuthWorkStatus)
-                            SensorStatusDot("磁力计", uiState.compassWorkStatus)
-                            SensorStatusDot("陀螺仪", uiState.gyroWorkStatus)
+                            SensorStatusDot(stringResource(R.string.panel_sensor_azimuth), uiState.azimuthWorkStatus)
+                            SensorStatusDot(stringResource(R.string.panel_sensor_mag), uiState.compassWorkStatus)
+                            SensorStatusDot(stringResource(R.string.panel_sensor_gyro), uiState.gyroWorkStatus)
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -810,7 +812,7 @@ fun DataPanelScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                "自动校准（偏移 ${"%.1f".format(uiState.settings.compassCalibrationOffsetDegrees)}°）",
+                                stringResource(R.string.panel_auto_cal_lbl, "%.1f".format(uiState.settings.compassCalibrationOffsetDegrees)),
                                 style = MaterialTheme.typography.bodySmall,
                             )
                             Switch(
@@ -823,16 +825,16 @@ fun DataPanelScreen(
                                 modifier = Modifier.weight(1f),
                                 onClick = { onToggleCalibrationMode(!uiState.compassCalibrationMode) },
                             ) {
-                                Text(if (uiState.compassCalibrationMode) "退出校准" else "手动校准")
+                                Text(stringResource(if (uiState.compassCalibrationMode) R.string.panel_cal_exit else R.string.panel_cal_manual))
                             }
                             OutlinedButton(
                                 modifier = Modifier.weight(1f),
                                 onClick = onResetCalibration,
-                            ) { Text("重置偏移") }
+                            ) { Text(stringResource(R.string.panel_cal_reset)) }
                         }
                         if (uiState.compassCalibrationMode) {
                             Button(modifier = Modifier.fillMaxWidth(), onClick = onCalibrateSetNorth) {
-                                Text("设当前方向为正北")
+                                Text(stringResource(R.string.panel_cal_set_north))
                             }
                         }
                     }
@@ -866,8 +868,8 @@ fun DataPanelScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("实时位置地图", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        OutlinedButton(onClick = { mapDialogVisible = false }) { Text("关闭") }
+                        Text(stringResource(R.string.panel_live_map_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        OutlinedButton(onClick = { mapDialogVisible = false }) { Text(stringResource(R.string.det_close)) }
                     }
                     Row(
                         modifier = Modifier
@@ -886,7 +888,7 @@ fun DataPanelScreen(
                                     } else AssistChipDefaults.assistChipBorder(enabled = true),
                                 )
                             }
-                        AssistChip(onClick = { recenterTrigger += 1 }, label = { Text("居中") })
+                        AssistChip(onClick = { recenterTrigger += 1 }, label = { Text(stringResource(R.string.rec_map_recenter)) })
                     }
                     MapLibreTrackView(
                         points = uiState.gpsLogLivePoints,
