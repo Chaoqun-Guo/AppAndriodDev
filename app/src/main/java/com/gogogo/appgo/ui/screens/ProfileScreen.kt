@@ -37,11 +37,15 @@ import com.gogogo.appgo.service.BleHrConnectionState
 import com.gogogo.appgo.ui.AppUiState
 import com.gogogo.appgo.ui.screens.profile.AboutSection
 import com.gogogo.appgo.ui.screens.profile.AccessoriesSection
+import com.gogogo.appgo.ui.screens.profile.BackupDrawerRow
 import com.gogogo.appgo.ui.screens.profile.EmergencyCommsSection
 import com.gogogo.appgo.ui.screens.profile.OfflineMapSection
 import com.gogogo.appgo.ui.screens.profile.OverviewMetricTile
+import com.gogogo.appgo.ui.screens.profile.PermissionsDrawerRow
+import com.gogogo.appgo.ui.screens.profile.PreferencesSectionRows
+import com.gogogo.appgo.ui.screens.profile.ProfileRowDivider
+import com.gogogo.appgo.ui.screens.profile.SettingsGroupSection
 import com.gogogo.appgo.ui.screens.profile.SystemAvailabilitySection
-import com.gogogo.appgo.ui.screens.profile.SystemSettingsSection
 import com.gogogo.appgo.ui.theme.appSemanticColors
 
 @Composable
@@ -178,75 +182,92 @@ fun ProfileScreen(
             }
         }
 
-        OfflineMapSection(
-            uiState = uiState,
-            expanded = offlineMapDrawerExpanded,
-            onToggleExpanded = { offlineMapDrawerExpanded = it },
-            onRefreshOfflineRegions = onRefreshOfflineRegions,
-            onDownloadOfflineRegion = onDownloadOfflineRegion,
-            onPauseOfflineDownload = onPauseOfflineDownload,
-            onPauseOfflineRegion = onPauseOfflineRegion,
-            onResumeOfflineRegion = onResumeOfflineRegion,
-            onRenameOfflineRegion = onRenameOfflineRegion,
-            onDeleteOfflineRegion = onDeleteOfflineRegion,
-        )
+        // Group 1: Outdoor Tools & Safety (Maps + BLE Sensors + Emergency Comms)
+        SettingsGroupSection(title = stringResource(R.string.profile_group_outdoor_safety)) {
+            OfflineMapSection(
+                uiState = uiState,
+                expanded = offlineMapDrawerExpanded,
+                onToggleExpanded = { offlineMapDrawerExpanded = it },
+                onRefreshOfflineRegions = onRefreshOfflineRegions,
+                onDownloadOfflineRegion = onDownloadOfflineRegion,
+                onPauseOfflineDownload = onPauseOfflineDownload,
+                onPauseOfflineRegion = onPauseOfflineRegion,
+                onResumeOfflineRegion = onResumeOfflineRegion,
+                onRenameOfflineRegion = onRenameOfflineRegion,
+                onDeleteOfflineRegion = onDeleteOfflineRegion,
+            )
+            ProfileRowDivider()
+            AccessoriesSection(
+                uiState = uiState,
+                expanded = accessoriesExpanded,
+                onToggleExpanded = { accessoriesExpanded = it },
+                onStartBleHrScan = onStartBleHrScan,
+                onStopBleHrScan = onStopBleHrScan,
+                onConnectBleHrDevice = onConnectBleHrDevice,
+                onDisconnectBleHrDevice = onDisconnectBleHrDevice,
+            )
+            ProfileRowDivider()
+            EmergencyCommsSection(
+                uiState = uiState,
+                expanded = emergencySectionExpanded,
+                onToggleExpanded = { emergencySectionExpanded = it },
+                onUpdateProfile = onUpdateProfile,
+                onSmtpHostChange = onSmtpHostChange,
+                onSmtpPortChange = onSmtpPortChange,
+                onSmtpUsernameChange = onSmtpUsernameChange,
+                onSmtpPasswordChange = onSmtpPasswordChange,
+                onSmtpFromEmailChange = onSmtpFromEmailChange,
+                onSmtpUseTlsChange = onSmtpUseTlsChange,
+                onSmtpEnabledChange = onSmtpEnabledChange,
+                onSendTestSmtpEmail = onSendTestSmtpEmail,
+            )
+        }
 
-        AccessoriesSection(
-            uiState = uiState,
-            expanded = accessoriesExpanded,
-            onToggleExpanded = { accessoriesExpanded = it },
-            onStartBleHrScan = onStartBleHrScan,
-            onStopBleHrScan = onStopBleHrScan,
-            onConnectBleHrDevice = onConnectBleHrDevice,
-            onDisconnectBleHrDevice = onDisconnectBleHrDevice,
-        )
+        // Group 2: System & Diagnostics (Readiness/Runtime + Permissions + Backup + About)
+        SettingsGroupSection(title = stringResource(R.string.profile_group_diagnostics)) {
+            SystemAvailabilitySection(
+                uiState = uiState,
+                appSessionStartMillis = appSessionStartMillis,
+                expanded = availabilityDrawerExpanded,
+                onToggleExpanded = { availabilityDrawerExpanded = it },
+                onOpenBatterySettings = onOpenBatterySettings,
+            )
+            ProfileRowDivider()
+            PermissionsDrawerRow(
+                uiState = uiState,
+                permissionsExpanded = permissionsDrawerExpanded,
+                onTogglePermissions = { permissionsDrawerExpanded = it },
+                onRequestSinglePermission = onRequestSinglePermission,
+                onOpenAppSettings = onOpenAppSettings,
+                onOpenBatterySettings = onOpenBatterySettings,
+            )
+            ProfileRowDivider()
+            BackupDrawerRow(
+                uiState = uiState,
+                onExportBackupToUri = onExportBackupToUri,
+                onRestoreBackupFromUri = onRestoreBackupFromUri,
+            )
+            ProfileRowDivider()
+            AboutSection()
+        }
 
-        EmergencyCommsSection(
-            uiState = uiState,
-            expanded = emergencySectionExpanded,
-            onToggleExpanded = { emergencySectionExpanded = it },
-            onUpdateProfile = onUpdateProfile,
-            onSmtpHostChange = onSmtpHostChange,
-            onSmtpPortChange = onSmtpPortChange,
-            onSmtpUsernameChange = onSmtpUsernameChange,
-            onSmtpPasswordChange = onSmtpPasswordChange,
-            onSmtpFromEmailChange = onSmtpFromEmailChange,
-            onSmtpUseTlsChange = onSmtpUseTlsChange,
-            onSmtpEnabledChange = onSmtpEnabledChange,
-            onSendTestSmtpEmail = onSendTestSmtpEmail,
-        )
-
-        SystemAvailabilitySection(
-            uiState = uiState,
-            appSessionStartMillis = appSessionStartMillis,
-            expanded = availabilityDrawerExpanded,
-            onToggleExpanded = { availabilityDrawerExpanded = it },
-            onOpenBatterySettings = onOpenBatterySettings,
-        )
-
-        SystemSettingsSection(
-            uiState = uiState,
-            permissionsExpanded = permissionsDrawerExpanded,
-            onTogglePermissions = { permissionsDrawerExpanded = it },
-            onRequestSinglePermission = onRequestSinglePermission,
-            onOpenAppSettings = onOpenAppSettings,
-            onOpenBatterySettings = onOpenBatterySettings,
-            onThemeModeChange = onThemeModeChange,
-            onUnitSystemChange = onUnitSystemChange,
-            onUseTrueNorthChange = onUseTrueNorthChange,
-            onUpdateProfile = onUpdateProfile,
-            onOffRouteAlertEnabledChange = onOffRouteAlertEnabledChange,
-            onOffRouteThresholdChange = onOffRouteThresholdChange,
-            onVoiceMilestonesEnabledChange = onVoiceMilestonesEnabledChange,
-            onPreviewVoiceMilestone = onPreviewVoiceMilestone,
-            onPanelRefreshIntervalChange = onPanelRefreshIntervalChange,
-            onReorderBottomNav = onReorderBottomNav,
-            onResetBottomNavOrder = onResetBottomNavOrder,
-            onExportBackupToUri = onExportBackupToUri,
-            onRestoreBackupFromUri = onRestoreBackupFromUri,
-        )
-
-        AboutSection()
+        // Group 3: Preferences (Appearance & Outdoor Safety + Bottom Nav Order)
+        SettingsGroupSection(title = stringResource(R.string.profile_group_preferences)) {
+            PreferencesSectionRows(
+                uiState = uiState,
+                onThemeModeChange = onThemeModeChange,
+                onUnitSystemChange = onUnitSystemChange,
+                onUseTrueNorthChange = onUseTrueNorthChange,
+                onUpdateProfile = onUpdateProfile,
+                onOffRouteAlertEnabledChange = onOffRouteAlertEnabledChange,
+                onOffRouteThresholdChange = onOffRouteThresholdChange,
+                onVoiceMilestonesEnabledChange = onVoiceMilestonesEnabledChange,
+                onPreviewVoiceMilestone = onPreviewVoiceMilestone,
+                onPanelRefreshIntervalChange = onPanelRefreshIntervalChange,
+                onReorderBottomNav = onReorderBottomNav,
+                onResetBottomNavOrder = onResetBottomNavOrder,
+            )
+        }
 
         Spacer(modifier = Modifier.height(10.dp))
     }

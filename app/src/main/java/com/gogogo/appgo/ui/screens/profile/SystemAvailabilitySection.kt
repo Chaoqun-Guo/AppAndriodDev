@@ -123,7 +123,6 @@ internal fun SystemAvailabilitySection(
         if (it.storage.deviceAvailableBytes >= 0) RuntimeEstimator.formatBytes(it.storage.deviceAvailableBytes) else "--"
     } ?: "--"
 
-    SettingsGroupSection(title = stringResource(R.string.sys_avail_group)) {
     SettingsDrawerRow(
         icon = ProfileIconKind.ACTIVITY,
         iconTint = readinessBadge.second,
@@ -471,6 +470,5 @@ internal fun SystemAvailabilitySection(
                 }
             }
         }
-    }
     }
 }

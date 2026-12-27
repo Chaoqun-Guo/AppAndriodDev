@@ -51,49 +51,18 @@ import com.gogogo.appgo.ui.AppUiState
 import com.gogogo.appgo.ui.theme.appSemanticColors
 
 @Composable
-internal fun SystemSettingsSection(
+internal fun PermissionsDrawerRow(
     uiState: AppUiState,
     permissionsExpanded: Boolean,
     onTogglePermissions: (Boolean) -> Unit,
     onRequestSinglePermission: (String) -> Unit,
     onOpenAppSettings: () -> Unit,
     onOpenBatterySettings: () -> Unit,
-    onThemeModeChange: (AppThemeMode) -> Unit,
-    onUnitSystemChange: (UnitSystem) -> Unit = {},
-    onUseTrueNorthChange: (Boolean) -> Unit = {},
-    onUpdateProfile: (com.gogogo.appgo.model.UserProfile) -> Unit = {},
-    onOffRouteAlertEnabledChange: (Boolean) -> Unit,
-    onOffRouteThresholdChange: (Int) -> Unit,
-    onVoiceMilestonesEnabledChange: (Boolean) -> Unit,
-    onPreviewVoiceMilestone: () -> Unit,
-    onPanelRefreshIntervalChange: (Int) -> Unit,
-    onReorderBottomNav: (List<String>) -> Unit,
-    onResetBottomNavOrder: () -> Unit,
-    onExportBackupToUri: (Uri) -> Unit,
-    onRestoreBackupFromUri: (Uri) -> Unit,
 ) {
     val sem = appSemanticColors()
     val grantedCount = uiState.permissionStatuses.count { it.granted }
     val totalPerms = uiState.permissionStatuses.size
 
-    var themeDrawerExpanded by rememberSaveable { mutableStateOf(false) }
-    var navOrderDrawerExpanded by rememberSaveable { mutableStateOf(false) }
-    var backupDrawerExpanded by rememberSaveable { mutableStateOf(false) }
-    var thresholdInput by remember(uiState.offRouteThresholdMeters) {
-        mutableStateOf(uiState.offRouteThresholdMeters.toString())
-    }
-    var panelRefreshInput by remember(uiState.settings.panelRefreshIntervalSeconds) {
-        mutableStateOf(uiState.settings.panelRefreshIntervalSeconds.toString())
-    }
-
-    val exportBackupLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/zip"),
-    ) { uri -> if (uri != null) onExportBackupToUri(uri) }
-    val restoreBackupLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument(),
-    ) { uri -> if (uri != null) onRestoreBackupFromUri(uri) }
-
-    SettingsGroupSection(title = stringResource(R.string.profile_group_system)) {
         val permsAllOk = grantedCount == totalPerms && totalPerms > 0
         SettingsDrawerRow(
             icon = ProfileIconKind.SHIELD,
@@ -228,12 +197,31 @@ internal fun SystemSettingsSection(
                 Text(stringResource(R.string.profile_open_app_settings), style = MaterialTheme.typography.labelLarge)
             }
         }
+}
 
-        HorizontalDivider(
-            modifier = Modifier.padding(start = 54.dp, end = 14.dp),
-            thickness = 0.5.dp,
-            color = MaterialTheme.colorScheme.outlineVariant,
-        )
+@Composable
+internal fun PreferencesSectionRows(
+    uiState: AppUiState,
+    onThemeModeChange: (AppThemeMode) -> Unit,
+    onUnitSystemChange: (UnitSystem) -> Unit = {},
+    onUseTrueNorthChange: (Boolean) -> Unit = {},
+    onUpdateProfile: (com.gogogo.appgo.model.UserProfile) -> Unit = {},
+    onOffRouteAlertEnabledChange: (Boolean) -> Unit,
+    onOffRouteThresholdChange: (Int) -> Unit,
+    onVoiceMilestonesEnabledChange: (Boolean) -> Unit,
+    onPreviewVoiceMilestone: () -> Unit,
+    onPanelRefreshIntervalChange: (Int) -> Unit,
+    onReorderBottomNav: (List<String>) -> Unit,
+    onResetBottomNavOrder: () -> Unit,
+) {
+    var themeDrawerExpanded by rememberSaveable { mutableStateOf(false) }
+    var navOrderDrawerExpanded by rememberSaveable { mutableStateOf(false) }
+    var thresholdInput by remember(uiState.offRouteThresholdMeters) {
+        mutableStateOf(uiState.offRouteThresholdMeters.toString())
+    }
+    var panelRefreshInput by remember(uiState.settings.panelRefreshIntervalSeconds) {
+        mutableStateOf(uiState.settings.panelRefreshIntervalSeconds.toString())
+    }
 
         val activeThemeLabel = when (uiState.settings.themeMode) {
             AppThemeMode.SYSTEM -> stringResource(R.string.theme_system)
@@ -453,12 +441,21 @@ internal fun SystemSettingsSection(
                 Text(stringResource(R.string.profile_nav_order_reset), style = MaterialTheme.typography.labelLarge)
             }
         }
+}
 
-        HorizontalDivider(
-            modifier = Modifier.padding(start = 54.dp, end = 14.dp),
-            thickness = 0.5.dp,
-            color = MaterialTheme.colorScheme.outlineVariant,
-        )
+@Composable
+internal fun BackupDrawerRow(
+    uiState: AppUiState,
+    onExportBackupToUri: (Uri) -> Unit,
+    onRestoreBackupFromUri: (Uri) -> Unit,
+) {
+    var backupDrawerExpanded by rememberSaveable { mutableStateOf(false) }
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/zip"),
+    ) { uri -> if (uri != null) onExportBackupToUri(uri) }
+    val restoreBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri -> if (uri != null) onRestoreBackupFromUri(uri) }
 
         SettingsDrawerRow(
             icon = ProfileIconKind.LOCK,
@@ -494,7 +491,6 @@ internal fun SystemSettingsSection(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-    }
 }
 
 @Composable
@@ -505,7 +501,6 @@ internal fun AboutSection() {
     var runtimeLogCount by remember { mutableStateOf(AppLogger.snapshot().size) }
     var crashDialogVisible by remember { mutableStateOf(false) }
 
-    SettingsGroupSection(title = stringResource(R.string.profile_group_about)) {
         SettingsDrawerRow(
             icon = ProfileIconKind.INFO,
             iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -554,7 +549,6 @@ internal fun AboutSection() {
                 ) { Text(stringResource(R.string.diag_view_btn), style = MaterialTheme.typography.labelLarge) }
             }
         }
-    }
 
     if (crashDialogVisible) {
         val latestCrash = remember(crashDialogVisible) {

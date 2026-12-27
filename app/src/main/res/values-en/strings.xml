@@ -465,4 +465,14 @@
     <string name="diag_section_runtime">Recent Runtime Warnings (AppLogger)</string>
     <string name="diag_no_crash">No crash logs</string>
     <string name="diag_no_runtime">No runtime warnings</string>
+    <string name="history_stats_hub_title">Stats &amp; Achievements</string>
+    <string name="history_stats_hub_subtitle">%1$s · %2$d/%3$d unlocked</string>
+    <string name="history_stats_tab_trend">Trends</string>
+    <string name="history_stats_tab_milestones">Milestones &amp; PB</string>
+    <string name="history_metric_dist">Distance</string>
+    <string name="history_metric_gain">Climb</string>
+    <string name="history_search_btn">Search</string>
+    <string name="profile_group_outdoor_safety">Outdoor &amp; Safety</string>
+    <string name="profile_group_diagnostics">System &amp; Diagnostics</string>
+    <string name="profile_group_preferences">Preferences</string>
 </resources>

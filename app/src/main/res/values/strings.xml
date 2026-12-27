@@ -465,4 +465,14 @@
     <string name="diag_section_runtime">最近运行告警（AppLogger）</string>
     <string name="diag_no_crash">暂无崩溃日志</string>
     <string name="diag_no_runtime">暂无运行告警</string>
+    <string name="history_stats_hub_title">统计与成就</string>
+    <string name="history_stats_hub_subtitle">%1$s · 已解锁 %2$d/%3$d 枚</string>
+    <string name="history_stats_tab_trend">趋势</string>
+    <string name="history_stats_tab_milestones">里程碑与 PB</string>
+    <string name="history_metric_dist">里程</string>
+    <string name="history_metric_gain">爬升</string>
+    <string name="history_search_btn">搜索</string>
+    <string name="profile_group_outdoor_safety">户外工具与安全</string>
+    <string name="profile_group_diagnostics">系统与诊断</string>
+    <string name="profile_group_preferences">偏好设置</string>
 </resources>

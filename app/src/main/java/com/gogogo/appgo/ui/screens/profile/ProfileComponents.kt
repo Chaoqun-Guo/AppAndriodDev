@@ -93,6 +93,15 @@ internal fun SettingsGroupSection(
 }
 
 @Composable
+internal fun ProfileRowDivider() {
+    androidx.compose.material3.HorizontalDivider(
+        modifier = Modifier.padding(start = 54.dp, end = 14.dp),
+        thickness = 0.5.dp,
+        color = MaterialTheme.colorScheme.outlineVariant,
+    )
+}
+
+@Composable
 internal fun SettingsDrawerRow(
     icon: ProfileIconKind,
     iconTint: Color,

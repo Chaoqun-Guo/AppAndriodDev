@@ -143,7 +143,7 @@ fun RecordingScreen(
     var expandedFileName by rememberSaveable { mutableStateOf<String?>(null) }
     var importDrawerExpanded by rememberSaveable { mutableStateOf(false) }
     var statsDrawerExpanded by rememberSaveable { mutableStateOf(false) }
-    var milestonesDrawerExpanded by rememberSaveable { mutableStateOf(false) }
+    var statsHubTab by rememberSaveable { mutableStateOf("TREND") }
     var statsPeriodMode by rememberSaveable { mutableStateOf("WEEK") }
     var statsMetricMode by rememberSaveable { mutableStateOf("DIST") }
     var convertGcj02ToWgs84 by rememberSaveable { mutableStateOf(false) }
@@ -151,6 +151,7 @@ fun RecordingScreen(
     var mergeDialogVisible by remember { mutableStateOf(false) }
     var mergeSelectedNames by remember { mutableStateOf(setOf<String>()) }
     var mergeOutputName by remember { mutableStateOf("") }
+    var searchExpanded by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var sortMode by rememberSaveable { mutableStateOf("DATE") }
     var pendingExportFile by remember { mutableStateOf<String?>(null) }
@@ -308,7 +309,7 @@ fun RecordingScreen(
                 }
             }
 
-            // Collapsible Weekly / Monthly Activity Trend Chart
+            // Unified Collapsible Stats & Achievements Hub (Trend Chart + Milestones & PB)
             val trendBuckets = remember(visibleFiles, statsPeriodMode) {
                 if (statsPeriodMode == "MONTH") {
                     ActivityStatsAggregator.aggregateMonthly(visibleFiles)
@@ -316,54 +317,101 @@ fun RecordingScreen(
                     ActivityStatsAggregator.aggregateWeekly(visibleFiles)
                 }
             }
+            val milestoneReport = remember(visibleFiles) {
+                com.gogogo.appgo.domain.stats.OutdoorMilestones.compute(visibleFiles)
+            }
+            val periodSubtitle = stringResource(
+                if (statsPeriodMode == "MONTH") R.string.history_trend_6m_chip else R.string.history_trend_6w_chip,
+            )
             CollapsibleSectionCard(
-                title = stringResource(R.string.history_trend_title),
-                subtitle = stringResource(if (statsPeriodMode == "MONTH") R.string.history_trend_6m else R.string.history_trend_6w),
+                title = stringResource(R.string.history_stats_hub_title),
+                subtitle = stringResource(
+                    R.string.history_stats_hub_subtitle,
+                    periodSubtitle,
+                    milestoneReport.unlockedCount,
+                    milestoneReport.badges.size,
+                ),
                 expanded = statsDrawerExpanded,
                 onToggle = { statsDrawerExpanded = !statsDrawerExpanded },
             ) {
+                // Segmented switcher between Trend & Milestones/PB
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(
-                            "WEEK" to stringResource(R.string.history_trend_6w_chip),
-                            "MONTH" to stringResource(R.string.history_trend_6m_chip),
-                        ).forEach { (k, label) ->
-                            AssistChip(
-                                onClick = { statsPeriodMode = k },
-                                label = { Text(label) },
-                                border = if (statsPeriodMode == k) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
-                                else AssistChipDefaults.assistChipBorder(enabled = true),
-                            )
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("DIST" to "里程", "GAIN" to "爬升").forEach { (k, label) ->
-                            AssistChip(
-                                onClick = { statsMetricMode = k },
-                                label = { Text(label) },
-                                border = if (statsMetricMode == k) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
-                                else AssistChipDefaults.assistChipBorder(enabled = true),
-                            )
+                    listOf(
+                        "TREND" to stringResource(R.string.history_stats_tab_trend),
+                        "MILESTONES" to stringResource(R.string.history_stats_tab_milestones),
+                    ).forEach { (tabKey, tabLabel) ->
+                        val selected = statsHubTab == tabKey
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { statsHubTab = tabKey },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = tabLabel,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
                 }
-                ActivityTrendBarChart(
-                    buckets = trendBuckets,
-                    showDistance = statsMetricMode == "DIST",
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
 
-            com.gogogo.appgo.ui.screens.history.HistoryMilestonesCard(
-                files = visibleFiles,
-                unitSystem = uiState.settings.unitSystem,
-                expanded = milestonesDrawerExpanded,
-                onToggle = { milestonesDrawerExpanded = !milestonesDrawerExpanded },
-            )
+                if (statsHubTab == "TREND") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(
+                                "WEEK" to stringResource(R.string.history_trend_6w_chip),
+                                "MONTH" to stringResource(R.string.history_trend_6m_chip),
+                            ).forEach { (k, label) ->
+                                AssistChip(
+                                    onClick = { statsPeriodMode = k },
+                                    label = { Text(label) },
+                                    border = if (statsPeriodMode == k) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                                    else AssistChipDefaults.assistChipBorder(enabled = true),
+                                )
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(
+                                "DIST" to stringResource(R.string.history_metric_dist),
+                                "GAIN" to stringResource(R.string.history_metric_gain),
+                            ).forEach { (k, label) ->
+                                AssistChip(
+                                    onClick = { statsMetricMode = k },
+                                    label = { Text(label) },
+                                    border = if (statsMetricMode == k) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                                    else AssistChipDefaults.assistChipBorder(enabled = true),
+                                )
+                            }
+                        }
+                    }
+                    ActivityTrendBarChart(
+                        buckets = trendBuckets,
+                        showDistance = statsMetricMode == "DIST",
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    com.gogogo.appgo.ui.screens.history.HistoryMilestonesContent(
+                        files = visibleFiles,
+                        unitSystem = uiState.settings.unitSystem,
+                    )
+                }
+            }
         }
 
         // DRAWER: 导入轨迹文件（支持 GPX / KML / GeoJSON，可选 GCJ-02 纠偏）
@@ -445,32 +493,39 @@ fun RecordingScreen(
             }
         }
 
-        // Search & Sort / Batch Multi-Select Action Bar
+        // Sort / Search (collapsed by default) / Batch Multi-Select Action Bar
         if (visibleFiles.isNotEmpty()) {
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                shape = RoundedCornerShape(AppRadii.MD),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
-                leadingIcon = { Text("🔎", style = MaterialTheme.typography.bodyMedium) },
-                trailingIcon = if (searchQuery.isNotEmpty()) {
-                    {
+            AnimatedVisibility(visible = searchExpanded || searchQuery.isNotBlank()) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    shape = RoundedCornerShape(AppRadii.MD),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+                    leadingIcon = { Text("🔎", style = MaterialTheme.typography.bodyMedium) },
+                    trailingIcon = {
                         Text(
                             "✕",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
-                                .clickable { searchQuery = "" }
+                                .clickable {
+                                    if (searchQuery.isNotEmpty()) {
+                                        searchQuery = ""
+                                    } else {
+                                        searchExpanded = false
+                                        focusManager.clearFocus()
+                                    }
+                                }
                                 .padding(horizontal = 8.dp, vertical = 4.dp),
                         )
-                    }
-                } else null,
-                placeholder = { Text(stringResource(R.string.history_search_placeholder)) },
-            )
+                    },
+                    placeholder = { Text(stringResource(R.string.history_search_placeholder)) },
+                )
+            }
             if (multiSelectMode) {
                 val selectedCount = batchSelectedNames.count { name -> displayedFiles.any { it.name == name } }
                 val allSelected = displayedFiles.isNotEmpty() && selectedCount == displayedFiles.size
@@ -541,6 +596,20 @@ fun RecordingScreen(
                         "DATE" to stringResource(R.string.history_sort_latest),
                         "DIST" to stringResource(R.string.history_sort_distance),
                         "GAIN" to stringResource(R.string.history_sort_gain),
+                    )
+                    val searchActive = searchExpanded || searchQuery.isNotBlank()
+                    AssistChip(
+                        onClick = {
+                            if (searchActive && searchQuery.isBlank()) {
+                                searchExpanded = false
+                                focusManager.clearFocus()
+                            } else {
+                                searchExpanded = !searchExpanded
+                            }
+                        },
+                        label = { Text("🔎 ${stringResource(R.string.history_search_btn)}") },
+                        border = if (searchActive) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                        else AssistChipDefaults.assistChipBorder(enabled = true),
                     )
                     sorts.forEach { (key, label) ->
                         AssistChip(

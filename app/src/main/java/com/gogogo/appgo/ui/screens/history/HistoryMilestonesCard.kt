@@ -51,6 +51,24 @@ fun HistoryMilestonesCard(
         expanded = expanded,
         onToggle = onToggle,
     ) {
+        HistoryMilestonesContent(files = files, unitSystem = unitSystem)
+    }
+}
+
+/**
+ * Reusable inner content for personal bests and milestone badge progress grid.
+ */
+@Composable
+fun HistoryMilestonesContent(
+    files: List<GpsLogFileItem>,
+    unitSystem: UnitSystem,
+) {
+    val report = remember(files) { OutdoorMilestones.compute(files) }
+    val sem = appSemanticColors()
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         // Personal Bests row
         val pbs = report.personalBests
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

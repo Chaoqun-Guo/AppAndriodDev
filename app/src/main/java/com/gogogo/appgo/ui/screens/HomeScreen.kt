@@ -115,6 +115,7 @@ fun HomeScreen(
     var periodInput by remember(uiState.gpsLogPeriodSeconds) { mutableStateOf(uiState.gpsLogPeriodSeconds.toString()) }
     var frequencyInput by remember(uiState.gpsLogFrequencyPerPeriod) { mutableStateOf(uiState.gpsLogFrequencyPerPeriod.toString()) }
     var timeDrawerExpanded by rememberSaveable { mutableStateOf(false) }
+    var namingDrawerExpanded by rememberSaveable { mutableStateOf(false) }
     var builderExpanded by rememberSaveable { mutableStateOf(false) }
     var setupMapExpanded by rememberSaveable { mutableStateOf(false) }
     var setupBasemap by rememberSaveable { mutableStateOf(TrackMapBasemap.OPENTOPO_HIKING) }
@@ -267,20 +268,13 @@ fun HomeScreen(
                     }
                 }
 
-                // UNIFIED FILE NAMING + PRESETS + TIMESTAMP CARD
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                // UNIFIED FILE NAMING + PRESETS + TIMESTAMP CARD (collapsed by default)
+                CollapsibleSectionCard(
+                    title = stringResource(R.string.rec_naming_title),
+                    subtitle = stringResource(R.string.rec_saves_as, previewName),
+                    expanded = namingDrawerExpanded,
+                    onToggle = { namingDrawerExpanded = !namingDrawerExpanded },
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(stringResource(R.string.rec_naming_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                         OutlinedTextField(
                             value = uiState.gpsLogFileName,
                             onValueChange = onFileNameChange,
@@ -289,12 +283,6 @@ fun HomeScreen(
                             shape = RoundedCornerShape(12.dp),
                             label = { Text(stringResource(R.string.record_gpx_name_label)) },
                             placeholder = { Text(previewName.removeSuffix(".gpx")) },
-                        )
-                        Text(
-                            stringResource(R.string.rec_saves_as, previewName),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1,
                         )
 
                         // Preset Template Chips
@@ -559,7 +547,6 @@ fun HomeScreen(
                                 ) { Text("仅预先建档") }
                             }
                         }
-                    }
                 }
 
                 // OUTDOOR SAMPLING SCENE PRESETS CARD

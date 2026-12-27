@@ -131,8 +131,7 @@ internal fun OfflineMapSection(
         }
     }
 
-    SettingsGroupSection(title = stringResource(R.string.profile_group_maps)) {
-        SettingsDrawerRow(
+    SettingsDrawerRow(
             icon = ProfileIconKind.MAP,
             iconTint = MaterialTheme.colorScheme.primary,
             title = stringResource(R.string.profile_offline_title),
@@ -728,7 +727,6 @@ internal fun OfflineMapSection(
                 }
             }
         }
-    }
 
     renamingRegion?.let { region ->
         AlertDialog(
