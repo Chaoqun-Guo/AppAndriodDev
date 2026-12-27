@@ -325,11 +325,36 @@ internal fun GpxTrackDetailView(
                             shape = RoundedCornerShape(com.gogogo.appgo.ui.theme.AppRadii.Control),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                         ) {
-                            Text(
-                                text = if (isReplaying) "⏸ ${stringResource(R.string.replay_pause)}" else "▶ ${stringResource(R.string.replay_play)}",
-                                style = MaterialTheme.typography.labelLarge,
-                                maxLines = 1,
-                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                val iconColor = MaterialTheme.colorScheme.onPrimary
+                                Canvas(modifier = Modifier.width(10.dp).height(11.dp)) {
+                                    if (isReplaying) {
+                                        val barW = size.width * 0.30f
+                                        drawRect(color = iconColor, size = size.copy(width = barW))
+                                        drawRect(
+                                            color = iconColor,
+                                            topLeft = androidx.compose.ui.geometry.Offset(size.width - barW, 0f),
+                                            size = size.copy(width = barW),
+                                        )
+                                    } else {
+                                        val path = androidx.compose.ui.graphics.Path().apply {
+                                            moveTo(0f, 0f)
+                                            lineTo(size.width, size.height / 2f)
+                                            lineTo(0f, size.height)
+                                            close()
+                                        }
+                                        drawPath(path = path, color = iconColor)
+                                    }
+                                }
+                                Text(
+                                    text = stringResource(if (isReplaying) R.string.replay_pause else R.string.replay_play),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1,
+                                )
+                            }
                         }
                         Slider(
                             value = cursorProgress,

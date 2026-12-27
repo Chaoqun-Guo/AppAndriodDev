@@ -39,6 +39,7 @@ import com.gogogo.appgo.ui.screens.profile.AboutSection
 import com.gogogo.appgo.ui.screens.profile.AccessoriesSection
 import com.gogogo.appgo.ui.screens.profile.BackupDrawerRow
 import com.gogogo.appgo.ui.screens.profile.EmergencyCommsSection
+import com.gogogo.appgo.ui.screens.profile.GearChecklistSection
 import com.gogogo.appgo.ui.screens.profile.OfflineMapSection
 import com.gogogo.appgo.ui.screens.profile.OverviewMetricTile
 import com.gogogo.appgo.ui.screens.profile.PreferencesSectionRows
@@ -91,6 +92,7 @@ fun ProfileScreen(
     var offlineMapDrawerExpanded by rememberSaveable { mutableStateOf(false) }
     var accessoriesExpanded by rememberSaveable { mutableStateOf(false) }
     var emergencySectionExpanded by rememberSaveable { mutableStateOf(false) }
+    var gearChecklistExpanded by rememberSaveable { mutableStateOf(false) }
     var aboutDrawerExpanded by rememberSaveable { mutableStateOf(false) }
     var permissionsDrawerExpanded by rememberSaveable { mutableStateOf(false) }
     var availabilityDrawerExpanded by rememberSaveable { mutableStateOf(false) }
@@ -227,6 +229,11 @@ fun ProfileScreen(
                 onSmtpUseTlsChange = onSmtpUseTlsChange,
                 onSmtpEnabledChange = onSmtpEnabledChange,
                 onSendTestSmtpEmail = onSendTestSmtpEmail,
+            )
+            ProfileRowDivider()
+            GearChecklistSection(
+                expanded = gearChecklistExpanded,
+                onToggleExpanded = { gearChecklistExpanded = it },
             )
         }
 

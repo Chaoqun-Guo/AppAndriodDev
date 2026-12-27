@@ -539,6 +539,15 @@
     <string name="replay_pause">暂停</string>
     <string name="replay_reset">重置</string>
     <string name="replay_elapsed">用时 %1$s</string>
+    <string name="gear_title">行前装备清单</string>
+    <string name="gear_subtitle">已核对 %1$d / %2$d 项 · 离线本地保存</string>
+    <string name="gear_badge_done">已齐备</string>
+    <string name="gear_tpl_day">一日轻装</string>
+    <string name="gear_tpl_overnight">重装露营</string>
+    <string name="gear_tpl_winter">高海拔/冬季</string>
+    <string name="gear_reset">重置勾选</string>
+    <string name="gear_add_hint">添加自定义装备...</string>
+    <string name="gear_add_btn">添加</string>
     <string name="slope_flat">平缓 · 适合行进</string>
     <string name="slope_gentle">缓坡 · 稳步攀升</string>
     <string name="slope_moderate">中坡 · 常规攀登</string>

@@ -539,6 +539,15 @@
     <string name="replay_pause">Pause</string>
     <string name="replay_reset">Reset</string>
     <string name="replay_elapsed">Elapsed %1$s</string>
+    <string name="gear_title">Pre-Hike Gear Checklist</string>
+    <string name="gear_subtitle">%1$d / %2$d packed · saved offline</string>
+    <string name="gear_badge_done">Ready</string>
+    <string name="gear_tpl_day">Day Hike</string>
+    <string name="gear_tpl_overnight">Overnight</string>
+    <string name="gear_tpl_winter">Winter Alpine</string>
+    <string name="gear_reset">Reset</string>
+    <string name="gear_add_hint">Add custom item...</string>
+    <string name="gear_add_btn">Add</string>
     <string name="slope_flat">Gentle · Good to Go</string>
     <string name="slope_gentle">Easy Grade · Steady</string>
     <string name="slope_moderate">Moderate · Climb</string>
