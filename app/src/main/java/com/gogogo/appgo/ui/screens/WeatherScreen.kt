@@ -306,10 +306,10 @@ fun WeatherScreen(
             activeName = previewLoc.name
             activeSubtitle = listOfNotNull(
                 previewLoc.subtitle.takeIf { it.isNotBlank() },
-                previewLoc.elevationMeters?.let { "海拔 ${it.roundToInt()}m" },
+                previewLoc.elevationMeters?.let { stringResource(R.string.wx_elev_badge, it.roundToInt()) },
                 "${"%.3f".format(previewLoc.latitude)}, ${"%.3f".format(previewLoc.longitude)}",
             ).joinToString(" · ")
-            activeBadge = "查询结果"
+            activeBadge = stringResource(R.string.wx_badge_search)
             activeSnapshot = previewLoc.snapshot
             activeHourly = previewLoc.hourly24h
             activeForecast = previewLoc.forecast7d
@@ -321,10 +321,10 @@ fun WeatherScreen(
             activeName = selectedFavorite.name
             activeSubtitle = listOfNotNull(
                 selectedFavorite.subtitle.takeIf { it.isNotBlank() },
-                selectedFavorite.elevationMeters?.let { "海拔 ${it.roundToInt()}m" },
+                selectedFavorite.elevationMeters?.let { stringResource(R.string.wx_elev_badge, it.roundToInt()) },
                 "${"%.3f".format(selectedFavorite.latitude)}, ${"%.3f".format(selectedFavorite.longitude)}",
             ).joinToString(" · ")
-            activeBadge = "收藏"
+            activeBadge = stringResource(R.string.wx_badge_fav)
             activeSnapshot = selectedFavorite.snapshot
             activeHourly = selectedFavorite.hourly24h
             activeForecast = selectedFavorite.forecast7d
@@ -334,8 +334,12 @@ fun WeatherScreen(
         selectedRegion != null -> {
             activeIconPrefix = "🗺"
             activeName = selectedRegion.regionName
-            activeSubtitle = "离线地图区域 · ${"%.4f".format(selectedRegion.latitude)}, ${"%.4f".format(selectedRegion.longitude)}"
-            activeBadge = "离线区域"
+            activeSubtitle = stringResource(
+                R.string.wx_subtitle_region,
+                "%.4f".format(selectedRegion.latitude),
+                "%.4f".format(selectedRegion.longitude),
+            )
+            activeBadge = stringResource(R.string.wx_badge_region)
             activeSnapshot = selectedRegion.snapshot
             activeHourly = selectedRegion.hourly24h
             activeForecast = selectedRegion.forecast7d
@@ -348,7 +352,7 @@ fun WeatherScreen(
             activeSubtitle = uiState.currentAddressText.ifBlank {
                 if (uiState.currentLatitude != null && uiState.currentLongitude != null) {
                     "${"%.4f".format(uiState.currentLatitude)}, ${"%.4f".format(uiState.currentLongitude)}"
-                } else "等待 GPS 定位"
+                } else stringResource(R.string.wx_wait_gps)
             }
             activeBadge = ""
             activeSnapshot = uiState.weather
@@ -524,7 +528,7 @@ fun WeatherScreen(
                 color = sem.dangerBg,
             ) {
                 Text(
-                    "当前处于离线无网状态，显示上次缓存的预报数据",
+                    stringResource(R.string.wx_offline_banner),
                     color = sem.danger,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Medium,
@@ -564,8 +568,8 @@ fun WeatherScreen(
                                     onSearchSubmit()
                                 },
                             ),
-                            label = { Text("搜索城市 / 山峰 / 地点") },
-                            placeholder = { Text("如：北京 / 丽江 / Zermatt") },
+                            label = { Text(stringResource(R.string.wx_search_label)) },
+                            placeholder = { Text(stringResource(R.string.wx_search_placeholder)) },
                         )
                         Button(
                             onClick = onSearchSubmit,
@@ -583,7 +587,7 @@ fun WeatherScreen(
                     }
                     if (uiState.weatherSearchResults.isNotEmpty()) {
                         Text(
-                            "点击任意地点直接查看天气（无需先收藏）",
+                            stringResource(R.string.wx_search_hint),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -615,7 +619,7 @@ fun WeatherScreen(
                                     ) {
                                         Text(res.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                                         if (isFav) {
-                                            Text("★ 已收藏", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                            Text(stringResource(R.string.wx_fav_tag), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                                         }
                                     }
                                     Text(
@@ -635,7 +639,7 @@ fun WeatherScreen(
                                     )
                                 }
                                 Text(
-                                    "查看 ›",
+                                    stringResource(R.string.wx_view_chevron),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.SemiBold,
@@ -799,12 +803,12 @@ fun WeatherScreen(
                                     onClick = onSavePreviewAsFavorite,
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
                                 ) {
-                                    Text("☆ 收藏此地点", style = MaterialTheme.typography.labelSmall)
+                                    Text(stringResource(R.string.wx_fav_save), style = MaterialTheme.typography.labelSmall)
                                 }
                             }
                             selectedFavorite != null -> {
                                 Text(
-                                    "移除收藏",
+                                    stringResource(R.string.wx_fav_remove),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.error,
                                     modifier = Modifier
@@ -944,44 +948,44 @@ fun WeatherScreen(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 WxDetailCell(
                     Modifier.weight(1f),
-                    "体感",
+                    stringResource(R.string.wx_lbl_feels),
                     activeSnapshot.feelsLikeC?.let { com.gogogo.appgo.ui.common.formatTemperature(it, uiState.settings.unitSystem) } ?: "--",
                 )
-                WxDetailCell(Modifier.weight(1f), "湿度", activeSnapshot.humidityPercent?.let { "$it%" } ?: "--")
-                WxDetailCell(Modifier.weight(1f), "云量", activeSnapshot.cloudCoverPercent?.let { "$it%" } ?: "--")
+                WxDetailCell(Modifier.weight(1f), stringResource(R.string.wx_lbl_humidity), activeSnapshot.humidityPercent?.let { "$it%" } ?: "--")
+                WxDetailCell(Modifier.weight(1f), stringResource(R.string.wx_lbl_clouds), activeSnapshot.cloudCoverPercent?.let { "$it%" } ?: "--")
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                WxDetailCell(Modifier.weight(1f), "站气压", activeSnapshot.pressureHpa?.let { "${"%.0f".format(it)} hPa" } ?: "--")
-                WxDetailCell(Modifier.weight(1f), "海平面气压", activeSnapshot.seaLevelPressureHpa?.let { "${"%.0f".format(it)} hPa" } ?: "--")
+                WxDetailCell(Modifier.weight(1f), stringResource(R.string.wx_lbl_pressure_stn), activeSnapshot.pressureHpa?.let { "${"%.0f".format(it)} hPa" } ?: "--")
+                WxDetailCell(Modifier.weight(1f), stringResource(R.string.wx_lbl_pressure_msl), activeSnapshot.seaLevelPressureHpa?.let { "${"%.0f".format(it)} hPa" } ?: "--")
                 WxDetailCell(
                     Modifier.weight(1f),
-                    "露点",
+                    stringResource(R.string.wx_lbl_dewpoint),
                     activeSnapshot.dewPointC?.let { com.gogogo.appgo.ui.common.formatTemperature(it, uiState.settings.unitSystem) } ?: "--",
                 )
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 WxDetailCell(
                     Modifier.weight(1f),
-                    "阵风",
+                    stringResource(R.string.wx_lbl_gust),
                     activeSnapshot.windGustMs?.let { com.gogogo.appgo.ui.common.formatWindSpeed(it, uiState.settings.unitSystem) } ?: "--",
                 )
                 WxDetailCell(
                     Modifier.weight(1f),
-                    "风向",
+                    stringResource(R.string.wx_lbl_wind_dir),
                     activeSnapshot.windDirectionDegree?.let { "$it° ${azimuthDirection(it.toFloat())}" } ?: "--",
                 )
                 WxDetailCell(
                     Modifier.weight(1f),
-                    "能见度",
+                    stringResource(R.string.wx_lbl_visibility),
                     activeSnapshot.visibilityKm?.let {
                         com.gogogo.appgo.ui.common.formatDistance(it.toDouble() * 1000.0, uiState.settings.unitSystem)
                     } ?: "--",
                 )
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                WxDetailCell(Modifier.weight(1f), "日出", activeSnapshot.sunriseTimeText)
-                WxDetailCell(Modifier.weight(1f), "日落", activeSnapshot.sunsetTimeText)
-                WxDetailCell(Modifier.weight(1f), "昼长", daylight)
+                WxDetailCell(Modifier.weight(1f), stringResource(R.string.wx_lbl_sunrise), activeSnapshot.sunriseTimeText)
+                WxDetailCell(Modifier.weight(1f), stringResource(R.string.wx_lbl_sunset), activeSnapshot.sunsetTimeText)
+                WxDetailCell(Modifier.weight(1f), stringResource(R.string.wx_lbl_daylight), daylight)
             }
             val moonInfo = remember(activeSnapshot.updateTimeMillis) {
                 val ts = if (activeSnapshot.updateTimeMillis > 0L) activeSnapshot.updateTimeMillis else System.currentTimeMillis()
@@ -989,12 +993,12 @@ fun WeatherScreen(
             }
             val golden = MoonPhaseCalculator.formatGoldenHourWindow(activeSnapshot.sunriseTimeText, activeSnapshot.sunsetTimeText)
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                WxDetailCell(Modifier.weight(1f), "月相", "${moonInfo.emoji} ${moonInfo.phaseName} ${moonInfo.illuminationPercent}%")
-                WxDetailCell(Modifier.weight(1f), "晨光黄金时刻", golden?.first ?: "--")
-                WxDetailCell(Modifier.weight(1f), "暮光黄金时刻", golden?.second ?: "--")
+                WxDetailCell(Modifier.weight(1f), stringResource(R.string.wx_lbl_moon), "${moonInfo.emoji} ${moonInfo.phaseName} ${moonInfo.illuminationPercent}%")
+                WxDetailCell(Modifier.weight(1f), stringResource(R.string.wx_lbl_golden_am), golden?.first ?: "--")
+                WxDetailCell(Modifier.weight(1f), stringResource(R.string.wx_lbl_golden_pm), golden?.second ?: "--")
             }
             Text(
-                "夜行参考：${moonInfo.nightHikeHint}",
+                stringResource(R.string.wx_night_ref, moonInfo.nightHikeHint),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1016,7 +1020,7 @@ fun WeatherScreen(
                     if (tomorrow.maxTempC.isFinite()) com.gogogo.appgo.ui.common.formatTemperature(tomorrow.maxTempC, unitSys, 0) else "--"
                 }"
                 stringResource(R.string.wx_tomorrow_summary, "${wxEmoji(tomorrow.weatherLabel)} ${localizeWxLabel(tomorrow.weatherLabel, isZh)}", tempPair, dl)
-            } else "点击展开查看"
+            } else stringResource(R.string.wx_tap_expand)
             CollapsibleSectionCard(
                 title = stringResource(R.string.weather_forecast_7d_title, activeForecast.size),
                 subtitle = summary,
@@ -1024,11 +1028,12 @@ fun WeatherScreen(
                 onToggle = { forecast7dExpanded = !forecast7dExpanded },
             ) {
                 Text(
-                    "温度区间按未来 ${activeForecast.size} 天统一刻度对齐（${
-                        com.gogogo.appgo.ui.common.formatTemperature(globalMinT, uiState.settings.unitSystem, 0)
-                    } ~ ${
-                        com.gogogo.appgo.ui.common.formatTemperature(globalMaxT, uiState.settings.unitSystem, 0)
-                    }）",
+                    stringResource(
+                        R.string.wx_7d_scale_hint,
+                        activeForecast.size,
+                        com.gogogo.appgo.ui.common.formatTemperature(globalMinT, uiState.settings.unitSystem, 0),
+                        com.gogogo.appgo.ui.common.formatTemperature(globalMaxT, uiState.settings.unitSystem, 0),
+                    ),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1042,7 +1047,7 @@ fun WeatherScreen(
                     )
                 }
                 Text(
-                    "点击任意日期查看完整气象、日照、黄金时刻与月相详情",
+                    stringResource(R.string.wx_7d_tap_hint),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
                 )
@@ -1079,7 +1084,7 @@ fun WeatherScreen(
                             onClick = onRefreshAllRegions,
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                         ) {
-                            Text("全部更新", style = MaterialTheme.typography.labelMedium)
+                            Text(stringResource(R.string.wx_refresh_all), style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }
@@ -1104,7 +1109,7 @@ fun WeatherScreen(
                     LocationSwitchRow(
                         icon = "★",
                         title = fav.name,
-                        subtitle = if (fav.isLoading) "更新中..." else fav.subtitle.ifBlank { fav.snapshot.source },
+                        subtitle = if (fav.isLoading) stringResource(R.string.wx_updating) else fav.subtitle.ifBlank { fav.snapshot.source },
                         tempC = fav.snapshot.temperatureC,
                         windMs = fav.snapshot.windSpeedMs,
                         unitSystem = uiState.settings.unitSystem,
@@ -1124,7 +1129,7 @@ fun WeatherScreen(
                     color = MaterialTheme.colorScheme.outlineVariant,
                 )
                 Text(
-                    "离线地图区域（自动同步并缓存）",
+                    stringResource(R.string.wx_offline_regions_header),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = FontWeight.SemiBold,
@@ -1132,7 +1137,7 @@ fun WeatherScreen(
 
                 if (uiState.regionWeathers.isEmpty()) {
                     Text(
-                        "尚未下载离线地图区域。前往「我的 → 离线地图」下载后自动出现在这里。",
+                        stringResource(R.string.wx_offline_regions_empty),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(vertical = 4.dp),
@@ -1143,10 +1148,10 @@ fun WeatherScreen(
                             icon = "🗺",
                             title = reg.regionName,
                             subtitle = when {
-                                reg.isLoading -> "更新中..."
+                                reg.isLoading -> stringResource(R.string.wx_updating)
                                 reg.snapshot.updateTimeMillis > 0L ->
                                     "${reg.snapshot.source} · ${formatDateTime(reg.snapshot.updateTimeMillis)}"
-                                else -> "等待联网获取"
+                                else -> stringResource(R.string.wx_waiting_network)
                             },
                             tempC = reg.snapshot.temperatureC,
                             windMs = reg.snapshot.windSpeedMs,
@@ -1168,7 +1173,7 @@ fun WeatherScreen(
                         searchDrawerVisible = true
                     },
                 ) {
-                    Text("🔎 查询其他城市 / 山峰")
+                    Text(stringResource(R.string.wx_search_other))
                 }
             }
         }
