@@ -839,13 +839,18 @@ internal fun GpxTrackDetailView(
             ) {
                 Text(stringResource(R.string.history_corridor_offline_btn))
             }
-            if (cleanPreview.totalRemoved > 0) {
+            if (cleanPreview.hasActionableFixes) {
                 OutlinedButton(
                     onClick = { confirmCleanVisible = true },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
-                        stringResource(R.string.det_clean_banner, cleanPreview.removedSpikes, cleanPreview.removedDuplicates),
+                        stringResource(
+                            R.string.det_clean_banner_v2,
+                            cleanPreview.removedSpikes,
+                            cleanPreview.removedDuplicates,
+                            cleanPreview.repairedAltitudeSpikes,
+                        ),
                         color = appSemanticColors().warn,
                         style = MaterialTheme.typography.labelMedium,
                     )
@@ -960,18 +965,43 @@ internal fun GpxTrackDetailView(
     }
 
     if (confirmCleanVisible) {
+        val beforeAlts = detail.points.mapNotNull { it.altitudeMeters?.takeIf(Double::isFinite) }
+        val afterAlts = cleanPreview.cleanedPoints.mapNotNull { it.altitudeMeters?.takeIf(Double::isFinite) }
         AlertDialog(
             onDismissRequest = { confirmCleanVisible = false },
             title = { Text(stringResource(R.string.det_clean_title)) },
             text = {
-                Text(
-                    stringResource(
-                        R.string.det_clean_body,
-                        cleanPreview.removedSpikes,
-                        cleanPreview.removedDuplicates,
-                        cleanPreview.cleanedPoints.size,
-                    ),
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        stringResource(
+                            R.string.det_clean_body_v2,
+                            cleanPreview.removedSpikes,
+                            cleanPreview.removedDuplicates,
+                            cleanPreview.repairedAltitudeSpikes,
+                            cleanPreview.cleanedPoints.size,
+                        ),
+                    )
+                    if (cleanPreview.repairedAltitudeSpikes > 0 && beforeAlts.isNotEmpty() && afterAlts.isNotEmpty()) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = appSemanticColors().safeBg,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    R.string.det_clean_alt_preview,
+                                    formatAltitude(beforeAlts.min(), unitSystem),
+                                    formatAltitude(beforeAlts.max(), unitSystem),
+                                    formatAltitude(afterAlts.min(), unitSystem),
+                                    formatAltitude(afterAlts.max(), unitSystem),
+                                ),
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                color = appSemanticColors().safe,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            )
+                        }
+                    }
+                }
             },
             confirmButton = {
                 Button(onClick = {

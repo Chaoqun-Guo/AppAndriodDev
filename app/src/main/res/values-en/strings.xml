@@ -420,12 +420,15 @@
     <string name="det_wpt_photo_err">Failed to decode photo</string>
     <string name="det_close">Close</string>
     <string name="det_clean_banner">%1$d spikes / %2$d duplicates detected · Clean</string>
+    <string name="det_clean_banner_v2">%1$d spikes / %2$d dupes / %3$d alt glitches · Fix</string>
     <string name="det_trim_title">Trim Track (Save Copy)</string>
     <string name="det_trim_range">Keep: %1$d%% ~ %2$d%% (%3$d / %4$d pts)</string>
     <string name="det_trim_note">Original kept intact; saves &quot;%1$s_trimmed.gpx&quot;.</string>
     <string name="det_trim_save">Save Copy</string>
     <string name="det_clean_title">Clean Track Outliers</string>
     <string name="det_clean_body">Removes %1$d spikes (&gt;35 m/s) and %2$d duplicate points, keeping %3$d valid points and all waypoints. Atomically replaces the current GPX file.</string>
+    <string name="det_clean_body_v2">Removes %1$d spikes (&gt;35 m/s), %2$d duplicates, and linearly interpolates %3$d altitude glitches, keeping %4$d valid points and all waypoints. Atomically replaces the current GPX file.</string>
+    <string name="det_clean_alt_preview">Elevation preview: %1$s ~ %2$s → %3$s ~ %4$s</string>
     <string name="det_clean_confirm">Clean Now</string>
     <string name="panel_perm_desc">Allow location to show live coordinates, map thumbnail &amp; altitude.</string>
     <string name="panel_copied">Copied %1$s</string>

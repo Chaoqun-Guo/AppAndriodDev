@@ -257,9 +257,9 @@ class TrackHistoryCoordinator(
         val currentDetail = uiState.value.gpsLogDetail ?: return
         if (currentDetail.fileName != fileName) return
         val cleanResult = TrackCleaner.clean(currentDetail.points)
-        if (cleanResult.totalRemoved == 0) {
+        if (!cleanResult.hasActionableFixes) {
             uiState.update {
-                it.copy(historyStatus = "轨迹质量良好，未检测到漂移飞点或重复点", historyStatusIsError = false)
+                it.copy(historyStatus = "轨迹质量良好，未检测到漂移飞点、重复点或海拔毛刺", historyStatusIsError = false)
             }
             return
         }
@@ -270,9 +270,16 @@ class TrackHistoryCoordinator(
                 points = cleanResult.cleanedPoints,
                 waypoints = currentDetail.waypoints,
             ).onSuccess { remaining ->
+                val summary = buildString {
+                    append("已清理 ${cleanResult.removedSpikes} 个飞点、${cleanResult.removedDuplicates} 个重复点")
+                    if (cleanResult.repairedAltitudeSpikes > 0) {
+                        append("，并平滑修复 ${cleanResult.repairedAltitudeSpikes} 个海拔毛刺")
+                    }
+                    append("（保留 $remaining 点）")
+                }
                 uiState.update {
                     it.copy(
-                        historyStatus = "已清理 ${cleanResult.removedSpikes} 个飞点、${cleanResult.removedDuplicates} 个重复点（保留 $remaining 点）",
+                        historyStatus = summary,
                         historyStatusIsError = false,
                     )
                 }

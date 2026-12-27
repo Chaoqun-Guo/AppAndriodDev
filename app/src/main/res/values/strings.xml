@@ -420,12 +420,15 @@
     <string name="det_wpt_photo_err">无法解码该照片文件</string>
     <string name="det_close">关闭</string>
     <string name="det_clean_banner">检测到 %1$d 个飞点 / %2$d 个重复点 · 一键清理</string>
+    <string name="det_clean_banner_v2">检测到 %1$d 飞点 / %2$d 重复 / %3$d 海拔毛刺 · 一键修复</string>
     <string name="det_trim_title">裁剪轨迹（保存为副本）</string>
     <string name="det_trim_range">保留区间：%1$d%% ~ %2$d%%（%3$d / %4$d 点）</string>
     <string name="det_trim_note">原文件不会被修改，将生成「%1$s_裁剪.gpx」。</string>
     <string name="det_trim_save">保存裁剪副本</string>
     <string name="det_clean_title">确认清理异常轨迹点</string>
     <string name="det_clean_body">将移除 %1$d 个异常飞点（速度 &gt; 35m/s）与 %2$d 个静止重复点，保留 %3$d 个有效点及全部航点。操作将原子覆盖当前 GPX 文件。</string>
+    <string name="det_clean_body_v2">将移除 %1$d 个飞点（&gt;35m/s）、%2$d 个重复点，并线性插值平滑 %3$d 个异常海拔毛刺，保留 %4$d 个有效点及全部航点。操作将原子覆盖当前 GPX 文件。</string>
+    <string name="det_clean_alt_preview">海拔范围预览：%1$s ~ %2$s → %3$s ~ %4$s</string>
     <string name="det_clean_confirm">立即清理</string>
     <string name="panel_perm_desc">授权后显示实时坐标、缩略地图与海拔。</string>
     <string name="panel_copied">已复制%1$s</string>
