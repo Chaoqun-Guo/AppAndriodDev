@@ -158,6 +158,7 @@ fun RecordingScreen(
     var pendingDeleteFile by remember { mutableStateOf<String?>(null) }
     var multiSelectMode by rememberSaveable { mutableStateOf(false) }
     var batchSelectedNames by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var compareDialogVisible by remember { mutableStateOf(false) }
     var pendingBatchDeleteVisible by remember { mutableStateOf(false) }
     var pendingRenameFile by remember { mutableStateOf<String?>(null) }
     var renameDialogInput by remember { mutableStateOf("") }
@@ -554,6 +555,13 @@ fun RecordingScreen(
                                 else displayedFiles.map { it.name }.toSet()
                             },
                             label = { Text(if (allSelected) stringResource(R.string.history_clear_selection) else stringResource(R.string.history_select_all)) },
+                        )
+                        AssistChip(
+                            enabled = selectedCount >= 2,
+                            onClick = {
+                                compareDialogVisible = true
+                            },
+                            label = { Text(stringResource(R.string.compare_chip, selectedCount)) },
                         )
                         AssistChip(
                             enabled = selectedCount >= 2,
@@ -1041,6 +1049,14 @@ fun RecordingScreen(
                     Text(stringResource(R.string.action_cancel))
                 }
             },
+        )
+    }
+
+    if (compareDialogVisible && batchSelectedNames.size >= 2) {
+        com.gogogo.appgo.ui.screens.history.TrackCompareDialog(
+            fileNames = batchSelectedNames.toList(),
+            unitSystem = uiState.settings.unitSystem,
+            onDismiss = { compareDialogVisible = false },
         )
     }
 }

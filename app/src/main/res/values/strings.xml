@@ -799,4 +799,21 @@
     <string name="checkin_notif_body">已超过预定返程时间，如已安全请确认关闭或顺延 30 分钟。</string>
     <string name="checkin_notif_body_note">「%1$s」已超过预定返程时间，如已安全请确认关闭或顺延 30 分钟。</string>
     <string name="checkin_share_chooser">分享平安报备</string>
+    <string name="compare_chip">对比(%1$d)</string>
+    <string name="compare_title">轨迹同屏对比（%1$d 条）</string>
+    <string name="compare_subtitle">点击图例可显示/隐藏单条轨迹 · 最多同时对比 6 条</string>
+    <string name="compare_close">关闭</string>
+    <string name="compare_load_error">至少需要 2 条有效轨迹才能对比</string>
+    <string name="compare_map_title">路线投影叠加（等比例离线视图）</string>
+    <string name="compare_elev_title">海拔剖面叠加</string>
+    <string name="compare_axis_dist">实际距离</string>
+    <string name="compare_axis_pct">进度 %</string>
+    <string name="compare_table_title">核心指标横向对比</string>
+    <string name="compare_col_track">轨迹</string>
+    <string name="compare_col_dist">距离</string>
+    <string name="compare_col_gain">累计爬升</string>
+    <string name="compare_col_loss">累计下降</string>
+    <string name="compare_col_time">时长</string>
+    <string name="compare_col_max_alt">最高海拔</string>
+    <string name="compare_col_pace">均配速</string>
 </resources>

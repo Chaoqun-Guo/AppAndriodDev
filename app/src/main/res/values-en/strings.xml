@@ -799,4 +799,21 @@
     <string name="checkin_notif_body">Past your expected return time. Confirm you\'re safe or extend by 30 min.</string>
     <string name="checkin_notif_body_note">\"%1$s\" is past its expected return time. Confirm you\'re safe or extend by 30 min.</string>
     <string name="checkin_share_chooser">Share Check-in</string>
+    <string name="compare_chip">Compare(%1$d)</string>
+    <string name="compare_title">Track Comparison (%1$d)</string>
+    <string name="compare_subtitle">Tap a legend chip to toggle visibility · Up to 6 tracks</string>
+    <string name="compare_close">Close</string>
+    <string name="compare_load_error">Select at least 2 valid tracks to compare</string>
+    <string name="compare_map_title">Route Overlay (Offline Projection)</string>
+    <string name="compare_elev_title">Elevation Profile Overlay</string>
+    <string name="compare_axis_dist">Distance</string>
+    <string name="compare_axis_pct">Progress %</string>
+    <string name="compare_table_title">Side-by-Side Metrics</string>
+    <string name="compare_col_track">Track</string>
+    <string name="compare_col_dist">Distance</string>
+    <string name="compare_col_gain">Climb</string>
+    <string name="compare_col_loss">Loss</string>
+    <string name="compare_col_time">Duration</string>
+    <string name="compare_col_max_alt">Max Alt</string>
+    <string name="compare_col_pace">Avg Pace</string>
 </resources>
