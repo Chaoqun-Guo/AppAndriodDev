@@ -66,7 +66,7 @@
     <string name="settings_appearance_safety_title">Appearance &amp; Safety</string>
 
     <!-- Profile Hub (i18n wave 1) -->
-    <string name="profile_version_badge">v0.5.0 · Offline-First</string>
+    <string name="profile_version_badge">v0.5.1 · Offline-First</string>
     <string name="profile_tile_offline_maps">Maps</string>
     <string name="profile_tile_accessories">HR Sensor</string>
     <string name="profile_tile_emergency">Safety</string>
@@ -82,7 +82,7 @@
     <string name="profile_group_system">System &amp; Preferences</string>
     <string name="profile_group_about">About</string>
     <string name="profile_about_title">About AppGo</string>
-    <string name="profile_about_subtitle">v0.5.0 · Open-source stack · Zero ads &amp; tracking</string>
+    <string name="profile_about_subtitle">v0.5.1 · Open-source stack · Zero ads &amp; tracking</string>
     <string name="profile_offline_search_label">Search City / Peak</string>
     <string name="profile_offline_search_action">Search</string>
     <string name="profile_offline_pause_all">Pause All</string>
