@@ -834,4 +834,16 @@
     <string name="baro_cal_reset">恢复标准气压（1013.25 hPa）</string>
     <string name="baro_cal_apply">应用校准</string>
     <string name="baro_cal_error_invalid">请输入有效数值（QNH 范围 870–1085 hPa）</string>
+    <string name="batch_repair_chip">修复(%1$d)</string>
+    <string name="batch_repair_title">批量检测与海拔修复（%1$d 条）</string>
+    <string name="batch_repair_subtitle">仅线性插值修复异常海拔毛刺及移除飞点/重复点，保留原始坐标与时间戳</string>
+    <string name="batch_repair_scanning">正在扫描轨迹海拔与质量…</string>
+    <string name="batch_repair_all_clean">所选轨迹质量良好，未检测到异常海拔毛刺或飞点</string>
+    <string name="batch_repair_empty">未能读取所选轨迹文件</string>
+    <string name="batch_repair_item_issues">海拔毛刺 %1$d · 飞点 %2$d · 重复点 %3$d</string>
+    <string name="batch_repair_item_clean">质量良好，无需修复</string>
+    <string name="batch_repair_confirm_btn">一键修复（%1$d 条）</string>
+    <string name="batch_repair_running">正在原子写入…</string>
+    <string name="batch_repair_summary">已修复 %1$d 条轨迹：平滑 %2$d 个海拔毛刺，清理 %3$d 个飞点/重复点。</string>
+    <string name="batch_repair_done_btn">完成并刷新</string>
 </resources>

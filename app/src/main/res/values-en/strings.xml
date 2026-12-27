@@ -834,4 +834,16 @@
     <string name="baro_cal_reset">Reset to ISA Standard (1013.25 hPa)</string>
     <string name="baro_cal_apply">Apply</string>
     <string name="baro_cal_error_invalid">Enter a valid value (QNH 870–1085 hPa)</string>
+    <string name="batch_repair_chip">Repair(%1$d)</string>
+    <string name="batch_repair_title">Batch Altitude &amp; Spike Repair (%1$d)</string>
+    <string name="batch_repair_subtitle">Linearly interpolates altitude glitches and cleans jumps/dupes; coordinates &amp; timestamps stay intact</string>
+    <string name="batch_repair_scanning">Scanning tracks for outliers…</string>
+    <string name="batch_repair_all_clean">All selected tracks look clean — no altitude glitches or jumps detected</string>
+    <string name="batch_repair_empty">Unable to read selected track files</string>
+    <string name="batch_repair_item_issues">Alt glitches %1$d · Jumps %2$d · Dupes %3$d</string>
+    <string name="batch_repair_item_clean">Clean — no repair needed</string>
+    <string name="batch_repair_confirm_btn">Repair (%1$d)</string>
+    <string name="batch_repair_running">Writing atomically…</string>
+    <string name="batch_repair_summary">Repaired %1$d track(s): smoothed %2$d altitude glitches, removed %3$d jumps/dupes.</string>
+    <string name="batch_repair_done_btn">Done &amp; Refresh</string>
 </resources>

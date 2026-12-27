@@ -159,6 +159,7 @@ fun RecordingScreen(
     var multiSelectMode by rememberSaveable { mutableStateOf(false) }
     var batchSelectedNames by remember { mutableStateOf<Set<String>>(emptySet()) }
     var compareDialogVisible by remember { mutableStateOf(false) }
+    var batchRepairDialogVisible by remember { mutableStateOf(false) }
     var pendingBatchDeleteVisible by remember { mutableStateOf(false) }
     var pendingRenameFile by remember { mutableStateOf<String?>(null) }
     var renameDialogInput by remember { mutableStateOf("") }
@@ -555,6 +556,11 @@ fun RecordingScreen(
                                 else displayedFiles.map { it.name }.toSet()
                             },
                             label = { Text(if (allSelected) stringResource(R.string.history_clear_selection) else stringResource(R.string.history_select_all)) },
+                        )
+                        AssistChip(
+                            enabled = selectedCount >= 1,
+                            onClick = { batchRepairDialogVisible = true },
+                            label = { Text(stringResource(R.string.batch_repair_chip, selectedCount)) },
                         )
                         AssistChip(
                             enabled = selectedCount >= 2,
@@ -1057,6 +1063,19 @@ fun RecordingScreen(
             fileNames = batchSelectedNames.toList(),
             unitSystem = uiState.settings.unitSystem,
             onDismiss = { compareDialogVisible = false },
+        )
+    }
+
+    if (batchRepairDialogVisible && batchSelectedNames.isNotEmpty()) {
+        com.gogogo.appgo.ui.screens.history.BatchAltitudeRepairDialog(
+            fileNames = batchSelectedNames.toList(),
+            unitSystem = uiState.settings.unitSystem,
+            onCompleted = {
+                multiSelectMode = false
+                batchSelectedNames = emptySet()
+                onRefreshFiles()
+            },
+            onDismiss = { batchRepairDialogVisible = false },
         )
     }
 }
