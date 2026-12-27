@@ -645,9 +645,19 @@ fun DataPanelScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
+                        val solarPos = remember(currentLatLon?.first, currentLatLon?.second, (System.currentTimeMillis() / 60_000L)) {
+                            currentLatLon?.let { (lat, lon) ->
+                                com.gogogo.appgo.domain.weather.SolarBearingCalculator.compute(
+                                    latitudeDeg = lat,
+                                    longitudeDeg = lon,
+                                    epochMillis = System.currentTimeMillis(),
+                                )
+                            }
+                        }
                         CompassDial(
                             azimuthDegree = uiState.azimuthDegree,
                             lockedBearingDeg = lockedBearingDeg,
+                            solarAzimuthDeg = solarPos?.takeIf { it.isDaylight }?.azimuthDegrees,
                             modifier = Modifier
                                 .fillMaxWidth(0.70f)
                                 .aspectRatio(1f),
@@ -695,9 +705,15 @@ fun DataPanelScreen(
                                 maxLines = 1,
                             )
                             Text(
-                                text = stringResource(R.string.panel_no_target),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                text = solarPos?.let { sp ->
+                                    if (sp.isDaylight) {
+                                        stringResource(R.string.panel_solar_day, sp.azimuthDegrees.roundToInt(), sp.elevationDegrees.roundToInt())
+                                    } else {
+                                        stringResource(R.string.panel_solar_night, sp.elevationDegrees.roundToInt())
+                                    }
+                                } ?: stringResource(R.string.panel_no_target),
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                color = if (solarPos?.isDaylight == true) appSemanticColors().warn else MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                             )
                         }

@@ -548,6 +548,8 @@
     <string name="gear_reset">重置勾选</string>
     <string name="gear_add_hint">添加自定义装备...</string>
     <string name="gear_add_btn">添加</string>
+    <string name="panel_solar_day">☀ 太阳 %1$d° · 仰角 %2$d°</string>
+    <string name="panel_solar_night">🌙 夜间（太阳 %1$d°）</string>
     <string name="slope_flat">平缓 · 适合行进</string>
     <string name="slope_gentle">缓坡 · 稳步攀升</string>
     <string name="slope_moderate">中坡 · 常规攀登</string>

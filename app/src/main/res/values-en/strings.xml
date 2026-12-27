@@ -548,6 +548,8 @@
     <string name="gear_reset">Reset</string>
     <string name="gear_add_hint">Add custom item...</string>
     <string name="gear_add_btn">Add</string>
+    <string name="panel_solar_day">☀ Sun %1$d° · Elev %2$d°</string>
+    <string name="panel_solar_night">🌙 Night (Sun %1$d°)</string>
     <string name="slope_flat">Gentle · Good to Go</string>
     <string name="slope_gentle">Easy Grade · Steady</string>
     <string name="slope_moderate">Moderate · Climb</string>

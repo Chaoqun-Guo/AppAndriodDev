@@ -359,6 +359,7 @@ internal fun BarometerTrendSectionCard(
 internal fun CompassDial(
     azimuthDegree: Float,
     lockedBearingDeg: Float? = null,
+    solarAzimuthDeg: Float? = null,
     modifier: Modifier = Modifier,
 ) {
     val chartColors = rememberAppChartColors()
@@ -589,6 +590,18 @@ internal fun CompassDial(
                 rotate(degrees = azimuthDegree, pivot = Offset(lx, ly)) {
                     drawContext.canvas.nativeCanvas.drawText(letter, lx, ly + textPaint.textSize * 0.36f, textPaint)
                 }
+            }
+
+            // Live astronomical sun marker on compass rim (instant magnetometer sanity check!)
+            if (solarAzimuthDeg != null) {
+                val sRad = Math.toRadians(solarAzimuthDeg.toDouble() - 90.0)
+                val sunCenter = Offset(
+                    center.x + (cos(sRad) * radius * 0.99f).toFloat(),
+                    center.y + (sin(sRad) * radius * 0.99f).toFloat(),
+                )
+                drawCircle(color = sem.warn.copy(alpha = 0.28f), radius = 7.5.dp.toPx(), center = sunCenter)
+                drawCircle(color = chartColors.dotHaloBg, radius = 4.8.dp.toPx(), center = sunCenter)
+                drawCircle(color = sem.warn, radius = 3.4.dp.toPx(), center = sunCenter)
             }
         }
 
