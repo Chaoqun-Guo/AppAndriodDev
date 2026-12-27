@@ -68,8 +68,9 @@
     <!-- Profile Hub (i18n wave 1) -->
     <string name="profile_version_badge">v0.4.0 · 离线优先</string>
     <string name="profile_tile_offline_maps">离线地图</string>
-    <string name="profile_tile_accessories">附件</string>
+    <string name="profile_tile_accessories">心率带</string>
     <string name="profile_tile_emergency">应急通讯</string>
+    <string name="profile_tile_runtime">预计续航</string>
     <string name="profile_tile_permissions">权限</string>
     <string name="profile_count_regions">%1$d 个</string>
     <string name="profile_count_contacts">%1$d 位</string>
@@ -313,7 +314,7 @@
     <string name="sys_avail_group">系统健康</string>
     <string name="panel_mag_north_decl">磁北原始（当前磁偏角 %1$s°）</string>
     <string name="panel_mag_heading">磁北航向 · %1$s</string>
-    <string name="sys_avail_subtitle">预计可运行 %1$s · 剩余存储 %2$s</string>
+    <string name="sys_avail_subtitle">续航 %1$s · 存储 %2$s · 权限 %3$d/%4$d</string>
     <string name="sys_avail_badge_ready">就绪</string>
     <string name="sys_avail_badge_caution">注意 %1$d</string>
     <string name="sys_avail_badge_action">待处理 %1$d</string>
@@ -472,8 +473,8 @@
     <string name="history_metric_dist">里程</string>
     <string name="history_metric_gain">爬升</string>
     <string name="history_search_btn">搜索</string>
-    <string name="profile_group_outdoor_safety">户外工具与安全</string>
-    <string name="profile_group_diagnostics">系统与诊断</string>
+    <string name="profile_group_outdoor_safety">户外准备</string>
+    <string name="profile_group_diagnostics">数据与系统</string>
     <string name="profile_group_preferences">偏好设置</string>
     <string name="profile_about_subtitle_perms">v0.4.0 · 权限 %1$d/%2$d · 离线优先</string>
 </resources>

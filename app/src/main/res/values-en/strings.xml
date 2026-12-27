@@ -68,8 +68,9 @@
     <!-- Profile Hub (i18n wave 1) -->
     <string name="profile_version_badge">v0.4.0 · Offline-First</string>
     <string name="profile_tile_offline_maps">Maps</string>
-    <string name="profile_tile_accessories">Sensors</string>
+    <string name="profile_tile_accessories">HR Sensor</string>
     <string name="profile_tile_emergency">Safety</string>
+    <string name="profile_tile_runtime">Runtime</string>
     <string name="profile_tile_permissions">Permissions</string>
     <string name="profile_count_regions">%1$d</string>
     <string name="profile_count_contacts">%1$d</string>
@@ -313,7 +314,7 @@
     <string name="sys_avail_group">System Health</string>
     <string name="panel_mag_north_decl">Magnetic North (Decl. %1$s°)</string>
     <string name="panel_mag_heading">Mag. Heading · %1$s</string>
-    <string name="sys_avail_subtitle">Est. %1$s left · %2$s free</string>
+    <string name="sys_avail_subtitle">Est. %1$s · %2$s free · perms %3$d/%4$d</string>
     <string name="sys_avail_badge_ready">Ready</string>
     <string name="sys_avail_badge_caution">%1$d Notice</string>
     <string name="sys_avail_badge_action">%1$d Action</string>
@@ -472,8 +473,8 @@
     <string name="history_metric_dist">Distance</string>
     <string name="history_metric_gain">Climb</string>
     <string name="history_search_btn">Search</string>
-    <string name="profile_group_outdoor_safety">Outdoor &amp; Safety</string>
-    <string name="profile_group_diagnostics">System &amp; Diagnostics</string>
+    <string name="profile_group_outdoor_safety">Pre-Hike</string>
+    <string name="profile_group_diagnostics">Data &amp; System</string>
     <string name="profile_group_preferences">Preferences</string>
     <string name="profile_about_subtitle_perms">v0.4.0 · Permissions %1$d/%2$d · Offline-First</string>
 </resources>

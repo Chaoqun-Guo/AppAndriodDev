@@ -94,14 +94,13 @@ fun ProfileScreen(
     var aboutDrawerExpanded by rememberSaveable { mutableStateOf(false) }
     var permissionsDrawerExpanded by rememberSaveable { mutableStateOf(false) }
     var availabilityDrawerExpanded by rememberSaveable { mutableStateOf(false) }
+    var estRuntimeText by rememberSaveable { mutableStateOf("--") }
 
     val sem = appSemanticColors()
     val grantedCount = uiState.permissionStatuses.count { it.granted }
     val totalPerms = uiState.permissionStatuses.size
     val bleState = uiState.bleHeartRate
     val bleConnected = bleState.connectionState == BleHrConnectionState.CONNECTED
-    val recipients = uiState.profile.shareRecipientEmails
-    val smtpActive = uiState.settings.serviceIntegration.smtpActive
 
     Column(
         modifier = modifier
@@ -165,22 +164,22 @@ fun ProfileScreen(
                 )
                 OverviewMetricTile(
                     modifier = Modifier.weight(1f),
-                    label = stringResource(R.string.profile_tile_emergency),
-                    value = stringResource(R.string.profile_count_contacts, recipients.size),
-                    accentColor = if (recipients.isNotEmpty() || smtpActive) sem.safe else MaterialTheme.colorScheme.onSurface,
-                    active = emergencySectionExpanded,
-                    onClick = { emergencySectionExpanded = !emergencySectionExpanded },
+                    label = stringResource(R.string.profile_tile_runtime),
+                    value = estRuntimeText,
+                    accentColor = if (estRuntimeText != "--") sem.safe else MaterialTheme.colorScheme.onSurface,
+                    active = availabilityDrawerExpanded && !permissionsDrawerExpanded,
+                    onClick = { availabilityDrawerExpanded = !availabilityDrawerExpanded },
                 )
                 OverviewMetricTile(
                     modifier = Modifier.weight(1f),
                     label = stringResource(R.string.profile_tile_permissions),
                     value = "$grantedCount/$totalPerms",
                     accentColor = if (grantedCount == totalPerms && totalPerms > 0) sem.safe else sem.warn,
-                    active = aboutDrawerExpanded && permissionsDrawerExpanded,
+                    active = availabilityDrawerExpanded && permissionsDrawerExpanded,
                     onClick = {
-                        val open = !(aboutDrawerExpanded && permissionsDrawerExpanded)
+                        val open = !(availabilityDrawerExpanded && permissionsDrawerExpanded)
                         if (open) {
-                            aboutDrawerExpanded = true
+                            availabilityDrawerExpanded = true
                             permissionsDrawerExpanded = true
                         } else {
                             permissionsDrawerExpanded = false
@@ -249,31 +248,30 @@ fun ProfileScreen(
             )
         }
 
-        // Group 3: System & Diagnostics (Readiness/Runtime + Backup + About incl. Permissions)
+        // Group 3: Data & System (Backup + Health/Runtime/Permissions/Logs + pure About)
         SettingsGroupSection(title = stringResource(R.string.profile_group_diagnostics)) {
-            SystemAvailabilitySection(
-                uiState = uiState,
-                appSessionStartMillis = appSessionStartMillis,
-                expanded = availabilityDrawerExpanded,
-                onToggleExpanded = { availabilityDrawerExpanded = it },
-                onOpenBatterySettings = onOpenBatterySettings,
-            )
-            ProfileRowDivider()
             BackupDrawerRow(
                 uiState = uiState,
                 onExportBackupToUri = onExportBackupToUri,
                 onRestoreBackupFromUri = onRestoreBackupFromUri,
             )
             ProfileRowDivider()
-            AboutSection(
+            SystemAvailabilitySection(
                 uiState = uiState,
-                expanded = aboutDrawerExpanded,
-                onToggleExpanded = { aboutDrawerExpanded = it },
+                appSessionStartMillis = appSessionStartMillis,
+                expanded = availabilityDrawerExpanded,
+                onToggleExpanded = { availabilityDrawerExpanded = it },
                 permissionsExpanded = permissionsDrawerExpanded,
                 onTogglePermissions = { permissionsDrawerExpanded = it },
                 onRequestSinglePermission = onRequestSinglePermission,
                 onOpenAppSettings = onOpenAppSettings,
                 onOpenBatterySettings = onOpenBatterySettings,
+                onEstimatedRuntimeText = { estRuntimeText = it },
+            )
+            ProfileRowDivider()
+            AboutSection(
+                expanded = aboutDrawerExpanded,
+                onToggleExpanded = { aboutDrawerExpanded = it },
             )
         }
 

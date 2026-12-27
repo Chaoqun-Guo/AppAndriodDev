@@ -495,48 +495,16 @@ internal fun BackupDrawerRow(
 
 @Composable
 internal fun AboutSection(
-    uiState: AppUiState,
     expanded: Boolean,
     onToggleExpanded: (Boolean) -> Unit,
-    permissionsExpanded: Boolean,
-    onTogglePermissions: (Boolean) -> Unit,
-    onRequestSinglePermission: (String) -> Unit,
-    onOpenAppSettings: () -> Unit,
-    onOpenBatterySettings: () -> Unit,
 ) {
-    val context = LocalContext.current
-    val sem = appSemanticColors()
-    val grantedCount = uiState.permissionStatuses.count { it.granted }
-    val totalPerms = uiState.permissionStatuses.size
-    val permsAllOk = grantedCount == totalPerms && totalPerms > 0
-    var crashLogCount by remember { mutableStateOf(CrashLogStore.listLogs(context.filesDir).size) }
-    var runtimeLogCount by remember { mutableStateOf(AppLogger.snapshot().size) }
-    var crashDialogVisible by remember { mutableStateOf(false) }
-
-    val badgeText = when {
-        totalPerms > 0 && !permsAllOk -> stringResource(R.string.profile_perms_pending)
-        crashLogCount > 0 -> stringResource(R.string.diag_has_logs, crashLogCount)
-        else -> null
-    }
-
     SettingsDrawerRow(
         icon = ProfileIconKind.INFO,
-        iconTint = if (totalPerms > 0 && !permsAllOk) sem.warn else MaterialTheme.colorScheme.onSurfaceVariant,
+        iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
         title = stringResource(R.string.profile_about_title),
-        subtitle = if (totalPerms > 0) {
-            stringResource(R.string.profile_about_subtitle_perms, grantedCount, totalPerms)
-        } else {
-            stringResource(R.string.profile_about_subtitle)
-        },
-        badgeText = badgeText,
-        badgeFg = sem.warn,
-        badgeBg = sem.warnBg,
+        subtitle = stringResource(R.string.profile_about_subtitle),
         expanded = expanded,
-        onToggle = {
-            crashLogCount = CrashLogStore.listLogs(context.filesDir).size
-            runtimeLogCount = AppLogger.snapshot().size
-            onToggleExpanded(!expanded)
-        },
+        onToggle = { onToggleExpanded(!expanded) },
     ) {
         Text(
             stringResource(R.string.about_stack_summary),
@@ -548,48 +516,40 @@ internal fun AboutSection(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.primary,
         )
+    }
+}
 
-        // Nested Permissions & Status drawer (matches EmergencyCommsSection sub-drawer style)
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLowest,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            PermissionsDrawerRow(
-                uiState = uiState,
-                permissionsExpanded = permissionsExpanded,
-                onTogglePermissions = onTogglePermissions,
-                onRequestSinglePermission = onRequestSinglePermission,
-                onOpenAppSettings = onOpenAppSettings,
-                onOpenBatterySettings = onOpenBatterySettings,
-            )
-        }
+@Composable
+internal fun LocalDiagnosticsRow() {
+    val context = LocalContext.current
+    val sem = appSemanticColors()
+    var crashLogCount by remember { mutableStateOf(CrashLogStore.listLogs(context.filesDir).size) }
+    var runtimeLogCount by remember { mutableStateOf(AppLogger.snapshot().size) }
+    var crashDialogVisible by remember { mutableStateOf(false) }
 
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val baseDiag = if (crashLogCount == 0) stringResource(R.string.diag_healthy)
-            else stringResource(R.string.diag_has_logs, crashLogCount)
-            val fullDiag = if (runtimeLogCount > 0) {
-                baseDiag + stringResource(R.string.diag_runtime_summary, runtimeLogCount)
-            } else baseDiag
-            Text(
-                text = fullDiag,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (crashLogCount == 0 && runtimeLogCount == 0) sem.safe else sem.warn,
-                modifier = Modifier.weight(1f),
-            )
-            CompactOutlinedButton(
-                onClick = {
-                    crashLogCount = CrashLogStore.listLogs(context.filesDir).size
-                    runtimeLogCount = AppLogger.snapshot().size
-                    crashDialogVisible = true
-                },
-            ) { Text(stringResource(R.string.diag_view_btn), style = MaterialTheme.typography.labelLarge) }
-        }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val baseDiag = if (crashLogCount == 0) stringResource(R.string.diag_healthy)
+        else stringResource(R.string.diag_has_logs, crashLogCount)
+        val fullDiag = if (runtimeLogCount > 0) {
+            baseDiag + stringResource(R.string.diag_runtime_summary, runtimeLogCount)
+        } else baseDiag
+        Text(
+            text = fullDiag,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (crashLogCount == 0 && runtimeLogCount == 0) sem.safe else sem.warn,
+            modifier = Modifier.weight(1f),
+        )
+        CompactOutlinedButton(
+            onClick = {
+                crashLogCount = CrashLogStore.listLogs(context.filesDir).size
+                runtimeLogCount = AppLogger.snapshot().size
+                crashDialogVisible = true
+            },
+        ) { Text(stringResource(R.string.diag_view_btn), style = MaterialTheme.typography.labelLarge) }
     }
 
     if (crashDialogVisible) {

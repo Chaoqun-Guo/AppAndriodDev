@@ -52,7 +52,12 @@ internal fun SystemAvailabilitySection(
     appSessionStartMillis: Long,
     expanded: Boolean,
     onToggleExpanded: (Boolean) -> Unit,
+    permissionsExpanded: Boolean,
+    onTogglePermissions: (Boolean) -> Unit,
+    onRequestSinglePermission: (String) -> Unit,
+    onOpenAppSettings: () -> Unit,
     onOpenBatterySettings: () -> Unit,
+    onEstimatedRuntimeText: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -119,6 +124,9 @@ internal fun SystemAvailabilitySection(
         null -> Triple("—", MaterialTheme.colorScheme.onSurfaceVariant, MaterialTheme.colorScheme.surfaceContainerHigh)
     }
     val estText = currentReport?.let { RuntimeEstimator.formatHoursCompact(it.runtime.activeHours) } ?: "--"
+    LaunchedEffect(estText) { onEstimatedRuntimeText(estText) }
+    val grantedCount = uiState.permissionStatuses.count { it.granted }
+    val totalPerms = uiState.permissionStatuses.size
     val freeText = currentReport?.let {
         if (it.storage.deviceAvailableBytes >= 0) RuntimeEstimator.formatBytes(it.storage.deviceAvailableBytes) else "--"
     } ?: "--"
@@ -127,7 +135,7 @@ internal fun SystemAvailabilitySection(
         icon = ProfileIconKind.ACTIVITY,
         iconTint = readinessBadge.second,
         title = stringResource(R.string.sys_avail_title),
-        subtitle = stringResource(R.string.sys_avail_subtitle, estText, freeText),
+        subtitle = stringResource(R.string.sys_avail_subtitle, estText, freeText, grantedCount, totalPerms),
         badgeText = readinessBadge.first,
         badgeFg = readinessBadge.second,
         badgeBg = readinessBadge.third,
@@ -470,5 +478,25 @@ internal fun SystemAvailabilitySection(
                 }
             }
         }
+
+        // 6. Permissions & Background Keep-Alive check
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            PermissionsDrawerRow(
+                uiState = uiState,
+                permissionsExpanded = permissionsExpanded,
+                onTogglePermissions = onTogglePermissions,
+                onRequestSinglePermission = onRequestSinglePermission,
+                onOpenAppSettings = onOpenAppSettings,
+                onOpenBatterySettings = onOpenBatterySettings,
+            )
+        }
+
+        // 7. Local diagnostics (Crash log + AppLogger runtime warnings)
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        LocalDiagnosticsRow()
     }
 }
