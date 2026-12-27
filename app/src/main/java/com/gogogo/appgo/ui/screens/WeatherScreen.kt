@@ -1164,6 +1164,128 @@ fun WeatherScreen(
             }
         }
 
+        // COLLAPSIBLE OFFLINE HIKING LAYERING ADVISOR (DEFAULT: COLLAPSED)
+        if (activeSnapshot.temperatureC != null) {
+            var layerIntensity by rememberSaveable { mutableStateOf(com.gogogo.appgo.domain.weather.HikeIntensity.MODERATE.name) }
+            val currentIntensity = com.gogogo.appgo.domain.weather.HikeIntensity.entries
+                .firstOrNull { it.name == layerIntensity }
+                ?: com.gogogo.appgo.domain.weather.HikeIntensity.MODERATE
+            val plan = remember(activeSnapshot, currentIntensity) {
+                com.gogogo.appgo.domain.weather.HikingLayerAdvisor.recommend(
+                    tempC = activeSnapshot.temperatureC,
+                    feelsLikeC = activeSnapshot.feelsLikeC,
+                    windMs = activeSnapshot.windSpeedMs ?: 0f,
+                    precipMm = activeSnapshot.precipitationMm ?: 0f,
+                    uvIndex = activeSnapshot.uvIndex,
+                    intensity = currentIntensity,
+                )
+            }
+            val sem = appSemanticColors()
+            val (bandRes, bandFg, bandBg) = when (plan.band) {
+                com.gogogo.appgo.domain.weather.LayerComfortBand.EXTREME_COLD ->
+                    Triple(R.string.layer_band_extreme_cold, sem.danger, sem.dangerBg)
+                com.gogogo.appgo.domain.weather.LayerComfortBand.COLD ->
+                    Triple(R.string.layer_band_cold, sem.cool, sem.coolBg)
+                com.gogogo.appgo.domain.weather.LayerComfortBand.COOL ->
+                    Triple(R.string.layer_band_cool, sem.safe, sem.safeBg)
+                com.gogogo.appgo.domain.weather.LayerComfortBand.MILD ->
+                    Triple(R.string.layer_band_mild, sem.safe, sem.safeBg)
+                com.gogogo.appgo.domain.weather.LayerComfortBand.WARM ->
+                    Triple(R.string.layer_band_warm, sem.warn, sem.warnBg)
+            }
+            val baseRes = when (plan.base) {
+                com.gogogo.appgo.domain.weather.BaseLayerKind.HEAVY_MERINO -> R.string.layer_base_heavy
+                com.gogogo.appgo.domain.weather.BaseLayerKind.MIDWEIGHT_SYNTHETIC -> R.string.layer_base_mid
+                com.gogogo.appgo.domain.weather.BaseLayerKind.LIGHT_WICKING_TEE -> R.string.layer_base_light
+            }
+            val midRes = when (plan.mid) {
+                com.gogogo.appgo.domain.weather.MidLayerKind.DOWN_OR_THICK_INSULATION -> R.string.layer_mid_down
+                com.gogogo.appgo.domain.weather.MidLayerKind.GRID_FLEECE -> R.string.layer_mid_fleece
+                com.gogogo.appgo.domain.weather.MidLayerKind.LIGHT_PULLOVER_PACKED -> R.string.layer_mid_light
+                com.gogogo.appgo.domain.weather.MidLayerKind.NONE_NEEDED -> R.string.layer_none
+            }
+            val shellRes = when (plan.shell) {
+                com.gogogo.appgo.domain.weather.ShellLayerKind.WATERPROOF_HARDSHELL -> R.string.layer_shell_hard
+                com.gogogo.appgo.domain.weather.ShellLayerKind.WIND_SHELL -> R.string.layer_shell_wind
+                com.gogogo.appgo.domain.weather.ShellLayerKind.PACK_LIGHT_SHELL -> R.string.layer_shell_pack
+                com.gogogo.appgo.domain.weather.ShellLayerKind.NONE_NEEDED -> R.string.layer_none
+            }
+            var layerExpanded by rememberSaveable { mutableStateOf(false) }
+            val localCtx = androidx.compose.ui.platform.LocalContext.current
+            CollapsibleSectionCard(
+                title = stringResource(R.string.layer_title),
+                subtitle = stringResource(
+                    R.string.layer_subtitle,
+                    stringResource(bandRes),
+                    stringResource(baseRes),
+                ),
+                expanded = layerExpanded,
+                onToggle = { layerExpanded = !layerExpanded },
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(
+                            com.gogogo.appgo.domain.weather.HikeIntensity.EASY to R.string.layer_int_easy,
+                            com.gogogo.appgo.domain.weather.HikeIntensity.MODERATE to R.string.layer_int_mod,
+                            com.gogogo.appgo.domain.weather.HikeIntensity.STRENUOUS to R.string.layer_int_hard,
+                        ).forEach { (item, labelRes) ->
+                            val selected = currentIntensity == item
+                            androidx.compose.material3.AssistChip(
+                                onClick = { layerIntensity = item.name },
+                                label = { Text(stringResource(labelRes), style = MaterialTheme.typography.labelSmall) },
+                                border = if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                                else androidx.compose.material3.AssistChipDefaults.assistChipBorder(enabled = true),
+                            )
+                        }
+                    }
+                    Surface(shape = RoundedCornerShape(6.dp), color = bandBg) {
+                        Text(
+                            stringResource(bandRes),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = bandFg,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        )
+                    }
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    WxDetailCell(Modifier.weight(1f), stringResource(R.string.layer_slot_base), stringResource(baseRes))
+                    WxDetailCell(Modifier.weight(1f), stringResource(R.string.layer_slot_mid), stringResource(midRes))
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    WxDetailCell(Modifier.weight(1f), stringResource(R.string.layer_slot_shell), stringResource(shellRes))
+                    val accText = if (plan.accessories.isEmpty()) {
+                        stringResource(R.string.layer_none)
+                    } else {
+                        plan.accessories.joinToString(" · ") { acc ->
+                            localCtx.getString(
+                                when (acc) {
+                                    com.gogogo.appgo.domain.weather.LayerAccessoryKind.BEANIE_GLOVES_BUFF -> R.string.layer_acc_winter
+                                    com.gogogo.appgo.domain.weather.LayerAccessoryKind.LIGHT_GLOVES_BEANIE -> R.string.layer_acc_cold
+                                    com.gogogo.appgo.domain.weather.LayerAccessoryKind.SUN_HAT_SPF_SHADES -> R.string.layer_acc_sun
+                                    com.gogogo.appgo.domain.weather.LayerAccessoryKind.THERMOS_HOT_WATER -> R.string.layer_acc_thermos
+                                    com.gogogo.appgo.domain.weather.LayerAccessoryKind.EXTRA_ELECTROLYTES -> R.string.layer_acc_water
+                                }
+                            )
+                        }
+                    }
+                    WxDetailCell(Modifier.weight(1f), stringResource(R.string.layer_slot_acc), accText)
+                }
+                Text(
+                    stringResource(
+                        R.string.layer_note,
+                        com.gogogo.appgo.ui.common.formatTemperature(plan.effectiveTempC, uiState.settings.unitSystem),
+                    ),
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
         // COLLAPSIBLE 7-DAY FORECAST (DEFAULT: COLLAPSED)
         if (activeForecast.isNotEmpty()) {
             val globalMinT = activeForecast.map { it.minTempC }.filter { it.isFinite() }.minOrNull() ?: 0f
