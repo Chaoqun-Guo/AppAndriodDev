@@ -1002,6 +1002,102 @@ fun WeatherScreen(
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+
+            // Offline Summit Temperature & Wind-Chill Estimator
+            val baseTemp = activeSnapshot.temperatureC
+            val baseWind = activeSnapshot.windSpeedMs
+            if (baseTemp != null) {
+                var summitGainMeters by rememberSaveable { mutableStateOf(500) }
+                val sem = appSemanticColors()
+                val est = remember(baseTemp, baseWind, summitGainMeters) {
+                    com.gogogo.appgo.domain.weather.MountainLapseEstimator.estimate(
+                        baseTempC = baseTemp,
+                        baseWindMs = baseWind ?: 0f,
+                        elevationGainMeters = summitGainMeters,
+                    )
+                }
+                val (riskRes, riskFg, riskBg) = when (est.risk) {
+                    com.gogogo.appgo.domain.weather.SummitColdRisk.SAFE -> Triple(R.string.summit_risk_safe, sem.safe, sem.safeBg)
+                    com.gogogo.appgo.domain.weather.SummitColdRisk.COOL -> Triple(R.string.summit_risk_cool, sem.cool, sem.coolBg)
+                    com.gogogo.appgo.domain.weather.SummitColdRisk.WARN -> Triple(R.string.summit_risk_warn, sem.warn, sem.warnBg)
+                    com.gogogo.appgo.domain.weather.SummitColdRisk.DANGER -> Triple(R.string.summit_risk_danger, sem.danger, sem.dangerBg)
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        stringResource(R.string.summit_title),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Surface(shape = RoundedCornerShape(6.dp), color = riskBg) {
+                        Text(
+                            stringResource(riskRes),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = riskFg,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+                val isImp = uiState.settings.unitSystem == com.gogogo.appgo.model.UnitSystem.IMPERIAL
+                val gainOptions = if (isImp) {
+                    listOf(305 to "+1000ft", 457 to "+1500ft", 914 to "+3000ft", 1524 to "+5000ft")
+                } else {
+                    listOf(300 to "+300m", 500 to "+500m", 1000 to "+1000m", 1500 to "+1500m")
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    gainOptions.forEach { (meters, label) ->
+                        val selected = summitGainMeters == meters
+                        Surface(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { summitGainMeters = meters },
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                            border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
+                        ) {
+                            Text(
+                                label,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            )
+                        }
+                    }
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    WxDetailCell(
+                        Modifier.weight(1f),
+                        stringResource(R.string.summit_temp_lbl),
+                        com.gogogo.appgo.ui.common.formatTemperature(est.estimatedTempC, uiState.settings.unitSystem),
+                    )
+                    WxDetailCell(
+                        Modifier.weight(1f),
+                        stringResource(R.string.summit_chill_lbl),
+                        com.gogogo.appgo.ui.common.formatTemperature(est.windChillC, uiState.settings.unitSystem),
+                    )
+                    WxDetailCell(
+                        Modifier.weight(1f),
+                        stringResource(R.string.summit_wind_lbl),
+                        com.gogogo.appgo.ui.common.formatWindSpeed(est.estimatedWindMs, uiState.settings.unitSystem),
+                    )
+                }
+                Text(
+                    stringResource(R.string.summit_note),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
 
         // COLLAPSIBLE 7-DAY FORECAST (DEFAULT: COLLAPSED)

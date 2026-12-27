@@ -200,6 +200,105 @@ fun HeartRateZonesCard(
     }
 }
 
+/**
+ * Offline slope/grade steepness breakdown card for GPX track detail view.
+ */
+@Composable
+fun TrackGradeCard(
+    detail: GpxTrackDetail,
+    unitSystem: com.gogogo.appgo.model.UnitSystem,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+) {
+    val report = remember(detail.points) {
+        com.gogogo.appgo.domain.navigation.TrackGradeAnalyzer.analyze(detail.points)
+    }
+    if (!report.hasAltitudeData) return
+    val sem = appSemanticColors()
+    CollapsibleSectionCard(
+        title = stringResource(R.string.grade_title),
+        subtitle = stringResource(
+            R.string.grade_subtitle,
+            "%.1f".format(report.maxUphillGradePercent),
+            com.gogogo.appgo.ui.common.formatDistance(report.uphillMeters, unitSystem),
+        ),
+        expanded = expanded,
+        onToggle = onToggle,
+    ) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            InsightStatCell(Modifier.weight(1f), stringResource(R.string.grade_avg_climb), "${"%.1f".format(report.avgClimbGradePercent)}%")
+            InsightStatCell(Modifier.weight(1f), stringResource(R.string.grade_max_up), "+${"%.1f".format(report.maxUphillGradePercent)}%")
+            InsightStatCell(Modifier.weight(1f), stringResource(R.string.grade_max_down), "-${"%.1f".format(report.maxDownhillGradePercent)}%")
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            InsightStatCell(Modifier.weight(1f), stringResource(R.string.grade_up_dist), com.gogogo.appgo.ui.common.formatDistance(report.uphillMeters, unitSystem))
+            InsightStatCell(Modifier.weight(1f), stringResource(R.string.grade_down_dist), com.gogogo.appgo.ui.common.formatDistance(report.downhillMeters, unitSystem))
+        }
+        // Stacked steepness distribution bar
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(10.dp)
+                .clip(RoundedCornerShape(5.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+        ) {
+            report.buckets.filter { it.fraction > 0f }.forEach { b ->
+                val color = when (b.band) {
+                    com.gogogo.appgo.domain.navigation.GradeBand.FLAT -> sem.safe
+                    com.gogogo.appgo.domain.navigation.GradeBand.MODERATE -> sem.cool
+                    com.gogogo.appgo.domain.navigation.GradeBand.STEEP -> sem.warn
+                    com.gogogo.appgo.domain.navigation.GradeBand.EXTREME -> sem.danger
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(b.fraction.coerceAtLeast(0.02f))
+                        .fillMaxHeight()
+                        .background(color),
+                )
+            }
+        }
+        // Per-band breakdown rows
+        report.buckets.forEach { b ->
+            val (labelRes, color) = when (b.band) {
+                com.gogogo.appgo.domain.navigation.GradeBand.FLAT -> R.string.grade_band_flat to sem.safe
+                com.gogogo.appgo.domain.navigation.GradeBand.MODERATE -> R.string.grade_band_mod to sem.cool
+                com.gogogo.appgo.domain.navigation.GradeBand.STEEP -> R.string.grade_band_steep to sem.warn
+                com.gogogo.appgo.domain.navigation.GradeBand.EXTREME -> R.string.grade_band_extreme to sem.danger
+            }
+            val pct = (b.fraction * 100f).roundToInt()
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(8.dp)
+                            .height(8.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(color),
+                    )
+                    Text(stringResource(labelRes), style = MaterialTheme.typography.labelSmall)
+                }
+                Text(
+                    "${com.gogogo.appgo.ui.common.formatDistance(b.distanceMeters, unitSystem)} · $pct%",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Text(
+            text = stringResource(R.string.grade_note),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
 @Composable
 private fun InsightStatCell(
     modifier: Modifier,

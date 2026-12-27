@@ -145,6 +145,7 @@ internal fun GpxTrackDetailView(
     var moreStatsExpanded by rememberSaveable { mutableStateOf(false) }
     var hikePlanExpanded by rememberSaveable { mutableStateOf(false) }
     var hrZonesExpanded by rememberSaveable { mutableStateOf(false) }
+    var gradeExpanded by rememberSaveable { mutableStateOf(false) }
     var elevationExpanded by rememberSaveable { mutableStateOf(false) }
     var splitsExpanded by rememberSaveable { mutableStateOf(false) }
     var waypointsExpanded by rememberSaveable { mutableStateOf(false) }
@@ -305,6 +306,13 @@ internal fun GpxTrackDetailView(
             userAge = userAge,
             expanded = hrZonesExpanded,
             onToggle = { hrZonesExpanded = !hrZonesExpanded },
+        )
+
+        com.gogogo.appgo.ui.screens.history.TrackGradeCard(
+            detail = detail,
+            unitSystem = unitSystem,
+            expanded = gradeExpanded,
+            onToggle = { gradeExpanded = !gradeExpanded },
         )
 
         // DRAWER: 分公里配速表
