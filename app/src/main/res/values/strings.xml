@@ -819,4 +819,19 @@
     <string name="compare_col_time">时长</string>
     <string name="compare_col_max_alt">最高海拔</string>
     <string name="compare_col_pace">均配速</string>
+    <string name="baro_cal_alt_readout">气压海拔：%1$s</string>
+    <string name="baro_cal_alt_waiting">气压海拔：等待气压读数</string>
+    <string name="baro_cal_qnh_std">参考海平面气压 %1$s（标准）</string>
+    <string name="baro_cal_qnh_custom">参考海平面气压 %1$s（已手动校准）</string>
+    <string name="baro_cal_btn">校准</string>
+    <string name="baro_cal_btn_done">已校准</string>
+    <string name="baro_cal_dialog_title">气压高度计校准</string>
+    <string name="baro_cal_mode_alt">按已知海拔</string>
+    <string name="baro_cal_mode_qnh">按海平面气压</string>
+    <string name="baro_cal_input_m">当前已知海拔（米）</string>
+    <string name="baro_cal_input_ft">当前已知海拔（英尺）</string>
+    <string name="baro_cal_input_qnh">海平面气压 QNH（hPa）</string>
+    <string name="baro_cal_reset">恢复标准气压（1013.25 hPa）</string>
+    <string name="baro_cal_apply">应用校准</string>
+    <string name="baro_cal_error_invalid">请输入有效数值（QNH 范围 870–1085 hPa）</string>
 </resources>

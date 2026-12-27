@@ -819,4 +819,19 @@
     <string name="compare_col_time">Duration</string>
     <string name="compare_col_max_alt">Max Alt</string>
     <string name="compare_col_pace">Avg Pace</string>
+    <string name="baro_cal_alt_readout">Baro Alt: %1$s</string>
+    <string name="baro_cal_alt_waiting">Baro Alt: Waiting for pressure</string>
+    <string name="baro_cal_qnh_std">Ref QNH %1$s (Standard)</string>
+    <string name="baro_cal_qnh_custom">Ref QNH %1$s (Calibrated)</string>
+    <string name="baro_cal_btn">Calibrate</string>
+    <string name="baro_cal_btn_done">Calibrated</string>
+    <string name="baro_cal_dialog_title">Barometric Altimeter Calibration</string>
+    <string name="baro_cal_mode_alt">Known Elevation</string>
+    <string name="baro_cal_mode_qnh">Sea-Level QNH</string>
+    <string name="baro_cal_input_m">Current Elevation (m)</string>
+    <string name="baro_cal_input_ft">Current Elevation (ft)</string>
+    <string name="baro_cal_input_qnh">Sea-Level QNH (hPa)</string>
+    <string name="baro_cal_reset">Reset to ISA Standard (1013.25 hPa)</string>
+    <string name="baro_cal_apply">Apply</string>
+    <string name="baro_cal_error_invalid">Enter a valid value (QNH 870–1085 hPa)</string>
 </resources>

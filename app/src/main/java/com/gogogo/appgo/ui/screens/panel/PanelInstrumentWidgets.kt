@@ -15,8 +15,12 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.foundation.clickable
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -37,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import com.gogogo.appgo.R
 import com.gogogo.appgo.domain.navigation.CoordFormatter
 import com.gogogo.appgo.domain.safety.BaroSample
+import com.gogogo.appgo.domain.safety.BarometricAltimeterCalibrator
 import com.gogogo.appgo.domain.safety.BaroTrendLevel
 import com.gogogo.appgo.domain.safety.BarometricTrend
 import com.gogogo.appgo.ui.common.ChartCornerShape
@@ -57,7 +62,22 @@ import kotlin.math.sin
 internal fun BarometerTrendSectionCard(
     trend: com.gogogo.appgo.domain.safety.BarometricTrend,
     currentPressureHpa: Float?,
+    unitSystem: com.gogogo.appgo.model.UnitSystem = com.gogogo.appgo.model.UnitSystem.METRIC,
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val calPrefs = remember(context) {
+        context.getSharedPreferences("appgo_baro_cal", android.content.Context.MODE_PRIVATE)
+    }
+    var qnhHpa by remember {
+        mutableStateOf(
+            calPrefs.getFloat("qnh_hpa", BarometricAltimeterCalibrator.STANDARD_SEA_LEVEL_HPA.toFloat()).toDouble()
+                .coerceIn(BarometricAltimeterCalibrator.MIN_VALID_QNH_HPA, BarometricAltimeterCalibrator.MAX_VALID_QNH_HPA)
+        )
+    }
+    var calDialogVisible by remember { mutableStateOf(false) }
+    var calMode by remember { mutableStateOf("ALT") } // ALT | QNH
+    var calInput by remember { mutableStateOf("") }
+    var calError by remember { mutableStateOf("") }
     val sem = appSemanticColors()
     val accent = when (trend.level) {
         BaroTrendLevel.STORM_ALERT -> sem.danger
@@ -351,7 +371,159 @@ internal fun BarometerTrendSectionCard(
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+
+            // Offline barometric altimeter QNH calibration strip
+            androidx.compose.material3.HorizontalDivider(
+                thickness = 0.5.dp,
+                color = MaterialTheme.colorScheme.outlineVariant,
+            )
+            val baroAltMeters = currentPressureHpa?.let {
+                BarometricAltimeterCalibrator.altitudeFromPressure(it.toDouble(), qnhHpa)
+            }
+            val isCalibrated = BarometricAltimeterCalibrator.isCustomCalibrated(qnhHpa)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (baroAltMeters != null) {
+                            stringResource(
+                                R.string.baro_cal_alt_readout,
+                                com.gogogo.appgo.ui.common.formatAltitude(baroAltMeters, unitSystem),
+                            )
+                        } else {
+                            stringResource(R.string.baro_cal_alt_waiting)
+                        },
+                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = stringResource(
+                            if (isCalibrated) R.string.baro_cal_qnh_custom else R.string.baro_cal_qnh_std,
+                            BarometricAltimeterCalibrator.formatQnh(qnhHpa),
+                        ),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (isCalibrated) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier.clickable {
+                        calError = ""
+                        calMode = if (currentPressureHpa != null) "ALT" else "QNH"
+                        calInput = if (calMode == "QNH") "%.1f".format(java.util.Locale.US, qnhHpa) else ""
+                        calDialogVisible = true
+                    },
+                ) {
+                    Text(
+                        text = stringResource(if (isCalibrated) R.string.baro_cal_btn_done else R.string.baro_cal_btn),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isCalibrated) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    )
+                }
+            }
         }
+    }
+
+    if (calDialogVisible) {
+        val isImperial = unitSystem == com.gogogo.appgo.model.UnitSystem.IMPERIAL
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { calDialogVisible = false },
+            title = { Text(stringResource(R.string.baro_cal_dialog_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        androidx.compose.material3.AssistChip(
+                            enabled = currentPressureHpa != null,
+                            onClick = {
+                                calMode = "ALT"
+                                calInput = ""
+                                calError = ""
+                            },
+                            label = { Text(stringResource(R.string.baro_cal_mode_alt)) },
+                            border = if (calMode == "ALT") androidx.compose.foundation.BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                            else androidx.compose.material3.AssistChipDefaults.assistChipBorder(enabled = currentPressureHpa != null),
+                        )
+                        androidx.compose.material3.AssistChip(
+                            onClick = {
+                                calMode = "QNH"
+                                calInput = "%.1f".format(java.util.Locale.US, qnhHpa)
+                                calError = ""
+                            },
+                            label = { Text(stringResource(R.string.baro_cal_mode_qnh)) },
+                            border = if (calMode == "QNH") androidx.compose.foundation.BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                            else androidx.compose.material3.AssistChipDefaults.assistChipBorder(enabled = true),
+                        )
+                    }
+                    androidx.compose.material3.OutlinedTextField(
+                        value = calInput,
+                        onValueChange = {
+                            calInput = it
+                            calError = ""
+                        },
+                        singleLine = true,
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal,
+                        ),
+                        label = {
+                            Text(
+                                if (calMode == "ALT") {
+                                    stringResource(if (isImperial) R.string.baro_cal_input_ft else R.string.baro_cal_input_m)
+                                } else stringResource(R.string.baro_cal_input_qnh),
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (calError.isNotBlank()) {
+                        Text(calError, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                    }
+                    androidx.compose.material3.TextButton(
+                        onClick = {
+                            val std = BarometricAltimeterCalibrator.STANDARD_SEA_LEVEL_HPA
+                            qnhHpa = std
+                            calPrefs.edit().putFloat("qnh_hpa", std.toFloat()).apply()
+                            calDialogVisible = false
+                        },
+                    ) {
+                        Text(stringResource(R.string.baro_cal_reset))
+                    }
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.Button(
+                    onClick = {
+                        val parsed = calInput.trim().toDoubleOrNull()
+                        val nextQnh = when {
+                            parsed == null -> null
+                            calMode == "ALT" && currentPressureHpa != null -> {
+                                val meters = if (isImperial) parsed / 3.28084 else parsed
+                                BarometricAltimeterCalibrator.seaLevelPressureFromKnownAltitude(currentPressureHpa.toDouble(), meters)
+                            }
+                            calMode == "QNH" && parsed in BarometricAltimeterCalibrator.MIN_VALID_QNH_HPA..BarometricAltimeterCalibrator.MAX_VALID_QNH_HPA -> parsed
+                            else -> null
+                        }
+                        if (nextQnh == null) {
+                            calError = context.getString(R.string.baro_cal_error_invalid)
+                        } else {
+                            qnhHpa = nextQnh
+                            calPrefs.edit().putFloat("qnh_hpa", nextQnh.toFloat()).apply()
+                            calDialogVisible = false
+                        }
+                    },
+                ) { Text(stringResource(R.string.baro_cal_apply)) }
+            },
+            dismissButton = {
+                androidx.compose.material3.OutlinedButton(onClick = { calDialogVisible = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
     }
 }
 

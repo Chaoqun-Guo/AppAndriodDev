@@ -558,6 +558,7 @@ fun DataPanelScreen(
         BarometerTrendSectionCard(
             trend = uiState.barometricTrend,
             currentPressureHpa = uiState.currentPressureHpa ?: uiState.weather.pressureHpa,
+            unitSystem = uiState.settings.unitSystem,
         )
 
         // UNIFIED OUTDOOR MODULE: 专业指南针（方位锁定 + 磁偏角 + 16 方位）+ 坡度水平仪（Clinometer）
