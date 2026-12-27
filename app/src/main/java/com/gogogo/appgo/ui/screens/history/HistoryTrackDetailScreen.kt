@@ -152,6 +152,25 @@ internal fun GpxTrackDetailView(
     var corridorPickerVisible by remember { mutableStateOf(false) }
     var cursorProgress by remember { mutableFloatStateOf(0f) }
     var cursorActive by remember { mutableStateOf(false) }
+    var isReplaying by remember { mutableStateOf(false) }
+    var replaySpeed by rememberSaveable { androidx.compose.runtime.mutableIntStateOf(2) }
+
+    androidx.compose.runtime.LaunchedEffect(isReplaying, replaySpeed, detail.fileName) {
+        if (!isReplaying || detail.points.size < 2) return@LaunchedEffect
+        cursorActive = true
+        while (isReplaying) {
+            kotlinx.coroutines.delay(60L)
+            val (next, done) = com.gogogo.appgo.domain.replay.TrackReplayController.advanceFraction(
+                currentFraction = cursorProgress,
+                deltaMillis = 60L,
+                speedMultiplier = replaySpeed,
+            )
+            cursorProgress = next
+            if (done) {
+                isReplaying = false
+            }
+        }
+    }
 
     val cumulativeSeries = remember(detail.points) { GpxAnalytics.buildCumulativeSeries(detail.points) }
     val kmSplits = remember(detail.points) { GpxAnalytics.computeKmSplits(detail.points) }
@@ -249,6 +268,105 @@ internal fun GpxTrackDetailView(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+
+                // Interactive Track Replay Bar synced with Map highlight marker & Elevation curve
+                if (detail.points.size >= 2) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    if (cursorActive && highlightEntry != null) {
+                        val elapsedSec = detail.startTimeMillis?.let { start ->
+                            ((highlightEntry.point.timestampMillis - start) / 1000L).coerceAtLeast(0L)
+                        }
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                        ) {
+                            Text(
+                                buildString {
+                                    append(formatDistance(highlightEntry.cumulativeDistanceMeters, unitSystem))
+                                    elapsedSec?.takeIf { it > 0L }?.let {
+                                        append(" · ")
+                                        append(formatDuration(it))
+                                    }
+                                    highlightEntry.point.altitudeMeters?.let {
+                                        append(" · ")
+                                        append(formatAltitude(it, unitSystem))
+                                    }
+                                    highlightEntry.point.speedMps?.let {
+                                        append(" · ")
+                                        append(com.gogogo.appgo.ui.common.formatMps(it, unitSystem))
+                                    }
+                                    highlightEntry.point.heartRateBpm?.takeIf { it in 20..260 }?.let {
+                                        append(" · ♥ ${it}bpm")
+                                    }
+                                },
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val btnHeight = com.gogogo.appgo.ui.theme.AppDimensions.CompactButtonHeight
+                        Button(
+                            onClick = {
+                                if (!isReplaying && cursorProgress >= 0.999f) {
+                                    cursorProgress = 0f
+                                }
+                                cursorActive = true
+                                isReplaying = !isReplaying
+                            },
+                            modifier = Modifier.height(btnHeight),
+                            shape = RoundedCornerShape(com.gogogo.appgo.ui.theme.AppRadii.Control),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        ) {
+                            Text(
+                                text = if (isReplaying) "⏸ ${stringResource(R.string.replay_pause)}" else "▶ ${stringResource(R.string.replay_play)}",
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                            )
+                        }
+                        Slider(
+                            value = cursorProgress,
+                            onValueChange = {
+                                isReplaying = false
+                                cursorProgress = it
+                                cursorActive = true
+                            },
+                            valueRange = 0f..1f,
+                            modifier = Modifier.weight(1f),
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                replaySpeed = com.gogogo.appgo.domain.replay.TrackReplayController.nextSpeed(replaySpeed)
+                            },
+                            modifier = Modifier.height(btnHeight),
+                            shape = RoundedCornerShape(com.gogogo.appgo.ui.theme.AppRadii.Control),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        ) {
+                            Text("${replaySpeed}×", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                        }
+                        if (cursorActive || cursorProgress > 0f) {
+                            OutlinedButton(
+                                onClick = {
+                                    isReplaying = false
+                                    cursorProgress = 0f
+                                    cursorActive = false
+                                },
+                                modifier = Modifier.height(btnHeight),
+                                shape = RoundedCornerShape(com.gogogo.appgo.ui.theme.AppRadii.Control),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                            ) {
+                                Text("↺", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                            }
+                        }
+                    }
+                }
             }
         }
 

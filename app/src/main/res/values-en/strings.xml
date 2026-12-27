@@ -535,6 +535,10 @@
     <string name="summit_risk_warn">Bundle Up</string>
     <string name="summit_risk_danger">Frost Risk</string>
     <string name="summit_note">Estimated using ISA lapse rate (-6.5°C/1000m) &amp; NOAA wind-chill index.</string>
+    <string name="replay_play">Play</string>
+    <string name="replay_pause">Pause</string>
+    <string name="replay_reset">Reset</string>
+    <string name="replay_elapsed">Elapsed %1$s</string>
     <string name="slope_flat">Gentle · Good to Go</string>
     <string name="slope_gentle">Easy Grade · Steady</string>
     <string name="slope_moderate">Moderate · Climb</string>

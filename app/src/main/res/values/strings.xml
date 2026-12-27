@@ -535,6 +535,10 @@
     <string name="summit_risk_warn">注意保暖</string>
     <string name="summit_risk_danger">严寒防失温</string>
     <string name="summit_note">按标准大气直减率 (-6.5°C/1000m) 与风寒公式估算。</string>
+    <string name="replay_play">回放</string>
+    <string name="replay_pause">暂停</string>
+    <string name="replay_reset">重置</string>
+    <string name="replay_elapsed">用时 %1$s</string>
     <string name="slope_flat">平缓 · 适合行进</string>
     <string name="slope_gentle">缓坡 · 稳步攀升</string>
     <string name="slope_moderate">中坡 · 常规攀登</string>
