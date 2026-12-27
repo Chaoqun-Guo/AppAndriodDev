@@ -138,11 +138,12 @@ internal fun formatForecastDateLabel(dateText: String): Pair<String, String> {
     return runCatching {
         val date = LocalDate.parse(dateText)
         val today = LocalDate.now()
+        val isZh = Locale.getDefault().language.startsWith("zh")
         val dayName = when (date) {
-            today -> "今天"
-            today.plusDays(1) -> "明天"
-            today.plusDays(2) -> "后天"
-            else -> date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.SIMPLIFIED_CHINESE)
+            today -> if (isZh) "今天" else "Today"
+            today.plusDays(1) -> if (isZh) "明天" else "Tomorrow"
+            today.plusDays(2) -> if (isZh) "后天" else date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault())
+            else -> date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault())
         }
         dayName to "${"%02d".format(date.monthValue)}-${"%02d".format(date.dayOfMonth)}"
     }.getOrElse {
@@ -337,8 +338,13 @@ internal fun WxForecastRow(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "风 ${com.gogogo.appgo.ui.common.formatWindSpeed(day.windSpeedMs, unitSystem)}" +
-                        if (day.windGustMs > 0f) "(阵${com.gogogo.appgo.ui.common.formatWindSpeed(day.windGustMs, unitSystem).substringBefore(" ")})" else "",
+                    text = stringResource(R.string.wx_f_wind_gust, com.gogogo.appgo.ui.common.formatWindSpeed(day.windSpeedMs, unitSystem)) +
+                        if (day.windGustMs > 0f) {
+                            stringResource(
+                                R.string.wx_f_gust_short,
+                                com.gogogo.appgo.ui.common.formatWindSpeed(day.windGustMs, unitSystem).substringBefore(" "),
+                            )
+                        } else "",
                     style = MaterialTheme.typography.labelSmall,
                     color = wxWindSeverity(day.windSpeedMs).fg(),
                     maxLines = 1,
@@ -420,7 +426,7 @@ internal fun WxForecastDetailDialog(
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     WxSeverityTile(
                         Modifier.weight(1f),
-                        "最低温",
+                        stringResource(R.string.wx_f_min_temp),
                         if (day.minTempC.isFinite()) com.gogogo.appgo.ui.common.formatTemperature(day.minTempC, unitSystem, 0) else "--",
                         wxTempSeverity(day.minTempC.takeIf { it.isFinite() }),
                     )
@@ -438,7 +444,7 @@ internal fun WxForecastDetailDialog(
                     )
                     WxSeverityTile(
                         Modifier.weight(1f),
-                        "UV峰值",
+                        stringResource(R.string.wx_f_uv_peak),
                         day.uvIndexMax?.let { "%.1f".format(it) } ?: "--",
                         wxUvSeverity(day.uvIndexMax),
                     )
@@ -446,7 +452,7 @@ internal fun WxForecastDetailDialog(
 
                 // Detailed meteorology grid matching "详细气象与日照"
                 Text(
-                    "详细气象",
+                    stringResource(R.string.wx_f_details_header),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -455,26 +461,26 @@ internal fun WxForecastDetailDialog(
                     val feelsRange = if (day.apparentTempMinC != null && day.apparentTempMaxC != null) {
                         "${com.gogogo.appgo.ui.common.formatTemperature(day.apparentTempMinC, unitSystem, 0).removeSuffix("C").removeSuffix("F")}~${com.gogogo.appgo.ui.common.formatTemperature(day.apparentTempMaxC, unitSystem, 0)}"
                     } else "--"
-                    WxDetailCell(Modifier.weight(1f), "体感范围", feelsRange, cellBg)
-                    WxDetailCell(Modifier.weight(1f), "降水概率", day.precipProbabilityPercent?.let { "$it%" } ?: "--", cellBg)
+                    WxDetailCell(Modifier.weight(1f), stringResource(R.string.wx_f_feels_range), feelsRange, cellBg)
+                    WxDetailCell(Modifier.weight(1f), stringResource(R.string.wx_f_precip_prob), day.precipProbabilityPercent?.let { "$it%" } ?: "--", cellBg)
                     WxDetailCell(
                         Modifier.weight(1f),
-                        "降水时长",
+                        stringResource(R.string.wx_f_precip_hrs),
                         day.precipitationHours?.let { "${"%.1f".format(it)} h" } ?: "--",
                         cellBg,
                     )
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    WxDetailCell(Modifier.weight(1f), "最大阵风", com.gogogo.appgo.ui.common.formatWindSpeed(day.windGustMs, unitSystem), cellBg)
+                    WxDetailCell(Modifier.weight(1f), stringResource(R.string.wx_f_max_gust), com.gogogo.appgo.ui.common.formatWindSpeed(day.windGustMs, unitSystem), cellBg)
                     WxDetailCell(
                         Modifier.weight(1f),
-                        "主导风向",
+                        stringResource(R.string.wx_f_dom_wind),
                         day.windDirectionDegree?.let { "$it° ${azimuthDirection(it.toFloat())}" } ?: "--",
                         cellBg,
                     )
                     WxDetailCell(
                         Modifier.weight(1f),
-                        "能见度参考",
+                        stringResource(R.string.wx_f_vis_ref),
                         com.gogogo.appgo.ui.common.formatDistance(day.visibilityKm.toDouble() * 1000.0, unitSystem),
                         cellBg,
                     )
@@ -483,27 +489,27 @@ internal fun WxForecastDetailDialog(
                 // Daylight & Moon section matching "详细气象与日照"
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                 Text(
-                    "日照与月相",
+                    stringResource(R.string.wx_f_sun_moon_header),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    WxDetailCell(Modifier.weight(1f), "日出", day.sunriseTimeText, cellBg)
-                    WxDetailCell(Modifier.weight(1f), "日落", day.sunsetTimeText, cellBg)
-                    WxDetailCell(Modifier.weight(1f), "昼长", daylight, cellBg)
+                    WxDetailCell(Modifier.weight(1f), stringResource(R.string.wx_lbl_sunrise), day.sunriseTimeText, cellBg)
+                    WxDetailCell(Modifier.weight(1f), stringResource(R.string.wx_lbl_sunset), day.sunsetTimeText, cellBg)
+                    WxDetailCell(Modifier.weight(1f), stringResource(R.string.wx_lbl_daylight), daylight, cellBg)
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    WxDetailCell(Modifier.weight(1f), "有效日照", sunshine, cellBg)
-                    WxDetailCell(Modifier.weight(1f), "晨光黄金时刻", golden?.first ?: "--", cellBg)
-                    WxDetailCell(Modifier.weight(1f), "暮光黄金时刻", golden?.second ?: "--", cellBg)
+                    WxDetailCell(Modifier.weight(1f), stringResource(R.string.wx_f_sunshine), sunshine, cellBg)
+                    WxDetailCell(Modifier.weight(1f), stringResource(R.string.wx_lbl_golden_am), golden?.first ?: "--", cellBg)
+                    WxDetailCell(Modifier.weight(1f), stringResource(R.string.wx_lbl_golden_pm), golden?.second ?: "--", cellBg)
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    WxDetailCell(Modifier.weight(1f), "月相", "${moonInfo.emoji} ${moonInfo.phaseName} ${moonInfo.illuminationPercent}%", cellBg)
-                    WxDetailCell(Modifier.weight(1f), "日期", day.dateText, cellBg)
+                    WxDetailCell(Modifier.weight(1f), stringResource(R.string.wx_lbl_moon), "${moonInfo.emoji} ${moonInfo.phaseName} ${moonInfo.illuminationPercent}%", cellBg)
+                    WxDetailCell(Modifier.weight(1f), stringResource(R.string.wx_f_date), day.dateText, cellBg)
                 }
                 Text(
-                    "夜行参考：${moonInfo.nightHikeHint}",
+                    stringResource(R.string.wx_night_ref, moonInfo.nightHikeHint),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

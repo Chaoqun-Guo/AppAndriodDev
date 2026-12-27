@@ -108,10 +108,11 @@ internal fun OfflineMapSection(
         }
     }
 
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     fun runPlaceSearch() {
         val clean = placeSearchQuery.trim()
         if (clean.length < 2) {
-            placeSearchError = "请输入至少 2 个字符的地名"
+            placeSearchError = ctx.getString(R.string.om_err_short_query)
             placeSearchResults = emptyList()
             return
         }
@@ -122,11 +123,11 @@ internal fun OfflineMapSection(
                 .onSuccess { list ->
                     placeSearching = false
                     placeSearchResults = list
-                    placeSearchError = if (list.isEmpty()) "未找到匹配地点，请换个关键词" else ""
+                    placeSearchError = if (list.isEmpty()) ctx.getString(R.string.om_err_not_found) else ""
                 }
                 .onFailure { err ->
                     placeSearching = false
-                    placeSearchError = "搜索失败：${err.message ?: "请检查网络"}"
+                    placeSearchError = ctx.getString(R.string.om_err_search_fail, err.message ?: ctx.getString(R.string.om_err_check_net))
                 }
         }
     }
@@ -136,7 +137,7 @@ internal fun OfflineMapSection(
             iconTint = MaterialTheme.colorScheme.primary,
             title = stringResource(R.string.profile_offline_title),
             subtitle = if (uiState.offlineRegions.isEmpty()) {
-                "尚未下载区域 · 推荐等高线+步道"
+                stringResource(R.string.om_empty_hint)
             } else {
                 stringResource(R.string.profile_offline_summary, uiState.offlineRegions.size, formatBytes(totalOfflineBytes))
             },
@@ -161,7 +162,7 @@ internal fun OfflineMapSection(
                     modifier = Modifier.weight(1f),
                 ) {
                     Text(
-                        if (newDownloadExpanded) "收起新建设置 ▴" else "＋ 新建离线地图下载",
+                        stringResource(if (newDownloadExpanded) R.string.om_new_collapse else R.string.om_new_expand),
                         style = MaterialTheme.typography.labelLarge,
                     )
                 }
@@ -234,7 +235,7 @@ internal fun OfflineMapSection(
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                                 keyboardActions = KeyboardActions(onSearch = { runPlaceSearch() }),
                                 label = { Text(stringResource(R.string.profile_offline_search_label)) },
-                                placeholder = { Text("泰山 / 香山 / Zermatt") },
+                                placeholder = { Text(stringResource(R.string.om_search_ph)) },
                             )
                             CompactActionButton(
                                 onClick = { runPlaceSearch() },
@@ -264,7 +265,7 @@ internal fun OfflineMapSection(
                                                 pickedPlaceLabel = listOfNotNull(
                                                     loc.name,
                                                     loc.displaySubtitle.takeIf { it.isNotBlank() },
-                                                    loc.elevationMeters?.let { "海拔 ${it.toInt()}m" },
+                                                    loc.elevationMeters?.let { ctx.getString(R.string.wx_elev_badge, it.toInt()) },
                                                 ).joinToString(" · ")
                                                 placeSearchResults = emptyList()
                                             },
@@ -283,7 +284,7 @@ internal fun OfflineMapSection(
                                                 Text(
                                                     listOfNotNull(
                                                         loc.displaySubtitle.takeIf { it.isNotBlank() },
-                                                        loc.elevationMeters?.let { "海拔 ${it.toInt()}m" },
+                                                        loc.elevationMeters?.let { stringResource(R.string.wx_elev_badge, it.toInt()) },
                                                     ).joinToString(" · "),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -291,7 +292,7 @@ internal fun OfflineMapSection(
                                                     overflow = TextOverflow.Ellipsis,
                                                 )
                                             }
-                                            Text("选定", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                            Text(stringResource(R.string.om_pick_btn), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                                         }
                                     }
                                 }
@@ -300,7 +301,7 @@ internal fun OfflineMapSection(
                         if (pickedPlaceLabel.isNotBlank()) {
                             Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.primaryContainer) {
                                 Text(
-                                    "已定位：$pickedPlaceLabel",
+                                    stringResource(R.string.om_picked_prefix, pickedPlaceLabel),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -314,7 +315,7 @@ internal fun OfflineMapSection(
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             label = { Text(stringResource(R.string.profile_offline_name_label)) },
-                            placeholder = { Text("例如: 香山徒步") },
+                            placeholder = { Text(stringResource(R.string.om_name_ph)) },
                         )
 
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -322,11 +323,11 @@ internal fun OfflineMapSection(
                                 onClick = { mapPickerVisible = true },
                                 modifier = Modifier.weight(1f),
                             ) {
-                                Text("地图选点 / 框选区域", style = MaterialTheme.typography.labelLarge)
+                                Text(stringResource(R.string.om_map_pick_btn), style = MaterialTheme.typography.labelLarge)
                             }
                             if (offlineCustomBounds != null) {
                                 CompactOutlinedButton(onClick = { offlineCustomBounds = null }) {
-                                    Text("清除", style = MaterialTheme.typography.labelLarge)
+                                    Text(stringResource(R.string.om_clear_btn), style = MaterialTheme.typography.labelLarge)
                                 }
                             }
                         }
@@ -334,7 +335,7 @@ internal fun OfflineMapSection(
                         offlineCustomBounds?.let { cb ->
                             Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.primaryContainer) {
                                 Text(
-                                    "自定义矩形：${"%.4f".format(cb.centerLat)}, ${"%.4f".format(cb.centerLon)}（约 ${cb.approxRadiusKm()}km）",
+                                    stringResource(R.string.om_custom_rect, "%.4f".format(cb.centerLat), "%.4f".format(cb.centerLon), cb.approxRadiusKm()),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -369,7 +370,7 @@ internal fun OfflineMapSection(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text("半径", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.om_radius_lbl), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             listOf(3, 5, 10, 20, 30).forEach { r ->
                                 AssistChip(
                                     onClick = {
@@ -390,12 +391,12 @@ internal fun OfflineMapSection(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text("精度", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.om_quality_lbl), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             listOf(
-                                Triple("省流量", 9, 13),
-                                Triple("均衡", 10, 15),
-                                Triple("高清", 12, 16.coerceAtMost(offlineBasemap.maxSupportedZoom)),
-                                Triple("超清", 13, 17.coerceAtMost(offlineBasemap.maxSupportedZoom)),
+                                Triple(stringResource(R.string.om_q_eco), 9, 13),
+                                Triple(stringResource(R.string.om_q_bal), 10, 15),
+                                Triple(stringResource(R.string.om_q_hd), 12, 16.coerceAtMost(offlineBasemap.maxSupportedZoom)),
+                                Triple(stringResource(R.string.om_q_uhd), 13, 17.coerceAtMost(offlineBasemap.maxSupportedZoom)),
                             ).forEach { (label, zMin, zMax) ->
                                 val active = offlineMinZoom == zMin && offlineMaxZoom == zMax
                                 AssistChip(
@@ -417,9 +418,9 @@ internal fun OfflineMapSection(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("同步预缓存高精高程 (Terrarium Z12)", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                                Text(stringResource(R.string.om_dem_title), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
                                 Text(
-                                    "约 24m 像素精度，断网即可点查山脊/山谷海拔",
+                                    stringResource(R.string.om_dem_desc),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -432,7 +433,7 @@ internal fun OfflineMapSection(
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text(
-                                if (offlineParamsExpanded) "收起高级参数 ▾" else "高级：自定义坐标与缩放 ▸",
+                                stringResource(if (offlineParamsExpanded) R.string.om_adv_collapse else R.string.om_adv_expand),
                                 style = MaterialTheme.typography.labelLarge,
                             )
                         }
@@ -472,14 +473,14 @@ internal fun OfflineMapSection(
                                                 offlineLatInput = uiState.currentLatitude?.let { "%.5f".format(it) } ?: ""
                                                 offlineLonInput = uiState.currentLongitude?.let { "%.5f".format(it) } ?: ""
                                             },
-                                        ) { Text("当前位置", style = MaterialTheme.typography.labelMedium) }
+                                        ) { Text(stringResource(R.string.om_use_current), style = MaterialTheme.typography.labelMedium) }
                                     }
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        Text("最小缩放 Z$offlineMinZoom", style = MaterialTheme.typography.bodySmall)
+                                        Text(stringResource(R.string.om_min_zoom, offlineMinZoom), style = MaterialTheme.typography.bodySmall)
                                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                             CompactOutlinedButton(onClick = { offlineMinZoom = (offlineMinZoom - 1).coerceAtLeast(6) }) { Text("−") }
                                             CompactOutlinedButton(onClick = { offlineMinZoom = (offlineMinZoom + 1).coerceAtMost(offlineMaxZoom) }) { Text("+") }
@@ -490,7 +491,7 @@ internal fun OfflineMapSection(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        Text("最大缩放 Z$offlineMaxZoom / Z${offlineBasemap.maxSupportedZoom}", style = MaterialTheme.typography.bodySmall)
+                                        Text(stringResource(R.string.om_max_zoom, offlineMaxZoom, offlineBasemap.maxSupportedZoom), style = MaterialTheme.typography.bodySmall)
                                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                             CompactOutlinedButton(onClick = { offlineMaxZoom = (offlineMaxZoom - 1).coerceAtLeast(offlineMinZoom) }) { Text("−") }
                                             CompactOutlinedButton(onClick = { offlineMaxZoom = (offlineMaxZoom + 1).coerceAtMost(offlineBasemap.maxSupportedZoom) }) { Text("+") }
@@ -502,8 +503,8 @@ internal fun OfflineMapSection(
 
                         if (estimate != null) {
                             Text(
-                                "预计约 ${estimate.tileCount} 瓦片 · ${"%.1f".format(estimate.estimatedMb)} MB" +
-                                    if (estimate.tileCount > 2500) "（范围较大，建议缩小）" else "",
+                                stringResource(R.string.om_est_tiles, estimate.tileCount, "%.1f".format(estimate.estimatedMb)) +
+                                    if (estimate.tileCount > 2500) stringResource(R.string.om_est_large) else "",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (estimate.tileCount > 2500) sem.warn else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -537,8 +538,8 @@ internal fun OfflineMapSection(
                         ) {
                             val activeN = uiState.offlineActiveDownloads.size
                             Text(
-                                if (activeN > 0) "开始下载（并发 $activeN/${OfflineMapManager.MAX_CONCURRENT_DOWNLOADS}）"
-                                else "开始下载离线区域",
+                                if (activeN > 0) stringResource(R.string.om_start_concurrent, activeN, OfflineMapManager.MAX_CONCURRENT_DOWNLOADS)
+                                else stringResource(R.string.om_start_btn),
                                 style = MaterialTheme.typography.labelLarge,
                             )
                         }
@@ -556,8 +557,8 @@ internal fun OfflineMapSection(
                         val eleSummary = uiState.offlineRegionElevations[region.id]
                         val statusText = when {
                             activeTask != null -> "${activeTask.percent}%"
-                            region.isComplete -> "已完成"
-                            else -> "未完成"
+                            region.isComplete -> stringResource(R.string.om_status_done)
+                            else -> stringResource(R.string.om_status_incomplete)
                         }
                         val statusFg = when {
                             activeTask != null -> sem.cool
@@ -653,16 +654,16 @@ internal fun OfflineMapSection(
                                     ) {
                                         Text(
                                             buildString {
-                                                append("约 ${"%.0f".format(region.bounds.approxAreaKm2())}km²")
+                                                append(stringResource(R.string.om_area_approx, "%.0f".format(region.bounds.approxAreaKm2())))
                                                 if (eleSummary != null) {
-                                                    append(" · 高差 ${eleSummary.reliefMeters}m · 中心 ${eleSummary.centerMeters ?: "--"}m")
+                                                    append(stringResource(R.string.om_ele_relief, eleSummary.reliefMeters, eleSummary.centerMeters?.toString() ?: "--"))
                                                 }
                                                 if (activeTask != null) {
-                                                    append(" · 下载中 ${activeTask.completed}/${activeTask.required}")
+                                                    append(stringResource(R.string.om_dl_progress, activeTask.completed, activeTask.required))
                                                 } else if (!region.isComplete) {
-                                                    append(" · 未完成 (${region.completedResources}/${region.requiredResources})")
+                                                    append(stringResource(R.string.om_res_incomplete, region.completedResources, region.requiredResources))
                                                 } else {
-                                                    append(" · 已关联天气")
+                                                    append(stringResource(R.string.om_wx_linked))
                                                 }
                                             },
                                             style = MaterialTheme.typography.labelSmall,
@@ -731,7 +732,7 @@ internal fun OfflineMapSection(
     renamingRegion?.let { region ->
         AlertDialog(
             onDismissRequest = { renamingRegion = null },
-            title = { Text("重命名离线区域") },
+            title = { Text(stringResource(R.string.om_rename_title)) },
             text = {
                 OutlinedTextField(
                     value = renameRegionInput,
