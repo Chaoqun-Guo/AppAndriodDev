@@ -47,6 +47,8 @@ class WeatherCacheStore(context: Context) {
                 hourly24h = decodeHourly(o.optJSONArray("hourly24h")),
                 forecast7d = decodeDaily(o.optJSONArray("forecast7d")),
             )
+        }.onFailure { err ->
+            AppLogger.warn("WeatherCache", "Failed to decode cached current weather", err)
         }.getOrNull()
     }
 
@@ -66,6 +68,8 @@ class WeatherCacheStore(context: Context) {
                     put(entry.regionId, entry)
                 }
             }
+        }.onFailure { err ->
+            AppLogger.warn("WeatherCache", "Failed to decode region weather cache", err)
         }.getOrDefault(emptyMap())
     }
 

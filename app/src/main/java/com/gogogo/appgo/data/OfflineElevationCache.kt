@@ -594,11 +594,15 @@ object OfflineElevationCache {
         val f = fileFor(context, regionId)
         if (!f.exists()) return null
         OfflineDemGrid.fromJson(f.readText(Charsets.UTF_8))
+    }.onFailure { err ->
+        AppLogger.warn("OfflineDem", "Failed to load region_$regionId.json", err)
     }.getOrNull()
 
     fun save(context: Context, grid: OfflineDemGrid) {
         runCatching {
             fileFor(context, grid.regionId).writeText(grid.toJson(), Charsets.UTF_8)
+        }.onFailure { err ->
+            AppLogger.warn("OfflineDem", "Failed to save region_${grid.regionId}.json", err)
         }
     }
 

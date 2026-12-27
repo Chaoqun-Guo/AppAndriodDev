@@ -154,6 +154,8 @@ object SystemAvailabilityCollector {
     private fun readStorage(context: Context): StorageBreakdown {
         val availableBytes = runCatching {
             StatFs(context.filesDir.absolutePath).availableBytes
+        }.onFailure { err ->
+            AppLogger.warn("SysAvail", "StatFs availableBytes failed", err)
         }.getOrDefault(-1L)
 
         val gpxBytes = dirSize(File(context.filesDir, "gps_logs"))
@@ -202,6 +204,8 @@ object SystemAvailabilityCollector {
             context.cacheDir.listFiles()?.forEach { child ->
                 child.deleteRecursively()
             }
+        }.onFailure { err ->
+            AppLogger.warn("SysAvail", "Failed to clear temp cacheDir", err)
         }
         val after = dirSize(context.cacheDir)
         return (before - after).coerceAtLeast(0L)
