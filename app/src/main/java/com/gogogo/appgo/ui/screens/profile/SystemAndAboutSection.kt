@@ -373,7 +373,7 @@ internal fun SystemSettingsSection(
                     modifier = Modifier.weight(1f),
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    label = { Text("偏航阈值(10~200m)") },
+                    label = { Text(stringResource(R.string.profile_offroute_threshold_label)) },
                 )
                 OutlinedTextField(
                     value = panelRefreshInput,
@@ -384,7 +384,7 @@ internal fun SystemSettingsSection(
                     modifier = Modifier.weight(1f),
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    label = { Text("定位刷新(秒)") },
+                    label = { Text(stringResource(R.string.profile_gps_refresh_label)) },
                 )
             }
             HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
@@ -443,7 +443,7 @@ internal fun SystemSettingsSection(
             icon = ProfileIconKind.BARS,
             iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
             title = stringResource(R.string.profile_nav_order_title),
-            subtitle = "按住右侧 ≡ 拖动即可调整标签页顺序",
+            subtitle = stringResource(R.string.profile_nav_order_subtitle),
             expanded = navOrderDrawerExpanded,
             onToggle = { navOrderDrawerExpanded = !navOrderDrawerExpanded },
         ) {

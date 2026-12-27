@@ -455,4 +455,7 @@
     <string name="perm_ble_scan_desc">扫描标准 BLE 心率带 (GATT 0x180D)</string>
     <string name="perm_ble_conn_label">蓝牙连接权限</string>
     <string name="perm_ble_conn_desc">连接心率带并实时接收心率数据</string>
+    <string name="profile_offroute_threshold_label">偏航阈值(10~200m)</string>
+    <string name="profile_gps_refresh_label">定位刷新(秒)</string>
+    <string name="profile_nav_order_subtitle">按住右侧 ≡ 拖动即可调整标签页顺序</string>
 </resources>

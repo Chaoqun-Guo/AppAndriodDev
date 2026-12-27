@@ -455,4 +455,7 @@
     <string name="perm_ble_scan_desc">Discover standard BLE heart-rate straps (0x180D)</string>
     <string name="perm_ble_conn_label">Bluetooth Connect</string>
     <string name="perm_ble_conn_desc">Connect &amp; stream live heart-rate telemetry</string>
+    <string name="profile_offroute_threshold_label">Off-Route(10~200m)</string>
+    <string name="profile_gps_refresh_label">GPS Refresh(s)</string>
+    <string name="profile_nav_order_subtitle">Drag ≡ handles on the right to reorder tabs</string>
 </resources>
