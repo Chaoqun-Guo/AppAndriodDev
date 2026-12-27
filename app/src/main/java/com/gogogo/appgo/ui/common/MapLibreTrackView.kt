@@ -103,6 +103,18 @@ enum class TrackMapBasemap(val label: String, val attribution: String) {
     ),
 }
 
+@androidx.compose.runtime.Composable
+fun TrackMapBasemap.localizedLabel(): String = androidx.compose.ui.res.stringResource(
+    when (this) {
+        TrackMapBasemap.OPENTOPO_HIKING -> com.gogogo.appgo.R.string.basemap_hiking
+        TrackMapBasemap.OPENTOPO_HILLSHADE -> com.gogogo.appgo.R.string.basemap_hillshade
+        TrackMapBasemap.OPENTOPO -> com.gogogo.appgo.R.string.basemap_topo
+        TrackMapBasemap.OSM_STANDARD -> com.gogogo.appgo.R.string.basemap_osm
+        TrackMapBasemap.OPENFREEMAP_VECTOR -> com.gogogo.appgo.R.string.basemap_vector
+        TrackMapBasemap.OFFLINE_CANVAS -> com.gogogo.appgo.R.string.basemap_canvas
+    }
+)
+
 private const val REF_SOURCE_ID = "appgo-gpx-ref-source"
 private const val REF_LAYER_ID = "appgo-gpx-ref-layer"
 private const val TRACK_SOURCE_ID = "appgo-gpx-track-source"

@@ -76,6 +76,7 @@ import com.gogogo.appgo.ui.AppUiState
 import com.gogogo.appgo.ui.common.CollapsibleSectionCard
 import com.gogogo.appgo.ui.common.MapLibreTrackView
 import com.gogogo.appgo.ui.common.TrackMapBasemap
+import com.gogogo.appgo.ui.common.localizedLabel
 import com.gogogo.appgo.ui.common.azimuthDirection
 import com.gogogo.appgo.ui.common.formatDistance
 import com.gogogo.appgo.ui.common.formatDuration
@@ -755,7 +756,7 @@ fun HomeScreen(
                 // Pre-trip interactive contour map & route-drawing/measure drawer
                 CollapsibleSectionCard(
                     title = androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.record_map_drawer_title),
-                    subtitle = stringResource(R.string.rec_map_subtitle, setupBasemap.label),
+                    subtitle = stringResource(R.string.rec_map_subtitle, setupBasemap.localizedLabel()),
                     expanded = setupMapExpanded,
                     onToggle = { setupMapExpanded = !setupMapExpanded },
                 ) {
@@ -770,7 +771,7 @@ fun HomeScreen(
                             .forEach { basemap ->
                                 AssistChip(
                                     onClick = { setupBasemap = basemap },
-                                    label = { Text(basemap.label) },
+                                    label = { Text(basemap.localizedLabel()) },
                                     border = if (setupBasemap == basemap) {
                                         BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
                                     } else AssistChipDefaults.assistChipBorder(enabled = true),

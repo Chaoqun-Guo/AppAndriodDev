@@ -104,6 +104,7 @@ import com.gogogo.appgo.ui.common.MapLibreTrackView
 import com.gogogo.appgo.ui.common.OfflineMapPickerDialog
 import com.gogogo.appgo.ui.theme.appSemanticColors
 import com.gogogo.appgo.ui.common.TrackMapBasemap
+import com.gogogo.appgo.ui.common.localizedLabel
 import com.gogogo.appgo.ui.common.formatAltitude
 import com.gogogo.appgo.ui.common.formatDateTime
 import com.gogogo.appgo.ui.common.formatDistance
@@ -214,7 +215,7 @@ internal fun GpxTrackDetailView(
                     TrackMapBasemap.entries.forEach { basemap ->
                         AssistChip(
                             onClick = { selectedBasemap = basemap },
-                            label = { Text(basemap.label) },
+                            label = { Text(basemap.localizedLabel()) },
                             border = if (selectedBasemap == basemap) {
                                 BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
                             } else AssistChipDefaults.assistChipBorder(enabled = true),

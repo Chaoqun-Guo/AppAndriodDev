@@ -508,6 +508,12 @@
     <string name="wx_f_date">日期</string>
     <string name="wx_f_wind_gust">风 %1$s</string>
     <string name="wx_f_gust_short">(阵%1$s)</string>
+    <string name="basemap_hiking">等高线+步道</string>
+    <string name="basemap_hillshade">山体阴影</string>
+    <string name="basemap_topo">地形等高线</string>
+    <string name="basemap_osm">标准地图</string>
+    <string name="basemap_vector">矢量地图</string>
+    <string name="basemap_canvas">离线轨迹图</string>
     <string name="slope_flat">平缓 · 适合行进</string>
     <string name="slope_gentle">缓坡 · 稳步攀升</string>
     <string name="slope_moderate">中坡 · 常规攀登</string>

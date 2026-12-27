@@ -508,6 +508,12 @@
     <string name="wx_f_date">Date</string>
     <string name="wx_f_wind_gust">Wind %1$s</string>
     <string name="wx_f_gust_short"> (g%1$s)</string>
+    <string name="basemap_hiking">Topo + Trails</string>
+    <string name="basemap_hillshade">Hillshade</string>
+    <string name="basemap_topo">Topographic</string>
+    <string name="basemap_osm">Standard OSM</string>
+    <string name="basemap_vector">Vector Map</string>
+    <string name="basemap_canvas">Offline Canvas</string>
     <string name="slope_flat">Gentle · Good to Go</string>
     <string name="slope_gentle">Easy Grade · Steady</string>
     <string name="slope_moderate">Moderate · Climb</string>

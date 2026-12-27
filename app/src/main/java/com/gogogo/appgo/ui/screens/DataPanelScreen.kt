@@ -94,6 +94,7 @@ import com.gogogo.appgo.ui.common.CollapsibleSectionCard
 import com.gogogo.appgo.ui.common.MapLibreTrackView
 import com.gogogo.appgo.ui.common.SensorStatusDot
 import com.gogogo.appgo.ui.common.TrackMapBasemap
+import com.gogogo.appgo.ui.common.localizedLabel
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -882,7 +883,7 @@ fun DataPanelScreen(
                             .forEach { bm ->
                                 AssistChip(
                                     onClick = { mapBasemap = bm },
-                                    label = { Text(bm.label) },
+                                    label = { Text(bm.localizedLabel()) },
                                     border = if (mapBasemap == bm) {
                                         BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
                                     } else AssistChipDefaults.assistChipBorder(enabled = true),
