@@ -294,7 +294,7 @@ fun DataPanelScreen(
                             } else "--"
                             Text(
                                 text = heroAltValue,
-                                style = MaterialTheme.typography.headlineLarge,
+                                style = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary,
                             )
@@ -310,12 +310,12 @@ fun DataPanelScreen(
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         Text(
                             text = stringResource(R.string.panel_lat_label, uiState.currentLatitude?.let { "%.6f".format(it) } ?: "--"),
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                             fontWeight = FontWeight.Medium,
                         )
                         Text(
                             text = stringResource(R.string.panel_lon_label, uiState.currentLongitude?.let { "%.6f".format(it) } ?: "--"),
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                             fontWeight = FontWeight.Medium,
                         )
                         Surface(
@@ -386,8 +386,8 @@ fun DataPanelScreen(
                                 modifier = Modifier
                                     .align(Alignment.BottomEnd)
                                     .padding(6.dp),
-                                shape = RoundedCornerShape(6.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.92f),
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.94f),
                                 border = BorderStroke(0.5.dp, heroChartColors.border),
                             ) {
                                 Text(
@@ -453,7 +453,7 @@ fun DataPanelScreen(
                     }
                     Text(
                         text = speedPressureText,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

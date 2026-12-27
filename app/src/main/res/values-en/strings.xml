@@ -253,6 +253,8 @@
     <string name="baro_adv_rising">Rising %2$s hPa over %1$d min · Weather stabilizing</string>
     <string name="baro_adv_falling">Falling %2$s hPa over %1$d min · Watch clouds &amp; wind</string>
     <string name="baro_adv_storm">Sharp drop %2$s hPa over %1$d min · Consider descending</string>
+    <string name="baro_note_stable">No front detected</string>
+    <string name="baro_note_rising">Weather stabilizing</string>
     <string name="slope_flat">Gentle · Good to Go</string>
     <string name="slope_gentle">Easy Grade · Steady</string>
     <string name="slope_moderate">Moderate · Climb</string>

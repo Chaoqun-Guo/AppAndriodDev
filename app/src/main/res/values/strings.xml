@@ -253,6 +253,8 @@
     <string name="baro_adv_rising">近 %1$d 分钟上升 %2$s hPa，天气趋于稳定</string>
     <string name="baro_adv_falling">约 %1$d 分钟下降 %2$s hPa，天气可能转坏，请留意云层与风速变化</string>
     <string name="baro_adv_storm">约 %1$d 分钟骤降 %2$s hPa，警惕强对流或风暴，建议尽快下撤</string>
+    <string name="baro_note_stable">暂无明显锋面信号</string>
+    <string name="baro_note_rising">天气趋于稳定</string>
     <string name="slope_flat">平缓 · 适合行进</string>
     <string name="slope_gentle">缓坡 · 稳步攀升</string>
     <string name="slope_moderate">中坡 · 常规攀登</string>

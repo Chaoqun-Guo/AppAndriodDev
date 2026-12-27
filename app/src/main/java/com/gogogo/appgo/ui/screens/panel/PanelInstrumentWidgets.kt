@@ -341,8 +341,8 @@ internal fun BarometerTrendSectionCard(
             }
             val cardAdvice = when (trend.level) {
                 BaroTrendLevel.COLLECTING -> stringResource(R.string.baro_adv_collecting)
-                BaroTrendLevel.STABLE -> stringResource(R.string.baro_adv_stable, trend.windowMinutes, "%+.1f".format(trend.deltaHpa ?: 0f))
-                BaroTrendLevel.RISING -> stringResource(R.string.baro_adv_rising, trend.windowMinutes, "%.1f".format(abs(trend.deltaHpa ?: 0f)))
+                BaroTrendLevel.STABLE -> stringResource(R.string.baro_note_stable)
+                BaroTrendLevel.RISING -> stringResource(R.string.baro_note_rising)
                 BaroTrendLevel.FALLING_WARN -> stringResource(R.string.baro_adv_falling, trend.windowMinutes, "%.1f".format(abs(trend.deltaHpa ?: 0f)))
                 BaroTrendLevel.STORM_ALERT -> stringResource(R.string.baro_adv_storm, trend.windowMinutes, "%.1f".format(abs(trend.deltaHpa ?: 0f)))
             }

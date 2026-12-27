@@ -16,7 +16,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -431,26 +434,84 @@ fun WeatherScreen(
                     }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedButton(
-                    onClick = { searchDrawerVisible = !searchDrawerVisible },
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                val searchDesc = stringResource(if (searchDrawerVisible) R.string.wx_collapse else R.string.weather_search_btn)
+                val refreshDesc = stringResource(R.string.action_refresh)
+                Surface(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { searchDrawerVisible = !searchDrawerVisible }
+                        .semantics { contentDescription = searchDesc },
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (searchDrawerVisible) MaterialTheme.colorScheme.primaryContainer
+                    else MaterialTheme.colorScheme.surfaceContainerLowest,
+                    border = BorderStroke(
+                        1.dp,
+                        if (searchDrawerVisible) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                    ),
                 ) {
-                    Text(stringResource(if (searchDrawerVisible) R.string.wx_collapse else R.string.weather_search_btn))
+                    val iconTint = if (searchDrawerVisible) MaterialTheme.colorScheme.onPrimaryContainer
+                    else MaterialTheme.colorScheme.onSurface
+                    Canvas(modifier = Modifier.fillMaxSize().padding(11.dp)) {
+                        val r = size.minDimension * 0.36f
+                        val c = Offset(size.width * 0.42f, size.height * 0.42f)
+                        drawCircle(color = iconTint, radius = r, center = c, style = Stroke(width = 2.dp.toPx()))
+                        drawLine(
+                            color = iconTint,
+                            start = Offset(c.x + r * 0.72f, c.y + r * 0.72f),
+                            end = Offset(size.width * 0.92f, size.height * 0.92f),
+                            strokeWidth = 2.dp.toPx(),
+                            cap = StrokeCap.Round,
+                        )
+                    }
                 }
-                OutlinedButton(
-                    onClick = {
-                        when {
-                            previewLoc != null -> onRefreshPreview()
-                            selectedFavorite != null -> onRefreshFavorite(selectedFavorite.id)
-                            selectedRegion != null -> onRefreshRegion(selectedRegion.regionId)
-                            else -> onRefreshCurrent()
+                Surface(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(enabled = !activeLoading) {
+                            when {
+                                previewLoc != null -> onRefreshPreview()
+                                selectedFavorite != null -> onRefreshFavorite(selectedFavorite.id)
+                                selectedRegion != null -> onRefreshRegion(selectedRegion.regionId)
+                                else -> onRefreshCurrent()
+                            }
                         }
-                    },
-                    enabled = !activeLoading,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        .semantics { contentDescription = refreshDesc },
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) {
-                    Text(if (activeLoading) "..." else stringResource(R.string.action_refresh))
+                    val iconTint = if (activeLoading) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                    else MaterialTheme.colorScheme.onSurface
+                    Canvas(modifier = Modifier.fillMaxSize().padding(11.dp)) {
+                        val stroke = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                        val pad = size.minDimension * 0.1f
+                        val r = (size.minDimension - pad * 2f) / 2f
+                        val cx = size.width / 2f
+                        val cy = size.height / 2f
+                        drawArc(
+                            color = iconTint,
+                            startAngle = -35f,
+                            sweepAngle = 290f,
+                            useCenter = false,
+                            topLeft = Offset(cx - r, cy - r),
+                            size = Size(r * 2f, r * 2f),
+                            style = stroke,
+                        )
+                        // Clean triangular arrow head at the end of the arc (-35 deg = top-right)
+                        val rad = Math.toRadians(-35.0)
+                        val tipX = cx + (r * kotlin.math.cos(rad)).toFloat()
+                        val tipY = cy + (r * kotlin.math.sin(rad)).toFloat()
+                        val arrowPath = Path().apply {
+                            moveTo(tipX + 2.dp.toPx(), tipY + 1.dp.toPx())
+                            lineTo(tipX - 4.5.dp.toPx(), tipY + 0.5.dp.toPx())
+                            lineTo(tipX - 0.5.dp.toPx(), tipY - 4.5.dp.toPx())
+                            close()
+                        }
+                        drawPath(arrowPath, color = iconTint)
+                    }
                 }
             }
         }
@@ -654,10 +715,15 @@ fun WeatherScreen(
                             overflow = TextOverflow.Ellipsis,
                         )
                         val isZh = isZhLocale(androidx.compose.ui.platform.LocalContext.current)
+                        val updatedShort = if (activeSnapshot.updateTimeMillis > 0L) {
+                            val timePart = formatDateTime(activeSnapshot.updateTimeMillis).substringAfterLast(" ")
+                            val offlineTag = if (uiState.isOffline) (if (isZh) " · 离线" else " · Offline") else ""
+                            " · $timePart$offlineTag"
+                        } else ""
                         Text(
                             if (activeLoading && activeSnapshot.updateTimeMillis <= 0L) {
                                 if (isZh) "正在获取天气..." else "Fetching weather..."
-                            } else localizeWxLabel(activeSnapshot.source, isZh),
+                            } else localizeWxLabel(activeSnapshot.source, isZh) + updatedShort,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Medium,
@@ -721,49 +787,43 @@ fun WeatherScreen(
                     )
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        stringResource(
-                            R.string.wx_updated_at,
-                            if (activeSnapshot.updateTimeMillis > 0L) formatDateTime(activeSnapshot.updateTimeMillis)
-                            else stringResource(R.string.wx_not_fetched),
-                        ) +
-                            if (uiState.isOffline && activeSnapshot.updateTimeMillis > 0L) "（离线缓存）" else "",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    when {
-                        previewLoc != null -> {
-                            OutlinedButton(
-                                onClick = onSavePreviewAsFavorite,
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                            ) {
-                                Text("☆ 收藏此地点", style = MaterialTheme.typography.labelSmall)
+                if (previewLoc != null || selectedFavorite != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        when {
+                            previewLoc != null -> {
+                                OutlinedButton(
+                                    onClick = onSavePreviewAsFavorite,
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                ) {
+                                    Text("☆ 收藏此地点", style = MaterialTheme.typography.labelSmall)
+                                }
                             }
-                        }
-                        selectedFavorite != null -> {
-                            Text(
-                                "移除收藏",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.error,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .clickable { onRemoveFavorite(selectedFavorite.id) }
-                                    .padding(horizontal = 6.dp, vertical = 2.dp),
-                            )
+                            selectedFavorite != null -> {
+                                Text(
+                                    "移除收藏",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable { onRemoveFavorite(selectedFavorite.id) }
+                                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                                )
+                            }
                         }
                     }
                 }
-            }
-        }
 
-        // OUTDOOR ADVISORY BANNER
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            advisories.forEach { adv -> WxAdvisoryBanner(adv) }
+                // Inline outdoor advisory banners inside the main weather card (less card fragmentation)
+                if (advisories.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        advisories.forEach { adv -> WxAdvisoryBanner(adv) }
+                    }
+                }
+            }
         }
 
         // 24-HOUR TEMPERATURE CURVE + SCROLLABLE CARDS
@@ -801,22 +861,15 @@ fun WeatherScreen(
                                 activeSnapshot.sunsetTimeText,
                                 nowMin,
                             )
-                            Column(horizontalAlignment = Alignment.End) {
+                            if (countdown != null) {
+                                val isZh = isZhLocale(androidx.compose.ui.platform.LocalContext.current)
                                 Text(
-                                    "🌅 ${activeSnapshot.sunriseTimeText} · 🌇 ${activeSnapshot.sunsetTimeText}",
+                                    localizeDaylightCountdown(countdown.label, isZh),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontWeight = if (countdown.isApproachingSunset) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (countdown.isApproachingSunset) appSemanticColors().warn
+                                    else MaterialTheme.colorScheme.primary,
                                 )
-                                if (countdown != null) {
-                                    val isZh = isZhLocale(androidx.compose.ui.platform.LocalContext.current)
-                                    Text(
-                                        localizeDaylightCountdown(countdown.label, isZh),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = if (countdown.isApproachingSunset) FontWeight.SemiBold else FontWeight.Normal,
-                                        color = if (countdown.isApproachingSunset) appSemanticColors().warn
-                                        else MaterialTheme.colorScheme.primary,
-                                    )
-                                }
                             }
                         }
                     }

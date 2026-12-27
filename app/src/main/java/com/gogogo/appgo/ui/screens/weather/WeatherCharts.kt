@@ -175,24 +175,15 @@ internal fun HourlyTempCurveChart(
                             }
                         }
 
-                        // Optional 0°C freezing reference line when curve crosses freezing point
+                        // Optional 0°C freezing reference line (dashed line drawn behind the curve)
+                        val zeroY = if (crossesZero) padTop + (1f - (0f - minT) / range) * chartH else 0f
                         if (crossesZero) {
-                            val zeroY = padTop + (1f - (0f - minT) / range) * chartH
                             drawLine(
                                 color = rainColor.copy(alpha = 0.65f),
                                 start = Offset(padX, zeroY),
                                 end = Offset(padX + chartW, zeroY),
                                 strokeWidth = 1.2.dp.toPx(),
                                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 4f), 0f),
-                            )
-                            drawChartAnnotationBadge(
-                                textMeasurer = textMeasurer,
-                                text = if (unitSystem == com.gogogo.appgo.model.UnitSystem.IMPERIAL) "32°F" else "0°C",
-                                anchor = Offset(padX + chartW - 14.dp.toPx(), zeroY),
-                                textColor = rainColor,
-                                backgroundColor = chartColors.badgeBg,
-                                placeAbove = true,
-                                verticalGapPx = 3.dp.toPx(),
                             )
                         }
 
@@ -264,6 +255,23 @@ internal fun HourlyTempCurveChart(
                             placeAbove = false,
                             verticalGapPx = 5.dp.toPx(),
                         )
+
+                        // Draw 0°C badge on top at the point furthest from the curve so it never overlaps
+                        if (crossesZero) {
+                            val clearestEntry = validPoints.maxBy { kotlin.math.abs(it.second) }
+                            val badgeX = (padX + (clearestEntry.first / n) * chartW)
+                                .coerceIn(padX + 22.dp.toPx(), padX + chartW - 22.dp.toPx())
+                            val placeAbove = if (clearestEntry.second > 0f) false else (zeroY - padTop) >= 22.dp.toPx()
+                            drawChartAnnotationBadge(
+                                textMeasurer = textMeasurer,
+                                text = if (unitSystem == com.gogogo.appgo.model.UnitSystem.IMPERIAL) "32°F" else "0°C",
+                                anchor = Offset(badgeX, zeroY),
+                                textColor = rainColor,
+                                backgroundColor = chartColors.badgeBg,
+                                placeAbove = placeAbove,
+                                verticalGapPx = 3.dp.toPx(),
+                            )
+                        }
                     }
                 }
 
