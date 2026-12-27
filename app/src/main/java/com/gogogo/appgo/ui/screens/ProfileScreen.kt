@@ -1,5 +1,6 @@
 package com.gogogo.appgo.ui.screens
 
+import android.Manifest
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -44,6 +45,7 @@ import com.gogogo.appgo.ui.screens.profile.OfflineMapSection
 import com.gogogo.appgo.ui.screens.profile.OverviewMetricTile
 import com.gogogo.appgo.ui.screens.profile.PreferencesSectionRows
 import com.gogogo.appgo.ui.screens.profile.ProfileRowDivider
+import com.gogogo.appgo.ui.screens.profile.SafetyCheckInSection
 import com.gogogo.appgo.ui.screens.profile.SettingsGroupSection
 import com.gogogo.appgo.ui.screens.profile.SystemAvailabilitySection
 import com.gogogo.appgo.ui.theme.appSemanticColors
@@ -92,6 +94,7 @@ fun ProfileScreen(
     var offlineMapDrawerExpanded by rememberSaveable { mutableStateOf(false) }
     var accessoriesExpanded by rememberSaveable { mutableStateOf(false) }
     var emergencySectionExpanded by rememberSaveable { mutableStateOf(false) }
+    var safetyCheckInExpanded by rememberSaveable { mutableStateOf(false) }
     var gearChecklistExpanded by rememberSaveable { mutableStateOf(false) }
     var aboutDrawerExpanded by rememberSaveable { mutableStateOf(false) }
     var permissionsDrawerExpanded by rememberSaveable { mutableStateOf(false) }
@@ -229,6 +232,14 @@ fun ProfileScreen(
                 onSmtpUseTlsChange = onSmtpUseTlsChange,
                 onSmtpEnabledChange = onSmtpEnabledChange,
                 onSendTestSmtpEmail = onSendTestSmtpEmail,
+            )
+            ProfileRowDivider()
+            SafetyCheckInSection(
+                expanded = safetyCheckInExpanded,
+                onToggleExpanded = { safetyCheckInExpanded = it },
+                notificationGranted = uiState.permissionStatuses
+                    .firstOrNull { it.permission == Manifest.permission.POST_NOTIFICATIONS }
+                    ?.granted ?: true,
             )
             ProfileRowDivider()
             GearChecklistSection(
