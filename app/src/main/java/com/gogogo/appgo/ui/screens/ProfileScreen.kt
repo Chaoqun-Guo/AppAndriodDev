@@ -41,7 +41,6 @@ import com.gogogo.appgo.ui.screens.profile.BackupDrawerRow
 import com.gogogo.appgo.ui.screens.profile.EmergencyCommsSection
 import com.gogogo.appgo.ui.screens.profile.OfflineMapSection
 import com.gogogo.appgo.ui.screens.profile.OverviewMetricTile
-import com.gogogo.appgo.ui.screens.profile.PermissionsDrawerRow
 import com.gogogo.appgo.ui.screens.profile.PreferencesSectionRows
 import com.gogogo.appgo.ui.screens.profile.ProfileRowDivider
 import com.gogogo.appgo.ui.screens.profile.SettingsGroupSection
@@ -92,6 +91,7 @@ fun ProfileScreen(
     var offlineMapDrawerExpanded by rememberSaveable { mutableStateOf(false) }
     var accessoriesExpanded by rememberSaveable { mutableStateOf(false) }
     var emergencySectionExpanded by rememberSaveable { mutableStateOf(false) }
+    var aboutDrawerExpanded by rememberSaveable { mutableStateOf(false) }
     var permissionsDrawerExpanded by rememberSaveable { mutableStateOf(false) }
     var availabilityDrawerExpanded by rememberSaveable { mutableStateOf(false) }
 
@@ -176,8 +176,16 @@ fun ProfileScreen(
                     label = stringResource(R.string.profile_tile_permissions),
                     value = "$grantedCount/$totalPerms",
                     accentColor = if (grantedCount == totalPerms && totalPerms > 0) sem.safe else sem.warn,
-                    active = permissionsDrawerExpanded,
-                    onClick = { permissionsDrawerExpanded = !permissionsDrawerExpanded },
+                    active = aboutDrawerExpanded && permissionsDrawerExpanded,
+                    onClick = {
+                        val open = !(aboutDrawerExpanded && permissionsDrawerExpanded)
+                        if (open) {
+                            aboutDrawerExpanded = true
+                            permissionsDrawerExpanded = true
+                        } else {
+                            permissionsDrawerExpanded = false
+                        }
+                    },
                 )
             }
         }
@@ -223,35 +231,7 @@ fun ProfileScreen(
             )
         }
 
-        // Group 2: System & Diagnostics (Readiness/Runtime + Permissions + Backup + About)
-        SettingsGroupSection(title = stringResource(R.string.profile_group_diagnostics)) {
-            SystemAvailabilitySection(
-                uiState = uiState,
-                appSessionStartMillis = appSessionStartMillis,
-                expanded = availabilityDrawerExpanded,
-                onToggleExpanded = { availabilityDrawerExpanded = it },
-                onOpenBatterySettings = onOpenBatterySettings,
-            )
-            ProfileRowDivider()
-            PermissionsDrawerRow(
-                uiState = uiState,
-                permissionsExpanded = permissionsDrawerExpanded,
-                onTogglePermissions = { permissionsDrawerExpanded = it },
-                onRequestSinglePermission = onRequestSinglePermission,
-                onOpenAppSettings = onOpenAppSettings,
-                onOpenBatterySettings = onOpenBatterySettings,
-            )
-            ProfileRowDivider()
-            BackupDrawerRow(
-                uiState = uiState,
-                onExportBackupToUri = onExportBackupToUri,
-                onRestoreBackupFromUri = onRestoreBackupFromUri,
-            )
-            ProfileRowDivider()
-            AboutSection()
-        }
-
-        // Group 3: Preferences (Appearance & Outdoor Safety + Bottom Nav Order)
+        // Group 2: Preferences (placed above System & Diagnostics for quick access)
         SettingsGroupSection(title = stringResource(R.string.profile_group_preferences)) {
             PreferencesSectionRows(
                 uiState = uiState,
@@ -266,6 +246,34 @@ fun ProfileScreen(
                 onPanelRefreshIntervalChange = onPanelRefreshIntervalChange,
                 onReorderBottomNav = onReorderBottomNav,
                 onResetBottomNavOrder = onResetBottomNavOrder,
+            )
+        }
+
+        // Group 3: System & Diagnostics (Readiness/Runtime + Backup + About incl. Permissions)
+        SettingsGroupSection(title = stringResource(R.string.profile_group_diagnostics)) {
+            SystemAvailabilitySection(
+                uiState = uiState,
+                appSessionStartMillis = appSessionStartMillis,
+                expanded = availabilityDrawerExpanded,
+                onToggleExpanded = { availabilityDrawerExpanded = it },
+                onOpenBatterySettings = onOpenBatterySettings,
+            )
+            ProfileRowDivider()
+            BackupDrawerRow(
+                uiState = uiState,
+                onExportBackupToUri = onExportBackupToUri,
+                onRestoreBackupFromUri = onRestoreBackupFromUri,
+            )
+            ProfileRowDivider()
+            AboutSection(
+                uiState = uiState,
+                expanded = aboutDrawerExpanded,
+                onToggleExpanded = { aboutDrawerExpanded = it },
+                permissionsExpanded = permissionsDrawerExpanded,
+                onTogglePermissions = { permissionsDrawerExpanded = it },
+                onRequestSinglePermission = onRequestSinglePermission,
+                onOpenAppSettings = onOpenAppSettings,
+                onOpenBatterySettings = onOpenBatterySettings,
             )
         }
 

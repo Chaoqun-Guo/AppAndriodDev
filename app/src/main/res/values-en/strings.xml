@@ -475,4 +475,5 @@
     <string name="profile_group_outdoor_safety">Outdoor &amp; Safety</string>
     <string name="profile_group_diagnostics">System &amp; Diagnostics</string>
     <string name="profile_group_preferences">Preferences</string>
+    <string name="profile_about_subtitle_perms">v0.4.0 · Permissions %1$d/%2$d · Offline-First</string>
 </resources>
