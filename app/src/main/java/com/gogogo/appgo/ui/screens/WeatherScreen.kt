@@ -1098,6 +1098,77 @@ fun WeatherScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+
+            // Offline Golden Hour / Blue Hour & headlamp cutoff window
+            val activeCoords = previewLoc?.let { it.latitude to it.longitude }
+                ?: selectedFavorite?.let { it.latitude to it.longitude }
+                ?: selectedRegion?.let { it.latitude to it.longitude }
+                ?: uiState.currentLatitude?.let { lat ->
+                    uiState.currentLongitude?.let { lon -> lat to lon }
+                }
+            if (activeCoords != null) {
+                val daylightWin = remember(activeCoords) {
+                    com.gogogo.appgo.domain.weather.DaylightWindowCalculator.compute(
+                        latitudeDeg = activeCoords.first,
+                        longitudeDeg = activeCoords.second,
+                    )
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        stringResource(R.string.daylight_win_title),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        stringResource(
+                            R.string.daylight_win_total,
+                            daylightWin.daylightMinutes / 60,
+                            daylightWin.daylightMinutes % 60,
+                        ),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    WxDetailCell(
+                        Modifier.weight(1f),
+                        stringResource(R.string.daylight_dawn_lbl),
+                        daylightWin.formatClock(daylightWin.civilDawnMillis),
+                    )
+                    WxDetailCell(
+                        Modifier.weight(1f),
+                        stringResource(R.string.daylight_golden_am_lbl),
+                        "${daylightWin.formatClock(daylightWin.sunriseMillis)}–${daylightWin.formatClock(daylightWin.morningGoldenEndMillis)}",
+                    )
+                    WxDetailCell(
+                        Modifier.weight(1f),
+                        stringResource(R.string.daylight_noon_lbl),
+                        "${daylightWin.formatClock(daylightWin.solarNoonMillis)} (${"%.0f".format(daylightWin.solarNoonElevationDeg)}°)",
+                    )
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    WxDetailCell(
+                        Modifier.weight(1f),
+                        stringResource(R.string.daylight_golden_pm_lbl),
+                        "${daylightWin.formatClock(daylightWin.eveningGoldenStartMillis)}–${daylightWin.formatClock(daylightWin.sunsetMillis)}",
+                    )
+                    WxDetailCell(
+                        Modifier.weight(1f),
+                        stringResource(R.string.daylight_dusk_lbl),
+                        daylightWin.formatClock(daylightWin.civilDuskMillis),
+                    )
+                }
+                Text(
+                    stringResource(R.string.daylight_win_note),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
 
         // COLLAPSIBLE 7-DAY FORECAST (DEFAULT: COLLAPSED)

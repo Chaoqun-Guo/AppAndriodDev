@@ -846,4 +846,12 @@
     <string name="batch_repair_running">正在原子写入…</string>
     <string name="batch_repair_summary">已修复 %1$d 条轨迹：平滑 %2$d 个海拔毛刺，清理 %3$d 个飞点/重复点。</string>
     <string name="batch_repair_done_btn">完成并刷新</string>
+    <string name="daylight_win_title">黄金/蓝调与安全光线窗口（离线）</string>
+    <string name="daylight_win_total">日照 %1$dh %2$02dm</string>
+    <string name="daylight_dawn_lbl">晨光蓝调</string>
+    <string name="daylight_golden_am_lbl">清晨黄金时刻</string>
+    <string name="daylight_noon_lbl">正午太阳高度</string>
+    <string name="daylight_golden_pm_lbl">傍晚黄金时刻</string>
+    <string name="daylight_dusk_lbl">入夜头灯线</string>
+    <string name="daylight_win_note">按当地太阳仰角离线计算（±6° 民用晨昏蒙影 / 0°–6° 黄金时刻）。</string>
 </resources>

@@ -68,6 +68,22 @@ class TrackCleanerTest {
     }
 
     @Test
+    fun bimodalCorruptedTrackDoesNotErasePositiveOutdoorPoints() {
+        val t = 1_798_000_000_000L
+        // Mirrors heavily corrupted indoor track where -180m outnumbers +45m fixes
+        val alts = listOf(
+            44.3, 43.0, -179.5, -180.1, -181.3, -183.3, 101.3, -182.4, -182.9, -182.2,
+            44.5, 39.8, 38.5, -183.8, 44.9, 46.1, -183.7, -182.8, 47.3, -182.8, -184.8, -182.9, 43.0,
+        )
+        val pts = alts.mapIndexed { idx, alt ->
+            GpsTrackPoint(39.9000 + idx * 0.0002, 116.3000, alt, t + idx * 10_000L, 1.5)
+        }
+        val res = TrackCleaner.clean(pts)
+        // Must NOT wipe out the valid +45m..+101m readings down to -180m
+        assertTrue(res.cleanedPoints.maxOf { it.altitudeMeters!! } >= 45.0)
+    }
+
+    @Test
     fun doesNotAlterLegitimateSteadyMountainClimb() {
         val t = 1_798_000_000_000L
         val pts = (0 until 20).map { i ->

@@ -80,9 +80,16 @@ object TrackCleaner {
         val nonZeroAlts = alts.filterNotNull().filter { abs(it) > 0.05 }
 
         // Pass A: Track-wide robust Hampel/MAD check catches long cold-start/indoor altitude bursts
-        // (e.g., 15+ consecutive -180m samples) while leaving steady climbs & real depressions untouched.
+        // (e.g., 15+ consecutive -180m samples) while leaving steady climbs, real depressions, and
+        // heavily bimodal corrupted tracks (where negative median would erase valid >0m fixes) safe.
         if (nonZeroAlts.size >= 8) {
             val globalMed = median(nonZeroAlts)
+            val positiveFrac = nonZeroAlts.count { it > 0.0 }.toDouble() / nonZeroAlts.size.toDouble()
+            val isBimodalNegativeGlitch = globalMed < -50.0 && positiveFrac >= 0.25
+            if (isBimodalNegativeGlitch) {
+                // Too corrupted to safely auto-correct without an external DEM reference; preserve raw values.
+                return points to 0
+            }
             val globalMad = median(nonZeroAlts.map { abs(it - globalMed) })
             val globalThreshold = maxOf(MIN_GLOBAL_BURST_METERS, ALT_MAD_FACTOR * globalMad)
             for (i in points.indices) {

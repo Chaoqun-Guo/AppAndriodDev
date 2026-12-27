@@ -846,4 +846,12 @@
     <string name="batch_repair_running">Writing atomically…</string>
     <string name="batch_repair_summary">Repaired %1$d track(s): smoothed %2$d altitude glitches, removed %3$d jumps/dupes.</string>
     <string name="batch_repair_done_btn">Done &amp; Refresh</string>
+    <string name="daylight_win_title">Golden / Blue Hour &amp; Daylight (Offline)</string>
+    <string name="daylight_win_total">%1$dh %2$02dm daylight</string>
+    <string name="daylight_dawn_lbl">Civil Dawn</string>
+    <string name="daylight_golden_am_lbl">AM Golden Hr</string>
+    <string name="daylight_noon_lbl">Solar Noon</string>
+    <string name="daylight_golden_pm_lbl">PM Golden Hr</string>
+    <string name="daylight_dusk_lbl">Headlamp Dusk</string>
+    <string name="daylight_win_note">Computed offline from solar elevation (-6° civil twilight / 0°–6° golden hour).</string>
 </resources>
