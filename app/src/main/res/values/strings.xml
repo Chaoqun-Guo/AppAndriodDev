@@ -66,7 +66,7 @@
     <string name="settings_appearance_safety_title">外观与户外安全</string>
 
     <!-- Profile Hub (i18n wave 1) -->
-    <string name="profile_version_badge">v0.4.0 · 离线优先</string>
+    <string name="profile_version_badge">v0.5.0 · 离线优先</string>
     <string name="profile_tile_offline_maps">离线地图</string>
     <string name="profile_tile_accessories">心率带</string>
     <string name="profile_tile_emergency">应急通讯</string>
@@ -82,7 +82,7 @@
     <string name="profile_group_system">系统与个性化</string>
     <string name="profile_group_about">应用信息</string>
     <string name="profile_about_title">关于 AppGo</string>
-    <string name="profile_about_subtitle">v0.4.0 · 开源国际技术栈 · 零广告零追踪</string>
+    <string name="profile_about_subtitle">v0.5.0 · 开源国际技术栈 · 零广告零追踪</string>
     <string name="profile_offline_search_label">搜索城市 / 山峰</string>
     <string name="profile_offline_search_action">搜索</string>
     <string name="profile_offline_pause_all">暂停全部</string>
@@ -737,5 +737,4 @@
     <string name="profile_group_outdoor_safety">户外准备</string>
     <string name="profile_group_diagnostics">数据与系统</string>
     <string name="profile_group_preferences">偏好设置</string>
-    <string name="profile_about_subtitle_perms">v0.4.0 · 权限 %1$d/%2$d · 离线优先</string>
 </resources>
