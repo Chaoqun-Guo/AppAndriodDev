@@ -991,17 +991,10 @@ fun WeatherScreen(
                 val ts = if (activeSnapshot.updateTimeMillis > 0L) activeSnapshot.updateTimeMillis else System.currentTimeMillis()
                 MoonPhaseCalculator.compute(ts)
             }
-            val golden = MoonPhaseCalculator.formatGoldenHourWindow(activeSnapshot.sunriseTimeText, activeSnapshot.sunsetTimeText)
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 WxDetailCell(Modifier.weight(1f), stringResource(R.string.wx_lbl_moon), "${moonInfo.emoji} ${moonInfo.phaseName} ${moonInfo.illuminationPercent}%")
-                WxDetailCell(Modifier.weight(1f), stringResource(R.string.wx_lbl_golden_am), golden?.first ?: "--")
-                WxDetailCell(Modifier.weight(1f), stringResource(R.string.wx_lbl_golden_pm), golden?.second ?: "--")
+                WxDetailCell(Modifier.weight(1.4f), stringResource(R.string.wx_night_hint_lbl), moonInfo.nightHikeHint)
             }
-            Text(
-                stringResource(R.string.wx_night_ref, moonInfo.nightHikeHint),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
 
             // Offline Summit Temperature & Wind-Chill Estimator
             val baseTemp = activeSnapshot.temperatureC

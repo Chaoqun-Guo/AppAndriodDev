@@ -136,9 +136,11 @@ internal fun GpxTrackDetailView(
     sunsetTimeText: String? = null,
     onUpdateWaypoint: (Int, String, com.gogogo.appgo.model.WaypointCategory, String) -> Unit = { _, _, _, _ -> },
     onDeleteWaypoint: (Int) -> Unit = {},
+    onDemCalibrated: () -> Unit = {},
 ) {
     val cleanPreview = remember(detail.points) { TrackCleaner.clean(detail.points) }
     var confirmCleanVisible by remember { mutableStateOf(false) }
+    var demDialogVisible by remember { mutableStateOf(false) }
     var trimDialogVisible by remember { mutableStateOf(false) }
     var trimRange by remember(detail.fileName) { mutableStateOf(0f..1f) }
     var selectedBasemap by rememberSaveable { mutableStateOf(TrackMapBasemap.OPENTOPO_HIKING) }
@@ -856,6 +858,12 @@ internal fun GpxTrackDetailView(
                     )
                 }
             }
+            OutlinedButton(
+                onClick = { demDialogVisible = true },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.dem_cal_open_btn), style = MaterialTheme.typography.labelMedium)
+            }
             if (offlineMapStatus.isNotBlank()) {
                 Text(
                     offlineMapStatus,
@@ -1012,6 +1020,15 @@ internal fun GpxTrackDetailView(
             dismissButton = {
                 OutlinedButton(onClick = { confirmCleanVisible = false }) { Text(stringResource(R.string.action_cancel)) }
             },
+        )
+    }
+
+    if (demDialogVisible) {
+        com.gogogo.appgo.ui.screens.history.DemAltitudeDialog(
+            detail = detail,
+            unitSystem = unitSystem,
+            onApplied = onDemCalibrated,
+            onDismiss = { demDialogVisible = false },
         )
     }
 

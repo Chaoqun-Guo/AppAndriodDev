@@ -854,4 +854,16 @@
     <string name="daylight_golden_pm_lbl">PM Golden Hr</string>
     <string name="daylight_dusk_lbl">Headlamp Dusk</string>
     <string name="daylight_win_note">Computed offline from solar elevation (-6° civil twilight / 0°–6° golden hour).</string>
+    <string name="wx_night_hint_lbl">Night Hike Light</string>
+    <string name="dem_cal_open_btn">Calibrate Track Elevation via DEM</string>
+    <string name="dem_cal_title">DEM Elevation Calibration</string>
+    <string name="dem_cal_subtitle">Checks cached Terrarium Z12 &amp; offline DEM grids first. Replaces only elevation; coordinates, timestamps &amp; HR stay intact.</string>
+    <string name="dem_cal_loading">Looking up terrain elevation…</string>
+    <string name="dem_cal_no_local_cache">No local DEM tiles cached for this track yet. Fetch open-source Terrarium Z12 tiles once for permanent offline use.</string>
+    <string name="dem_cal_none_even_online">Unable to fetch DEM elevation for this area. Check your connection and try again.</string>
+    <string name="dem_cal_fetch_online_btn">Fetch DEM Tiles &amp; Preview</string>
+    <string name="dem_cal_fetch_remaining_btn">Fetch Remaining Points Online</string>
+    <string name="dem_cal_coverage">Matched %1$d / %2$d pts (%3$d offline · %4$d fetched)</string>
+    <string name="dem_cal_apply_btn">Apply</string>
+    <string name="dem_cal_save_error">Failed to save calibrated GPX file</string>
 </resources>

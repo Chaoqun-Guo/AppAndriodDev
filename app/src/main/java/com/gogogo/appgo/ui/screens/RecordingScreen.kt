@@ -218,6 +218,10 @@ fun RecordingScreen(
             onDownloadOfflineMap = onDownloadTrailOfflineMap,
             onShare = { onShareFile(activeDetail.fileName) },
             onCleanTrack = { onCleanTrack(activeDetail.fileName) },
+            onDemCalibrated = {
+                onOpenDetail(activeDetail.fileName)
+                onRefreshFiles()
+            },
             onTrimTrack = { startFrac, endFrac -> onTrimTrack(activeDetail.fileName, startFrac, endFrac) },
             onSharePoster = { onSharePoster(activeDetail) },
             onExport = {
