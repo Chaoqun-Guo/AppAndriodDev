@@ -458,4 +458,6 @@
     <string name="profile_offroute_threshold_label">偏航阈值(10~200m)</string>
     <string name="profile_gps_refresh_label">定位刷新(秒)</string>
     <string name="profile_nav_order_subtitle">按住右侧 ≡ 拖动即可调整标签页顺序</string>
+    <string name="about_stack_summary">• 地图渲染：MapLibre Native (OpenGL ES)\n• 户外底图：OpenTopoMap 等高线 / Waymarked Trails 步道 / OSM / OpenFreeMap\n• 气象与地名：Open-Meteo（开源免费 API，无需 Key）\n• 凭据安全：Android Keystore AES-256-GCM\n• 外设与语音：原生 BluetoothGatt (0x180D) 与 TextToSpeech</string>
+    <string name="about_privacy_promise">隐私承诺：零广告、零埋点追踪，基于开源与系统原生能力构建。所有轨迹与收藏数据仅存储在你的设备本地。</string>
 </resources>

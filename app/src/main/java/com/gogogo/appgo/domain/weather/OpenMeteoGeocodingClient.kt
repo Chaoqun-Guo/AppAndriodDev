@@ -24,7 +24,7 @@ data class WeatherLocationResult(
 }
 
 /**
- * Open-source European geocoding search via Open-Meteo (no API key, no Chinese SDKs).
+ * Open-source geocoding search via Open-Meteo (no API key, open stack).
  */
 object OpenMeteoGeocodingClient {
     private const val BASE_URL = "https://geocoding-api.open-meteo.com/v1/search"

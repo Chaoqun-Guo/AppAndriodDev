@@ -12,7 +12,7 @@ import javax.net.ssl.HttpsURLConnection
 
 /**
  * Lightweight open-source elevation lookup backed by Open-Meteo Elevation API (Copernicus 90m DEM).
- * Free, no API key required, zero Chinese commercial SDKs.
+ * Free, no API key required, zero third-party commercial SDKs.
  */
 object OpenMeteoElevationClient {
 

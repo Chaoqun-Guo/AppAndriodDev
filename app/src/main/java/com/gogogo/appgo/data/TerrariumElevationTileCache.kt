@@ -20,7 +20,7 @@ data class ElevationLookupResult(
  * High-resolution local cache for AWS Open Data Terrarium PNG Raster-DEM tiles.
  * At Z12 (~24m/px at 40°N), each ~80KB tile covers ~7.7km x 7.7km and enables
  * sub-second, 100% offline ridge/gully elevation lookup once fetched.
- * Zero API key, zero Chinese commercial SDKs.
+ * Zero API key, zero third-party commercial SDKs.
  */
 object TerrariumElevationTileCache {
     private const val DIR_NAME = "terrarium_dem"

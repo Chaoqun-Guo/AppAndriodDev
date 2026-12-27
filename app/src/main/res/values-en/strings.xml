@@ -458,4 +458,6 @@
     <string name="profile_offroute_threshold_label">Off-Route(10~200m)</string>
     <string name="profile_gps_refresh_label">GPS Refresh(s)</string>
     <string name="profile_nav_order_subtitle">Drag ≡ handles on the right to reorder tabs</string>
+    <string name="about_stack_summary">• Map Engine: MapLibre Native (OpenGL ES)\n• Basemaps: OpenTopoMap / Waymarked Trails / OSM / OpenFreeMap\n• Weather &amp; Geocoding: Open-Meteo (open-source API, no key)\n• Secrets: Android Keystore AES-256-GCM\n• Sensors &amp; Voice: Native BluetoothGatt (0x180D) &amp; TextToSpeech</string>
+    <string name="about_privacy_promise">Privacy: zero ads, zero tracking, built on open-source and native Android APIs. All tracks and favorites stay locally on your device.</string>
 </resources>

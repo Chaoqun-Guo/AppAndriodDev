@@ -22,7 +22,7 @@ data class SlippyTileCoord(
 /**
  * Pure Kotlin decoder for open-source Mapzen / AWS Open Data Terrarium PNG Raster-DEM tiles.
  * Formula: elevationMeters = (R * 256 + G + B / 256) - 32768
- * Zero API key required, zero Chinese commercial SDKs.
+ * Zero API key required, zero third-party commercial SDKs.
  */
 object TerrariumDemDecoder {
 

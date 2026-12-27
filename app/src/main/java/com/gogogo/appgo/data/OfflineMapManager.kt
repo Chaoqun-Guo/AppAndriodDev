@@ -243,7 +243,7 @@ object OfflineMapEstimator {
 /**
  * Wraps MapLibre Native OfflineManager so downloaded regions work
  * seamlessly across DataPanel minimap, live Record map, History track view,
- * and dedicated offline region preview with zero API keys and zero Chinese SDKs.
+ * and dedicated offline region preview with zero API keys and open-source stack.
  */
 class OfflineMapManager(private val context: Context) {
 
