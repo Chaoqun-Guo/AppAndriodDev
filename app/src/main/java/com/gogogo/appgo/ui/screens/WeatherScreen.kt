@@ -394,9 +394,9 @@ fun WeatherScreen(
                 modifier = Modifier
                     .weight(1f)
                     .padding(end = 8.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(com.gogogo.appgo.ui.theme.AppRadii.MD))
                     .clickable { locationSheetVisible = true },
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(com.gogogo.appgo.ui.theme.AppRadii.MD),
                 color = MaterialTheme.colorScheme.surfaceContainerLowest,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             ) {
@@ -539,7 +539,7 @@ fun WeatherScreen(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = com.gogogo.appgo.ui.theme.AppDimensions.TonalCard),
             ) {
                 Column(
                     modifier = Modifier
@@ -665,9 +665,9 @@ fun WeatherScreen(
         // HERO WEATHER CARD
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(com.gogogo.appgo.ui.theme.AppRadii.LG),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = com.gogogo.appgo.ui.theme.AppDimensions.TonalCard),
         ) {
             Column(
                 modifier = Modifier
@@ -832,7 +832,7 @@ fun WeatherScreen(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = com.gogogo.appgo.ui.theme.AppDimensions.TonalCard),
             ) {
                 Column(
                     modifier = Modifier

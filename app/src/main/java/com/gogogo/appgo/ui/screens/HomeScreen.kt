@@ -229,7 +229,7 @@ fun HomeScreen(
                 if (uiState.gpsLogCurrentFile != null) {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(com.gogogo.appgo.ui.theme.AppRadii.MD),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
                     ) {
                         Row(
@@ -552,9 +552,9 @@ fun HomeScreen(
                 // OUTDOOR SAMPLING SCENE PRESETS CARD
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(com.gogogo.appgo.ui.theme.AppRadii.LG),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = com.gogogo.appgo.ui.theme.AppDimensions.TonalCard),
                 ) {
                     Column(
                         modifier = Modifier
@@ -796,6 +796,49 @@ fun HomeScreen(
                             .clip(RoundedCornerShape(12.dp)),
                     )
                 }
+
+                // Compact pre-hike readiness summary strip
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(com.gogogo.appgo.ui.theme.AppRadii.MD))
+                        .clickable { onOpenOfflineMaps() },
+                    shape = RoundedCornerShape(com.gogogo.appgo.ui.theme.AppRadii.MD),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                ) {
+                    val sem = appSemanticColors()
+                    val hasMaps = uiState.offlineRegions.isNotEmpty()
+                    val gpsLabel = if (uiState.hasLocationFix && uiState.locationAccuracyMeters != null) {
+                        stringResource(R.string.rec_prehike_gps_ok, uiState.locationAccuracyMeters.toInt())
+                    } else stringResource(R.string.rec_prehike_gps_wait)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = if (hasMaps) stringResource(R.string.rec_prehike_maps_ok, uiState.offlineRegions.size)
+                            else stringResource(R.string.rec_prehike_maps_none),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = if (hasMaps) sem.safe else sem.warn,
+                        )
+                        Text(
+                            text = gpsLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (uiState.hasLocationFix) MaterialTheme.colorScheme.onSurfaceVariant else sem.warn,
+                        )
+                        uiState.batteryPercent?.let { pct ->
+                            Text(
+                                text = stringResource(R.string.rec_prehike_battery, pct),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (pct <= 20) sem.danger else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -835,11 +878,11 @@ fun HomeScreen(
                 }
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(com.gogogo.appgo.ui.theme.AppRadii.LG),
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
                     ),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = com.gogogo.appgo.ui.theme.AppDimensions.TonalCard),
                 ) {
                     Column(
                         modifier = Modifier

@@ -448,7 +448,7 @@ fun OfflineRegionPreviewDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .clip(RoundedCornerShape(14.dp)),
+                        .clip(RoundedCornerShape(com.gogogo.appgo.ui.theme.AppRadii.MD)),
                 ) {
                     AndroidView(
                         factory = { mapView },

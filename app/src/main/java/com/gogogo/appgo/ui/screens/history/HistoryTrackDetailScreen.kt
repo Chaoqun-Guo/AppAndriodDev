@@ -180,9 +180,9 @@ internal fun GpxTrackDetailView(
         // Core Hero Metrics
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(com.gogogo.appgo.ui.theme.AppRadii.LG),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = com.gogogo.appgo.ui.theme.AppDimensions.TonalCard),
         ) {
             Row(
                 modifier = Modifier
@@ -200,9 +200,9 @@ internal fun GpxTrackDetailView(
         // Track Map Card
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(com.gogogo.appgo.ui.theme.AppRadii.LG),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = com.gogogo.appgo.ui.theme.AppDimensions.TonalCard),
         ) {
             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
@@ -706,7 +706,7 @@ internal fun GpxTrackDetailView(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp),
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(com.gogogo.appgo.ui.theme.AppRadii.MD),
         ) {
             Text(stringResource(R.string.history_set_nav_ref), fontWeight = FontWeight.Bold)
         }

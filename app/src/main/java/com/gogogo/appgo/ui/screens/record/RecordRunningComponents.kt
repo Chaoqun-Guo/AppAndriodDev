@@ -355,7 +355,7 @@ internal fun RecordRunningLayout(
             val sem = appSemanticColors()
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(com.gogogo.appgo.ui.theme.AppRadii.MD),
                 colors = CardDefaults.cardColors(containerColor = sem.safeBg),
             ) {
                 Text(
@@ -393,11 +393,11 @@ internal fun RecordRunningLayout(
         // Compact Core Metrics Card
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(com.gogogo.appgo.ui.theme.AppRadii.LG),
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
             ),
-            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = com.gogogo.appgo.ui.theme.AppDimensions.TonalCard),
         ) {
             Column(
                 modifier = Modifier
@@ -580,7 +580,7 @@ internal fun RecordRunningLayout(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(54.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(com.gogogo.appgo.ui.theme.AppRadii.MD))
                     .combinedClickable(
                         onClick = {},
                         onLongClick = { touchLocked = false },

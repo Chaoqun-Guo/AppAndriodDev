@@ -105,7 +105,7 @@
     <string name="record_map_drawer_title">等高线地图与划线测距</string>
     <string name="record_corridor_cache_btn">沿路线一键缓存离线地图（约 %1$s MB · 含等高线）</string>
     <string name="history_title">历史记录</string>
-    <string name="history_merge_btn">合并轨迹</string>
+    <string name="history_merge_btn">合并</string>
     <string name="history_trim_btn">裁剪轨迹</string>
     <string name="history_poster_btn">生成轨迹海报</string>
     <string name="history_clean_btn">清理飞点</string>
@@ -129,8 +129,8 @@
     <string name="history_done">完成</string>
     <string name="history_search_placeholder">搜索轨迹名称或地点...</string>
     <string name="history_sort_latest">最新</string>
-    <string name="history_sort_distance">里程最长</string>
-    <string name="history_sort_gain">爬升最高</string>
+    <string name="history_sort_distance">距离</string>
+    <string name="history_sort_gain">爬升</string>
     <string name="record_sampling_title">户外采样策略</string>
 
     <!-- Wave 4 i18n: Recovery dialog, Undo snackbar, SOS dialog, Battery & Diagnostics -->
@@ -255,6 +255,11 @@
     <string name="baro_adv_storm">约 %1$d 分钟骤降 %2$s hPa，警惕强对流或风暴，建议尽快下撤</string>
     <string name="baro_note_stable">暂无明显锋面信号</string>
     <string name="baro_note_rising">天气趋于稳定</string>
+    <string name="rec_prehike_maps_ok">离线地图 · %1$d 个</string>
+    <string name="rec_prehike_maps_none">离线地图 · 未缓存</string>
+    <string name="rec_prehike_battery">电量 %1$d%%</string>
+    <string name="rec_prehike_gps_ok">GPS ±%1$dm</string>
+    <string name="rec_prehike_gps_wait">等待定位</string>
     <string name="slope_flat">平缓 · 适合行进</string>
     <string name="slope_gentle">缓坡 · 稳步攀升</string>
     <string name="slope_moderate">中坡 · 常规攀登</string>

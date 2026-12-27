@@ -294,7 +294,7 @@ fun RecordingScreen(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = com.gogogo.appgo.ui.theme.AppDimensions.TonalCard),
             ) {
                 Row(
                     modifier = Modifier
@@ -471,7 +471,7 @@ fun RecordingScreen(
             }
         }
 
-        if (uiState.historyStatus.isNotBlank()) {
+        if (uiState.historyStatus.isNotBlank() && !uiState.historyStatus.startsWith("已选中 ")) {
             Text(
                 uiState.historyStatus,
                 style = MaterialTheme.typography.bodySmall,
@@ -815,54 +815,63 @@ fun RecordingScreen(
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                    val compact = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
+                                    val compact = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                                    val btnShape = RoundedCornerShape(AppRadii.Control)
+                                    val btnHeight = com.gogogo.appgo.ui.theme.AppDimensions.CompactButtonHeight
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     ) {
                                         OutlinedButton(
-                                            modifier = Modifier.weight(1f),
+                                            modifier = Modifier.weight(1f).height(btnHeight),
+                                            shape = btnShape,
                                             contentPadding = compact,
                                             onClick = { onResumeFile(item.name) },
-                                        ) { Text(stringResource(R.string.action_resume), maxLines = 1) }
+                                        ) { Text(stringResource(R.string.action_resume), style = MaterialTheme.typography.labelLarge, maxLines = 1) }
                                         OutlinedButton(
-                                            modifier = Modifier.weight(1f),
+                                            modifier = Modifier.weight(1f).height(btnHeight),
+                                            shape = btnShape,
                                             contentPadding = compact,
                                             onClick = { onUseAsReferenceRoute(item.name) },
-                                        ) { Text(stringResource(R.string.action_set_ref), maxLines = 1) }
+                                        ) { Text(stringResource(R.string.action_set_ref), style = MaterialTheme.typography.labelLarge, maxLines = 1) }
                                         OutlinedButton(
-                                            modifier = Modifier.weight(1f),
+                                            modifier = Modifier.weight(1f).height(btnHeight),
+                                            shape = btnShape,
                                             contentPadding = compact,
                                             onClick = {
                                                 renameDialogInput = item.name.removeSuffix(".gpx")
                                                 pendingRenameFile = item.name
                                             },
-                                        ) { Text(stringResource(R.string.action_rename), maxLines = 1) }
+                                        ) { Text(stringResource(R.string.action_rename), style = MaterialTheme.typography.labelLarge, maxLines = 1) }
                                     }
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     ) {
                                         OutlinedButton(
-                                            modifier = Modifier.weight(1f),
+                                            modifier = Modifier.weight(1f).height(btnHeight),
+                                            shape = btnShape,
                                             contentPadding = compact,
                                             onClick = { onShareFile(item.name) },
-                                        ) { Text(stringResource(R.string.action_share), maxLines = 1) }
+                                        ) { Text(stringResource(R.string.action_share), style = MaterialTheme.typography.labelLarge, maxLines = 1) }
                                         OutlinedButton(
-                                            modifier = Modifier.weight(1f),
+                                            modifier = Modifier.weight(1f).height(btnHeight),
+                                            shape = btnShape,
                                             contentPadding = compact,
                                             onClick = {
                                                 pendingExportFile = item.name
                                                 exportDocumentLauncher.launch(item.name)
                                             },
-                                        ) { Text(stringResource(R.string.action_export), maxLines = 1) }
+                                        ) { Text(stringResource(R.string.action_export), style = MaterialTheme.typography.labelLarge, maxLines = 1) }
                                         OutlinedButton(
-                                            modifier = Modifier.weight(1f),
+                                            modifier = Modifier.weight(1f).height(btnHeight),
+                                            shape = btnShape,
                                             contentPadding = compact,
                                             onClick = { pendingDeleteFile = item.name },
                                         ) {
                                             Text(
                                                 stringResource(R.string.action_delete),
+                                                style = MaterialTheme.typography.labelLarge,
                                                 color = MaterialTheme.colorScheme.error,
                                                 maxLines = 1,
                                             )

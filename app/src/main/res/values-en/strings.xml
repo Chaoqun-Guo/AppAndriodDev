@@ -255,6 +255,11 @@
     <string name="baro_adv_storm">Sharp drop %2$s hPa over %1$d min · Consider descending</string>
     <string name="baro_note_stable">No front detected</string>
     <string name="baro_note_rising">Weather stabilizing</string>
+    <string name="rec_prehike_maps_ok">Maps · %1$d cached</string>
+    <string name="rec_prehike_maps_none">Maps · None</string>
+    <string name="rec_prehike_battery">Bat %1$d%%</string>
+    <string name="rec_prehike_gps_ok">GPS ±%1$dm</string>
+    <string name="rec_prehike_gps_wait">GPS…</string>
     <string name="slope_flat">Gentle · Good to Go</string>
     <string name="slope_gentle">Easy Grade · Steady</string>
     <string name="slope_moderate">Moderate · Climb</string>

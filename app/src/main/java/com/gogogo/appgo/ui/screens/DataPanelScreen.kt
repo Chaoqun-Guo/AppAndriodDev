@@ -222,13 +222,15 @@ fun DataPanelScreen(
             }
             OutlinedButton(
                 onClick = onOpenSosDialog,
+                modifier = Modifier.height(com.gogogo.appgo.ui.theme.AppDimensions.CompactButtonHeight),
+                shape = RoundedCornerShape(com.gogogo.appgo.ui.theme.AppRadii.Pill),
                 border = BorderStroke(1.dp, appSemanticColors().danger),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
             ) {
                 Text(
                     stringResource(R.string.sos_button),
                     color = appSemanticColors().danger,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                 )
             }
@@ -237,7 +239,7 @@ fun DataPanelScreen(
         if (!uiState.hasLocationPermission) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(com.gogogo.appgo.ui.theme.AppRadii.MD),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
             ) {
                 Row(
@@ -266,7 +268,7 @@ fun DataPanelScreen(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = com.gogogo.appgo.ui.theme.AppDimensions.TonalCard),
         ) {
             Column(
                 modifier = Modifier
@@ -560,7 +562,7 @@ fun DataPanelScreen(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = com.gogogo.appgo.ui.theme.AppDimensions.TonalCard),
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
@@ -850,7 +852,7 @@ fun DataPanelScreen(
                 modifier = Modifier
                     .fillMaxWidth(0.94f)
                     .fillMaxHeight(0.76f),
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(com.gogogo.appgo.ui.theme.AppRadii.LG),
                 color = MaterialTheme.colorScheme.surfaceContainerLowest,
             ) {
                 Column(
@@ -897,7 +899,7 @@ fun DataPanelScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
-                            .clip(RoundedCornerShape(14.dp)),
+                            .clip(RoundedCornerShape(com.gogogo.appgo.ui.theme.AppRadii.MD)),
                     )
                     Text(
                         mapBasemap.attribution,
