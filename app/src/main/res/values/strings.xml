@@ -435,4 +435,24 @@
     <string name="ms_climb_1k">攀登者</string>
     <string name="ms_climb_5k">海拔大师</string>
     <string name="ms_tracks_10">持续记录</string>
+    <string name="perm_granted">已授权</string>
+    <string name="perm_denied">未授权</string>
+    <string name="perm_action_request">申请</string>
+    <string name="perm_action_settings">设置</string>
+    <string name="perm_fine_label">精确位置权限</string>
+    <string name="perm_fine_desc">GPS 轨迹记录、海拔与偏航检测</string>
+    <string name="perm_coarse_label">大致位置权限</string>
+    <string name="perm_coarse_desc">天气定位与基础位置获取</string>
+    <string name="perm_bg_label">后台位置权限</string>
+    <string name="perm_bg_desc">息屏持续定位（需在系统设置选“始终允许”）</string>
+    <string name="perm_notif_label">通知权限</string>
+    <string name="perm_notif_desc">后台记录常驻通知、偏航与风暴预警</string>
+    <string name="perm_activity_label">物理活动识别</string>
+    <string name="perm_activity_desc">辅助判断静止与运动状态</string>
+    <string name="perm_camera_label">相机权限</string>
+    <string name="perm_camera_desc">用于航点拍照备注</string>
+    <string name="perm_ble_scan_label">蓝牙扫描权限</string>
+    <string name="perm_ble_scan_desc">扫描标准 BLE 心率带 (GATT 0x180D)</string>
+    <string name="perm_ble_conn_label">蓝牙连接权限</string>
+    <string name="perm_ble_conn_desc">连接心率带并实时接收心率数据</string>
 </resources>

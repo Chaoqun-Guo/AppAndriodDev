@@ -111,6 +111,25 @@ internal fun SystemSettingsSection(
             onToggle = { onTogglePermissions(!permissionsExpanded) },
         ) {
             uiState.permissionStatuses.forEach { item ->
+                val (permLabel, permDesc) = when (item.permission) {
+                    android.Manifest.permission.ACCESS_FINE_LOCATION ->
+                        stringResource(R.string.perm_fine_label) to stringResource(R.string.perm_fine_desc)
+                    android.Manifest.permission.ACCESS_COARSE_LOCATION ->
+                        stringResource(R.string.perm_coarse_label) to stringResource(R.string.perm_coarse_desc)
+                    android.Manifest.permission.ACCESS_BACKGROUND_LOCATION ->
+                        stringResource(R.string.perm_bg_label) to stringResource(R.string.perm_bg_desc)
+                    android.Manifest.permission.POST_NOTIFICATIONS ->
+                        stringResource(R.string.perm_notif_label) to stringResource(R.string.perm_notif_desc)
+                    android.Manifest.permission.ACTIVITY_RECOGNITION ->
+                        stringResource(R.string.perm_activity_label) to stringResource(R.string.perm_activity_desc)
+                    android.Manifest.permission.CAMERA ->
+                        stringResource(R.string.perm_camera_label) to stringResource(R.string.perm_camera_desc)
+                    android.Manifest.permission.BLUETOOTH_SCAN ->
+                        stringResource(R.string.perm_ble_scan_label) to stringResource(R.string.perm_ble_scan_desc)
+                    android.Manifest.permission.BLUETOOTH_CONNECT ->
+                        stringResource(R.string.perm_ble_conn_label) to stringResource(R.string.perm_ble_conn_desc)
+                    else -> item.label to item.description
+                }
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(10.dp),
@@ -128,13 +147,13 @@ internal fun SystemSettingsSection(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                Text(item.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                Text(permLabel, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                                 Surface(
                                     shape = RoundedCornerShape(6.dp),
                                     color = if (item.granted) sem.safeBg else sem.dangerBg,
                                 ) {
                                     Text(
-                                        if (item.granted) "已授权" else "未授权",
+                                        stringResource(if (item.granted) R.string.perm_granted else R.string.perm_denied),
                                         color = if (item.granted) sem.safe else sem.danger,
                                         style = MaterialTheme.typography.labelSmall,
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
@@ -142,7 +161,7 @@ internal fun SystemSettingsSection(
                                 }
                             }
                             Text(
-                                item.description,
+                                permDesc,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -154,7 +173,10 @@ internal fun SystemSettingsSection(
                                     else onOpenAppSettings()
                                 },
                             ) {
-                                Text(if (item.requestableDirectly) "申请" else "设置", style = MaterialTheme.typography.labelLarge)
+                                Text(
+                                    stringResource(if (item.requestableDirectly) R.string.perm_action_request else R.string.perm_action_settings),
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
                             }
                         }
                     }

@@ -435,4 +435,24 @@
     <string name="ms_climb_1k">Climber 1k</string>
     <string name="ms_climb_5k">Summit 5k</string>
     <string name="ms_tracks_10">10 Tracks</string>
+    <string name="perm_granted">Granted</string>
+    <string name="perm_denied">Denied</string>
+    <string name="perm_action_request">Allow</string>
+    <string name="perm_action_settings">Settings</string>
+    <string name="perm_fine_label">Precise Location</string>
+    <string name="perm_fine_desc">GPS track logging, altitude &amp; off-route detection</string>
+    <string name="perm_coarse_label">Approximate Location</string>
+    <string name="perm_coarse_desc">Weather lookup &amp; coarse positioning</string>
+    <string name="perm_bg_label">Background Location</string>
+    <string name="perm_bg_desc">Screen-off tracking (select &quot;Allow all the time&quot;)</string>
+    <string name="perm_notif_label">Notifications</string>
+    <string name="perm_notif_desc">Foreground recording, off-route &amp; storm alerts</string>
+    <string name="perm_activity_label">Physical Activity</string>
+    <string name="perm_activity_desc">Assists stationary vs. moving detection</string>
+    <string name="perm_camera_label">Camera</string>
+    <string name="perm_camera_desc">Attach photos to trail waypoints</string>
+    <string name="perm_ble_scan_label">Bluetooth Scan</string>
+    <string name="perm_ble_scan_desc">Discover standard BLE heart-rate straps (0x180D)</string>
+    <string name="perm_ble_conn_label">Bluetooth Connect</string>
+    <string name="perm_ble_conn_desc">Connect &amp; stream live heart-rate telemetry</string>
 </resources>
