@@ -174,7 +174,7 @@ internal fun GpxTrackDetailView(
                 Text(detail.trackName, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text(detail.fileName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            OutlinedButton(onClick = onBack) { Text("返回") }
+            OutlinedButton(onClick = onBack) { Text(stringResource(R.string.rec_btn_back)) }
         }
 
         // Core Hero Metrics
@@ -190,10 +190,10 @@ internal fun GpxTrackDetailView(
                     .padding(14.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                MetricItem(Modifier.weight(1f), "总距离", formatDistance(detail.totalDistanceMeters, unitSystem))
-                MetricItem(Modifier.weight(1f), "时长", if (detail.durationSeconds > 0) formatDuration(detail.durationSeconds) else "--")
-                MetricItem(Modifier.weight(1f), "爬升", "${detail.elevationGainMeters.roundToInt()} m")
-                MetricItem(Modifier.weight(1f), "点数", "${detail.points.size}")
+                MetricItem(Modifier.weight(1f), stringResource(R.string.det_stat_dist), formatDistance(detail.totalDistanceMeters, unitSystem))
+                MetricItem(Modifier.weight(1f), stringResource(R.string.det_stat_dur), if (detail.durationSeconds > 0) formatDuration(detail.durationSeconds) else "--")
+                MetricItem(Modifier.weight(1f), stringResource(R.string.det_stat_climb), formatAltitude(detail.elevationGainMeters, unitSystem))
+                MetricItem(Modifier.weight(1f), stringResource(R.string.det_stat_pts), "${detail.points.size}")
             }
         }
 
@@ -243,7 +243,7 @@ internal fun GpxTrackDetailView(
                     )
                 }
                 Text(
-                    "绿点：起点 · 红点：终点 · ${selectedBasemap.attribution}",
+                    stringResource(R.string.det_map_legend, selectedBasemap.attribution),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -252,15 +252,19 @@ internal fun GpxTrackDetailView(
 
         // DRAWER: 更多统计数据
         CollapsibleSectionCard(
-            title = "更多统计指标",
-            subtitle = "配速 ${detail.averagePaceSecondsPerKm?.let { formatPace(it, unitSystem) } ?: "--"} · 下降 ${formatAltitude(detail.elevationLossMeters, unitSystem)}",
+            title = stringResource(R.string.det_more_stats_title),
+            subtitle = stringResource(
+                R.string.det_more_stats_sub,
+                detail.averagePaceSecondsPerKm?.let { formatPace(it, unitSystem) } ?: "--",
+                formatAltitude(detail.elevationLossMeters, unitSystem),
+            ),
             expanded = moreStatsExpanded,
             onToggle = { moreStatsExpanded = !moreStatsExpanded },
         ) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MetricItem(Modifier.weight(1f), "平均速度", detail.averageSpeedMps?.let { com.gogogo.appgo.ui.common.formatMps(it, unitSystem) } ?: "--")
-                MetricItem(Modifier.weight(1f), "最高速度", detail.maxSpeedMps?.let { com.gogogo.appgo.ui.common.formatMps(it, unitSystem) } ?: "--")
-                MetricItem(Modifier.weight(1f), "累计下降", formatAltitude(detail.elevationLossMeters, unitSystem))
+                MetricItem(Modifier.weight(1f), stringResource(R.string.det_avg_speed), detail.averageSpeedMps?.let { com.gogogo.appgo.ui.common.formatMps(it, unitSystem) } ?: "--")
+                MetricItem(Modifier.weight(1f), stringResource(R.string.det_max_speed), detail.maxSpeedMps?.let { com.gogogo.appgo.ui.common.formatMps(it, unitSystem) } ?: "--")
+                MetricItem(Modifier.weight(1f), stringResource(R.string.det_elev_loss), formatAltitude(detail.elevationLossMeters, unitSystem))
             }
             val naismithText = GpxAnalytics.estimateNaismithSeconds(
                 detail.totalDistanceMeters,
@@ -269,17 +273,17 @@ internal fun GpxTrackDetailView(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 MetricItem(
                     Modifier.weight(1f),
-                    "海拔范围",
+                    stringResource(R.string.det_elev_range),
                     if (detail.minElevationMeters != null && detail.maxElevationMeters != null) {
                         "${formatAltitude(detail.minElevationMeters, unitSystem)} ~ ${formatAltitude(detail.maxElevationMeters, unitSystem)}"
                     } else "--",
                 )
-                MetricItem(Modifier.weight(1f), "预估徒步", naismithText)
+                MetricItem(Modifier.weight(1f), stringResource(R.string.det_eta_hike), naismithText)
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 MetricItem(
                     Modifier.weight(1f),
-                    "开始时间",
+                    stringResource(R.string.det_start_time),
                     detail.startTimeMillis?.let { formatDateTime(it) } ?: "--",
                 )
             }
@@ -305,8 +309,8 @@ internal fun GpxTrackDetailView(
         // DRAWER: 分公里配速表
         if (kmSplits.isNotEmpty()) {
             CollapsibleSectionCard(
-                title = "分公里配速表",
-                subtitle = "共 ${kmSplits.size} 段（拖动海拔游标可联动地图）",
+                title = stringResource(R.string.det_splits_title),
+                subtitle = stringResource(R.string.det_splits_sub, kmSplits.size),
                 expanded = splitsExpanded,
                 onToggle = { splitsExpanded = !splitsExpanded },
             ) {
@@ -327,7 +331,11 @@ internal fun GpxTrackDetailView(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 Text(
-                                    "第 ${split.splitIndex} 段（${"%.2f".format(split.distanceMeters / 1000.0)} km）",
+                                    stringResource(
+                                        R.string.det_split_label,
+                                        split.splitIndex,
+                                        formatDistance(split.distanceMeters, unitSystem),
+                                    ),
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.SemiBold,
                                 )
@@ -368,12 +376,12 @@ internal fun GpxTrackDetailView(
             ),
             subtitle = buildString {
                 if (detail.minElevationMeters != null && detail.maxElevationMeters != null) {
-                    append("${detail.minElevationMeters.roundToInt()} m ~ ${detail.maxElevationMeters.roundToInt()} m")
+                    append("${formatAltitude(detail.minElevationMeters, unitSystem)} ~ ${formatAltitude(detail.maxElevationMeters, unitSystem)}")
                 } else {
-                    append("暂无海拔数据")
+                    append(stringResource(R.string.det_no_elev))
                 }
                 if (hasHrOverlay) {
-                    append(" · ♥ 均 ${hrValues.average().roundToInt()} / 峰 ${hrValues.max()} bpm")
+                    append(stringResource(R.string.det_hr_summary, hrValues.average().roundToInt(), hrValues.max()))
                 }
             },
             expanded = elevationExpanded,
@@ -385,10 +393,10 @@ internal fun GpxTrackDetailView(
                     color = MaterialTheme.colorScheme.primaryContainer,
                 ) {
                     Text(
-                        "游标：${formatDistance(highlightEntry.cumulativeDistanceMeters, unitSystem)}" +
-                            (highlightEntry.point.altitudeMeters?.let { " · 海拔 ${it.roundToInt()}m" } ?: "") +
+                        stringResource(R.string.det_cursor_dist, formatDistance(highlightEntry.cumulativeDistanceMeters, unitSystem)) +
+                            (highlightEntry.point.altitudeMeters?.let { stringResource(R.string.det_cursor_elev, formatAltitude(it, unitSystem)) } ?: "") +
                             (highlightEntry.point.heartRateBpm?.let { " · ♥ ${it}bpm" } ?: "") +
-                            (highlightEntry.point.speedMps?.let { " · ${"%.2f".format(it)}m/s" } ?: ""),
+                            (highlightEntry.point.speedMps?.let { " · ${com.gogogo.appgo.ui.common.formatMps(it, unitSystem)}" } ?: ""),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -420,7 +428,7 @@ internal fun GpxTrackDetailView(
             if (hrZones.isNotEmpty()) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Text(
-                    "心率区间分布",
+                    stringResource(R.string.det_hr_zones_title),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -474,8 +482,8 @@ internal fun GpxTrackDetailView(
             var editWptCategory by remember { mutableStateOf(com.gogogo.appgo.model.WaypointCategory.CAMP) }
             var deletingWptIndex by remember { mutableStateOf<Int?>(null) }
             CollapsibleSectionCard(
-                title = "航点标记清单",
-                subtitle = "共 ${detail.waypoints.size} 个航点",
+                title = stringResource(R.string.det_wpt_title),
+                subtitle = stringResource(R.string.det_wpt_sub, detail.waypoints.size),
                 expanded = waypointsExpanded,
                 onToggle = { waypointsExpanded = !waypointsExpanded },
             ) {
@@ -533,7 +541,7 @@ internal fun GpxTrackDetailView(
                                         onClick = { previewPhotoFile = wpt.name to photoFile },
                                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                                     ) {
-                                        Text("查看照片", style = MaterialTheme.typography.labelSmall)
+                                        Text(stringResource(R.string.det_wpt_view_photo), style = MaterialTheme.typography.labelSmall)
                                     }
                                 }
                                 OutlinedButton(
@@ -648,7 +656,7 @@ internal fun GpxTrackDetailView(
                             modifier = Modifier.padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text("航点照片 · $title", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.det_wpt_photo_title, title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                             if (bmp != null) {
                                 Image(
                                     bitmap = bmp.asImageBitmap(),
@@ -660,10 +668,10 @@ internal fun GpxTrackDetailView(
                                         .clip(RoundedCornerShape(10.dp)),
                                 )
                             } else {
-                                Text("无法解码该照片文件", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                                Text(stringResource(R.string.det_wpt_photo_err), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                             }
                             OutlinedButton(onClick = { previewPhotoFile = null }, modifier = Modifier.fillMaxWidth()) {
-                                Text("关闭")
+                                Text(stringResource(R.string.det_close))
                             }
                         }
                     }
@@ -685,7 +693,7 @@ internal fun GpxTrackDetailView(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
-                        "检测到 ${cleanPreview.removedSpikes} 个飞点 / ${cleanPreview.removedDuplicates} 个重复点 · 一键清理",
+                        stringResource(R.string.det_clean_banner, cleanPreview.removedSpikes, cleanPreview.removedDuplicates),
                         color = appSemanticColors().warn,
                         style = MaterialTheme.typography.labelMedium,
                     )
@@ -758,11 +766,17 @@ internal fun GpxTrackDetailView(
         val keptCount = (endIdx - startIdx + 1).coerceAtLeast(2)
         AlertDialog(
             onDismissRequest = { trimDialogVisible = false },
-            title = { Text("裁剪轨迹（保存为副本）") },
+            title = { Text(stringResource(R.string.det_trim_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "保留区间：${(trimRange.start * 100).roundToInt()}% ~ ${(trimRange.endInclusive * 100).roundToInt()}%（$keptCount / ${detail.points.size} 点）",
+                        stringResource(
+                            R.string.det_trim_range,
+                            (trimRange.start * 100).roundToInt(),
+                            (trimRange.endInclusive * 100).roundToInt(),
+                            keptCount,
+                            detail.points.size,
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                     )
                     RangeSlider(
@@ -775,7 +789,7 @@ internal fun GpxTrackDetailView(
                         valueRange = 0f..1f,
                     )
                     Text(
-                        "原文件不会被修改，将生成「${detail.fileName.removeSuffix(".gpx")}_裁剪.gpx」。",
+                        stringResource(R.string.det_trim_note, detail.fileName.removeSuffix(".gpx")),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -785,10 +799,10 @@ internal fun GpxTrackDetailView(
                 Button(onClick = {
                     trimDialogVisible = false
                     onTrimTrack(trimRange.start, trimRange.endInclusive)
-                }) { Text("保存裁剪副本") }
+                }) { Text(stringResource(R.string.det_trim_save)) }
             },
             dismissButton = {
-                OutlinedButton(onClick = { trimDialogVisible = false }) { Text("取消") }
+                OutlinedButton(onClick = { trimDialogVisible = false }) { Text(stringResource(R.string.action_cancel)) }
             },
         )
     }
@@ -796,20 +810,25 @@ internal fun GpxTrackDetailView(
     if (confirmCleanVisible) {
         AlertDialog(
             onDismissRequest = { confirmCleanVisible = false },
-            title = { Text("确认清理异常轨迹点") },
+            title = { Text(stringResource(R.string.det_clean_title)) },
             text = {
                 Text(
-                    "将移除 ${cleanPreview.removedSpikes} 个异常飞点（速度 > 35m/s）与 ${cleanPreview.removedDuplicates} 个静止重复点，保留 ${cleanPreview.cleanedPoints.size} 个有效点及全部航点。操作将原子覆盖当前 GPX 文件。",
+                    stringResource(
+                        R.string.det_clean_body,
+                        cleanPreview.removedSpikes,
+                        cleanPreview.removedDuplicates,
+                        cleanPreview.cleanedPoints.size,
+                    ),
                 )
             },
             confirmButton = {
                 Button(onClick = {
                     confirmCleanVisible = false
                     onCleanTrack()
-                }) { Text("立即清理") }
+                }) { Text(stringResource(R.string.det_clean_confirm)) }
             },
             dismissButton = {
-                OutlinedButton(onClick = { confirmCleanVisible = false }) { Text("取消") }
+                OutlinedButton(onClick = { confirmCleanVisible = false }) { Text(stringResource(R.string.action_cancel)) }
             },
         )
     }
