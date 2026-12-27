@@ -460,4 +460,9 @@
     <string name="profile_nav_order_subtitle">Drag ≡ handles on the right to reorder tabs</string>
     <string name="about_stack_summary">• Map Engine: MapLibre Native (OpenGL ES)\n• Basemaps: OpenTopoMap / Waymarked Trails / OSM / OpenFreeMap\n• Weather &amp; Geocoding: Open-Meteo (open-source API, no key)\n• Secrets: Android Keystore AES-256-GCM\n• Sensors &amp; Voice: Native BluetoothGatt (0x180D) &amp; TextToSpeech</string>
     <string name="about_privacy_promise">Privacy: zero ads, zero tracking, built on open-source and native Android APIs. All tracks and favorites stay locally on your device.</string>
+    <string name="diag_runtime_summary"> · %1$d warnings</string>
+    <string name="diag_section_crash">Crash Log</string>
+    <string name="diag_section_runtime">Recent Runtime Warnings (AppLogger)</string>
+    <string name="diag_no_crash">No crash logs</string>
+    <string name="diag_no_runtime">No runtime warnings</string>
 </resources>

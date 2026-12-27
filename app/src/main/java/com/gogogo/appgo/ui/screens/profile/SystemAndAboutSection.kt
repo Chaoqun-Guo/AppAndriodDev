@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.gogogo.appgo.R
+import com.gogogo.appgo.data.AppLogger
 import com.gogogo.appgo.data.CrashLogStore
 import com.gogogo.appgo.model.AppThemeMode
 import com.gogogo.appgo.model.UnitSystem
@@ -501,6 +502,7 @@ internal fun AboutSection() {
     val context = LocalContext.current
     var aboutDrawerExpanded by rememberSaveable { mutableStateOf(false) }
     var crashLogCount by remember { mutableStateOf(CrashLogStore.listLogs(context.filesDir).size) }
+    var runtimeLogCount by remember { mutableStateOf(AppLogger.snapshot().size) }
     var crashDialogVisible by remember { mutableStateOf(false) }
 
     SettingsGroupSection(title = stringResource(R.string.profile_group_about)) {
@@ -512,6 +514,7 @@ internal fun AboutSection() {
             expanded = aboutDrawerExpanded,
             onToggle = {
                 crashLogCount = CrashLogStore.listLogs(context.filesDir).size
+                runtimeLogCount = AppLogger.snapshot().size
                 aboutDrawerExpanded = !aboutDrawerExpanded
             },
         ) {
@@ -531,49 +534,90 @@ internal fun AboutSection() {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                val baseDiag = if (crashLogCount == 0) stringResource(R.string.diag_healthy)
+                else stringResource(R.string.diag_has_logs, crashLogCount)
+                val fullDiag = if (runtimeLogCount > 0) {
+                    baseDiag + stringResource(R.string.diag_runtime_summary, runtimeLogCount)
+                } else baseDiag
                 Text(
-                    text = if (crashLogCount == 0) stringResource(R.string.diag_healthy)
-                    else stringResource(R.string.diag_has_logs, crashLogCount),
+                    text = fullDiag,
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (crashLogCount == 0) appSemanticColors().safe else appSemanticColors().warn,
+                    color = if (crashLogCount == 0 && runtimeLogCount == 0) appSemanticColors().safe else appSemanticColors().warn,
                     modifier = Modifier.weight(1f),
                 )
-                if (crashLogCount > 0) {
-                    CompactOutlinedButton(
-                        onClick = { crashDialogVisible = true },
-                    ) { Text(stringResource(R.string.diag_view_btn), style = MaterialTheme.typography.labelLarge) }
-                }
+                CompactOutlinedButton(
+                    onClick = {
+                        crashLogCount = CrashLogStore.listLogs(context.filesDir).size
+                        runtimeLogCount = AppLogger.snapshot().size
+                        crashDialogVisible = true
+                    },
+                ) { Text(stringResource(R.string.diag_view_btn), style = MaterialTheme.typography.labelLarge) }
             }
         }
     }
 
     if (crashDialogVisible) {
-        val latest = remember(crashDialogVisible) {
+        val latestCrash = remember(crashDialogVisible) {
             CrashLogStore.readLatest(context.filesDir).orEmpty()
+        }
+        val recentRuntime = remember(crashDialogVisible) {
+            AppLogger.snapshot().takeLast(40).reversed().joinToString("\n")
+        }
+        val combinedReport = remember(latestCrash, recentRuntime) {
+            buildString {
+                appendLine("=== Crash Log ===")
+                appendLine(latestCrash.ifBlank { "(none)" })
+                appendLine()
+                appendLine("=== AppLogger ===")
+                append(recentRuntime.ifBlank { "(none)" })
+            }
         }
         AlertDialog(
             onDismissRequest = { crashDialogVisible = false },
             title = { Text(stringResource(R.string.diag_dialog_title)) },
             text = {
-                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     Text(
-                        latest.ifBlank { "暂无日志内容" },
+                        stringResource(R.string.diag_section_crash),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        latestCrash.ifBlank { stringResource(R.string.diag_no_crash) },
                         style = MaterialTheme.typography.bodySmall,
                         fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Text(
+                        stringResource(R.string.diag_section_runtime),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        recentRuntime.ifBlank { stringResource(R.string.diag_no_runtime) },
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             },
             confirmButton = {
                 CompactActionButton(onClick = {
                     val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                    cb?.setPrimaryClip(ClipData.newPlainText("AppGo Crash Log", latest))
+                    cb?.setPrimaryClip(ClipData.newPlainText("AppGo Diagnostics", combinedReport))
                     crashDialogVisible = false
                 }) { Text(stringResource(R.string.diag_copy_close), style = MaterialTheme.typography.labelLarge) }
             },
             dismissButton = {
                 CompactOutlinedButton(onClick = {
                     CrashLogStore.clearAll(context.filesDir)
+                    AppLogger.clear()
                     crashLogCount = 0
+                    runtimeLogCount = 0
                     crashDialogVisible = false
                 }) { Text(stringResource(R.string.diag_clear), style = MaterialTheme.typography.labelLarge) }
             },

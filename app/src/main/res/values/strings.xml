@@ -460,4 +460,9 @@
     <string name="profile_nav_order_subtitle">按住右侧 ≡ 拖动即可调整标签页顺序</string>
     <string name="about_stack_summary">• 地图渲染：MapLibre Native (OpenGL ES)\n• 户外底图：OpenTopoMap 等高线 / Waymarked Trails 步道 / OSM / OpenFreeMap\n• 气象与地名：Open-Meteo（开源免费 API，无需 Key）\n• 凭据安全：Android Keystore AES-256-GCM\n• 外设与语音：原生 BluetoothGatt (0x180D) 与 TextToSpeech</string>
     <string name="about_privacy_promise">隐私承诺：零广告、零埋点追踪，基于开源与系统原生能力构建。所有轨迹与收藏数据仅存储在你的设备本地。</string>
+    <string name="diag_runtime_summary"> · 运行告警 %1$d 条</string>
+    <string name="diag_section_crash">异常崩溃日志</string>
+    <string name="diag_section_runtime">最近运行告警（AppLogger）</string>
+    <string name="diag_no_crash">暂无崩溃日志</string>
+    <string name="diag_no_runtime">暂无运行告警</string>
 </resources>
