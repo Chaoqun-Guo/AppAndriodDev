@@ -101,14 +101,14 @@ internal fun LocationPermissionCard(onRequestLocationPermission: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("需要位置权限", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onErrorContainer)
+                Text(androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.rec_perm_title), fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onErrorContainer)
                 Text(
-                    "未授权无法获取 GPS 并记录轨迹。",
+                    androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.rec_perm_desc),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onErrorContainer,
                 )
             }
-            Button(onClick = onRequestLocationPermission) { Text("授权") }
+            Button(onClick = onRequestLocationPermission) { Text(androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.rec_perm_grant)) }
         }
     }
 }
@@ -127,23 +127,36 @@ internal fun ReferenceRouteDrawer(
     val subtitle = buildString {
         append(
             when {
-                dist == null -> "等待定位计算偏航距离"
-                uiState.isOffRoute -> "⚠️ 偏航 ${"%.1f".format(dist)} m（阈值 ${uiState.offRouteThresholdMeters}m）"
-                else -> "✓ 在路线上（距参考 ${"%.1f".format(dist)} m）"
+                dist == null -> androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.rec_ref_wait_fix)
+                uiState.isOffRoute -> androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.rec_ref_off_route, "%.1f".format(dist), uiState.offRouteThresholdMeters)
+                else -> androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.rec_ref_on_route, "%.1f".format(dist))
             }
         )
         if (tb != null) {
-            append(" · 返航 ${formatDistance(tb.distanceToStartMeters, uiState.settings.unitSystem)} ${azimuthDirection(tb.bearingToStartDegrees)}")
+            append(
+                androidx.compose.ui.res.stringResource(
+                    com.gogogo.appgo.R.string.rec_ref_trackback,
+                    formatDistance(tb.distanceToStartMeters, uiState.settings.unitSystem),
+                    azimuthDirection(tb.bearingToStartDegrees),
+                )
+            )
         }
         val prog = uiState.routeProgress
         if (prog != null) {
-            append(" · 剩 ${formatDistance(prog.remainingDistanceMeters, uiState.settings.unitSystem)}")
+            append(
+                androidx.compose.ui.res.stringResource(
+                    com.gogogo.appgo.R.string.rec_ref_remaining,
+                    formatDistance(prog.remainingDistanceMeters, uiState.settings.unitSystem),
+                )
+            )
         }
     }
     CollapsibleSectionCard(
-        title = "导航参考：${uiState.referenceRouteFileName ?: ""}",
+        title = androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.rec_ref_title, uiState.referenceRouteFileName ?: ""),
         subtitle = subtitle,
-        badgeText = if (uiState.isOffRoute) "偏航" else "导航中",
+        badgeText = androidx.compose.ui.res.stringResource(
+            if (uiState.isOffRoute) com.gogogo.appgo.R.string.rec_ref_badge_off else com.gogogo.appgo.R.string.rec_ref_badge_nav
+        ),
         expanded = expanded,
         onToggle = onToggle,
     ) {
@@ -161,10 +174,10 @@ internal fun ReferenceRouteDrawer(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    LiveStatCell(Modifier.weight(1f), "进度", "$pct%")
-                    LiveStatCell(Modifier.weight(1f), "剩余距离", formatDistance(prog.remainingDistanceMeters, uiState.settings.unitSystem))
-                    LiveStatCell(Modifier.weight(1f), "剩余爬升", com.gogogo.appgo.ui.common.formatAltitude(prog.remainingElevationGainMeters, uiState.settings.unitSystem))
-                    LiveStatCell(Modifier.weight(1f), "预估剩余", etaText)
+                    LiveStatCell(Modifier.weight(1f), androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.rec_ref_progress), "$pct%")
+                    LiveStatCell(Modifier.weight(1f), androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.rec_ref_rem_dist), formatDistance(prog.remainingDistanceMeters, uiState.settings.unitSystem))
+                    LiveStatCell(Modifier.weight(1f), androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.rec_ref_rem_gain), com.gogogo.appgo.ui.common.formatAltitude(prog.remainingElevationGainMeters, uiState.settings.unitSystem))
+                    LiveStatCell(Modifier.weight(1f), androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.rec_ref_rem_eta), etaText)
                 }
                 val remSec = prog.estimatedRemainingSeconds
                 val sunsetText = uiState.weather.sunsetTimeText
@@ -205,7 +218,7 @@ internal fun ReferenceRouteDrawer(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("偏航震动与通知提醒（>${uiState.offRouteThresholdMeters}m）", style = MaterialTheme.typography.bodySmall)
+            Text(androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.rec_ref_alert_toggle, uiState.offRouteThresholdMeters), style = MaterialTheme.typography.bodySmall)
             Switch(checked = uiState.offRouteAlertEnabled, onCheckedChange = onToggleAlert)
         }
         // One-tap corridor offline map + DEM cache around the active reference GPX route
@@ -241,7 +254,7 @@ internal fun ReferenceRouteDrawer(
             }
         }
         OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = onClear) {
-            Text("清除参考轨迹")
+            Text(androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.rec_ref_clear))
         }
     }
 }
@@ -307,7 +320,7 @@ internal fun RecordRunningLayout(
                 if (uiState.isOffline) {
                     Surface(shape = RoundedCornerShape(8.dp), color = appSemanticColors().dangerBg) {
                         Text(
-                            "无网",
+                            androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.rec_badge_offline),
                             color = appSemanticColors().danger,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
@@ -321,7 +334,7 @@ internal fun RecordRunningLayout(
                 border = BorderStroke(1.dp, appSemanticColors().danger),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
             ) {
-                Text("SOS 求助", color = appSemanticColors().danger, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                Text(androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.sos_button), color = appSemanticColors().danger, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
             }
         }
 
@@ -334,12 +347,12 @@ internal fun RecordRunningLayout(
             ) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        "⚠️ 离线偏航安全警示",
+                        androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.rec_offline_offroute_title),
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        "当前处于无网络区域且已偏离参考轨迹。请立即核对离线地图、原路返回，必要时使用 SOS 短信求助。",
+                        androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.rec_offline_offroute_body),
                         color = Color.White,
                         style = MaterialTheme.typography.bodySmall,
                     )
@@ -382,10 +395,10 @@ internal fun RecordRunningLayout(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("低电量预警（${uiState.batteryPercent ?: "--"}%）", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onErrorContainer)
-                        Text("建议降低至 5s/次省电采样", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                        Text(androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.rec_low_bat_title, uiState.batteryPercent?.toString() ?: "--"), fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onErrorContainer)
+                        Text(androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.rec_low_bat_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
                     }
-                    OutlinedButton(onClick = onEnablePowerSaving) { Text("省电") }
+                    OutlinedButton(onClick = onEnablePowerSaving) { Text(androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.rec_low_bat_btn)) }
                 }
             }
         }
@@ -421,7 +434,7 @@ internal fun RecordRunningLayout(
                         color = MaterialTheme.colorScheme.primaryContainer,
                     ) {
                         Text(
-                            "${uiState.gpsLogMode.label} · ${uiState.gpsLogPointCount} 点",
+                            androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.rec_mode_points, uiState.gpsLogMode.label, uiState.gpsLogPointCount),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -430,32 +443,32 @@ internal fun RecordRunningLayout(
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    LiveStatCell(Modifier.weight(1f), "总距离", formatDistance(liveStats.totalDistanceMeters, uiState.settings.unitSystem))
+                    LiveStatCell(Modifier.weight(1f), androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.rec_stat_dist), formatDistance(liveStats.totalDistanceMeters, uiState.settings.unitSystem))
                     LiveStatCell(
                         Modifier.weight(1f),
-                        "用时",
+                        androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.rec_stat_dur),
                         if (liveStats.durationSeconds > 0L) formatDuration(liveStats.durationSeconds) else "--",
                     )
-                    LiveStatCell(Modifier.weight(1f), "累计爬升", com.gogogo.appgo.ui.common.formatAltitude(liveStats.elevationGainMeters, uiState.settings.unitSystem))
+                    LiveStatCell(Modifier.weight(1f), androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.rec_stat_gain), com.gogogo.appgo.ui.common.formatAltitude(liveStats.elevationGainMeters, uiState.settings.unitSystem))
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     LiveStatCell(
                         Modifier.weight(1f),
-                        "平均配速",
+                        androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.rec_stat_pace),
                         liveStats.averagePaceSecondsPerKm?.let { formatPace(it, uiState.settings.unitSystem) } ?: "--",
                     )
                     val shortAltLabel = when {
-                        uiState.altitudeSourceLabel.contains("GPS校准") -> "气压·GPS"
-                        uiState.altitudeSourceLabel.contains("气象校准") -> "气压·气象"
+                        uiState.altitudeSourceLabel.contains("GPS校准") -> androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.rec_alt_baro_gps)
+                        uiState.altitudeSourceLabel.contains("气象校准") -> androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.rec_alt_baro_wx)
                         uiState.altitudeSourceLabel.contains("GPS") -> "GPS"
-                        else -> "气压"
+                        else -> androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.rec_alt_baro)
                     }
                     LiveStatCell(
                         Modifier.weight(1f),
-                        "海拔($shortAltLabel)",
+                        androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.rec_stat_alt_lbl, shortAltLabel),
                         if (uiState.hasAltitudeData) com.gogogo.appgo.ui.common.formatAltitude(uiState.currentAltitude, uiState.settings.unitSystem, decimals = 1) else "--",
                     )
-                    LiveStatCell(Modifier.weight(1f), "速度", com.gogogo.appgo.ui.common.formatMps(uiState.currentSpeedMps, uiState.settings.unitSystem))
+                    LiveStatCell(Modifier.weight(1f), androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.rec_stat_speed), com.gogogo.appgo.ui.common.formatMps(uiState.currentSpeedMps, uiState.settings.unitSystem))
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -463,14 +476,18 @@ internal fun RecordRunningLayout(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        "屏幕常亮（防锁屏）",
+                        androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.rec_keep_screen_on),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Switch(checked = keepScreenOn, onCheckedChange = { keepScreenOn = it })
                 }
                 Text(
-                    "坐标: ${uiState.currentLatitude?.let { "%.6f".format(it) } ?: "--"}, ${uiState.currentLongitude?.let { "%.6f".format(it) } ?: "--"}" +
+                    androidx.compose.ui.res.stringResource(
+                        com.gogogo.appgo.R.string.rec_coord_label,
+                        uiState.currentLatitude?.let { "%.6f".format(it) } ?: "--",
+                        uiState.currentLongitude?.let { "%.6f".format(it) } ?: "--",
+                    ) +
                         (uiState.locationAccuracyMeters?.let { " · ±${"%.0f".format(it)}m" } ?: ""),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -499,8 +516,12 @@ internal fun RecordRunningLayout(
 
         // DRAWER: Live Map (default expanded with contours + hiking trails + tactical controls!)
         CollapsibleSectionCard(
-            title = "实时等高线地图与划线测距",
-            subtitle = if (mapExpanded) "${selectedBasemap.label} · 右侧按钮可缩放/定位/划线" else "点击展开实时等高线地图",
+            title = androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.rec_live_map_title),
+            subtitle = if (mapExpanded) {
+                androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.rec_live_map_sub_on, selectedBasemap.label)
+            } else {
+                androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.rec_live_map_sub_off)
+            },
             expanded = mapExpanded,
             onToggle = { mapExpanded = !mapExpanded },
         ) {
@@ -521,7 +542,7 @@ internal fun RecordRunningLayout(
                             } else AssistChipDefaults.assistChipBorder(enabled = true),
                         )
                     }
-                AssistChip(onClick = { recenterTrigger += 1 }, label = { Text("居中") })
+                AssistChip(onClick = { recenterTrigger += 1 }, label = { Text(androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.rec_map_recenter)) })
             }
             MapLibreTrackView(
                 points = uiState.gpsLogLivePoints,
@@ -540,7 +561,7 @@ internal fun RecordRunningLayout(
                     .clip(RoundedCornerShape(12.dp)),
             )
             Text(
-                "蓝线：当前轨迹 · 橙虚线：参考路线 · 彩点：航点（${uiState.gpsLogLiveWaypoints.size}）",
+                androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.rec_map_legend, uiState.gpsLogLiveWaypoints.size),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -555,7 +576,7 @@ internal fun RecordRunningLayout(
                 onClick = { addWaypointVisible = true },
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
             ) {
-                Text("标记航点(${uiState.gpsLogLiveWaypoints.size})")
+                Text(androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.rec_btn_waypoint, uiState.gpsLogLiveWaypoints.size))
             }
             OutlinedButton(
                 modifier = Modifier.weight(1f),
@@ -563,7 +584,7 @@ internal fun RecordRunningLayout(
                 enabled = uiState.gpsLogLivePoints.size >= 2,
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
             ) {
-                Text(if (uiState.trackBackActive) "更新返航" else "原路返航")
+                Text(androidx.compose.ui.res.stringResource(if (uiState.trackBackActive) com.gogogo.appgo.R.string.rec_btn_trackback_upd else com.gogogo.appgo.R.string.rec_btn_trackback))
             }
             OutlinedButton(
                 modifier = Modifier.weight(0.9f),
@@ -594,7 +615,7 @@ internal fun RecordRunningLayout(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        "🔒 防误触已锁定 · 长按此处解锁操作",
+                        androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.rec_touch_locked),
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -619,7 +640,7 @@ internal fun RecordRunningLayout(
                         .height(46.dp),
                     onClick = { touchLocked = true },
                 ) {
-                    Text("防误触锁定")
+                    Text(androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.rec_btn_lock))
                 }
                 OutlinedButton(
                     modifier = Modifier
@@ -627,7 +648,7 @@ internal fun RecordRunningLayout(
                         .height(46.dp),
                     onClick = onBack,
                 ) {
-                    Text("返回")
+                    Text(androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.rec_btn_back))
                 }
                 Button(
                     modifier = Modifier
@@ -635,7 +656,7 @@ internal fun RecordRunningLayout(
                         .height(46.dp),
                     onClick = onFinish,
                 ) {
-                    Text("结束保存")
+                    Text(androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.rec_btn_finish))
                 }
             }
         }
@@ -710,7 +731,14 @@ internal fun AddWaypointDialog(
             takePictureLauncher.launch(uri)
         }.onFailure {
             pendingPhotoName = null
-            Toast.makeText(context, "无法打开相机：${it.message ?: "未知错误"}", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                context,
+                context.getString(
+                    com.gogogo.appgo.R.string.wp_cam_err,
+                    it.message ?: context.getString(com.gogogo.appgo.R.string.wp_cam_err_unknown),
+                ),
+                Toast.LENGTH_SHORT,
+            ).show()
         }
     }
 
@@ -720,7 +748,7 @@ internal fun AddWaypointDialog(
         if (granted) {
             launchCamera()
         } else {
-            Toast.makeText(context, "未授予相机权限，无法拍摄航点照片", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, context.getString(com.gogogo.appgo.R.string.wp_cam_no_perm), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -734,9 +762,13 @@ internal fun AddWaypointDialog(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text("标记航点（写入 GPX）", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.wp_dialog_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text(
-                    "位置: ${latitude?.let { "%.6f".format(it) } ?: "--"}, ${longitude?.let { "%.6f".format(it) } ?: "--"}" +
+                    androidx.compose.ui.res.stringResource(
+                        com.gogogo.appgo.R.string.wp_dialog_loc,
+                        latitude?.let { "%.6f".format(it) } ?: "--",
+                        longitude?.let { "%.6f".format(it) } ?: "--",
+                    ) +
                         (altitude?.let { " · ${"%.0f".format(it)}m" } ?: ""),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -762,15 +794,15 @@ internal fun AddWaypointDialog(
                     onValueChange = { name = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    label = { Text("航点名称（默认“${category.label}”）") },
+                    label = { Text(androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.wp_dialog_name_lbl, category.label)) },
                 )
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it },
                     modifier = Modifier.fillMaxWidth(),
                     maxLines = 3,
-                    label = { Text("备注说明（可选）") },
-                    placeholder = { Text("例如: 泉水清澈可直饮 / 右侧岔路上山") },
+                    label = { Text(androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.wp_dialog_note_lbl)) },
+                    placeholder = { Text(androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.wp_dialog_note_ph)) },
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -787,7 +819,7 @@ internal fun AddWaypointDialog(
                             }
                         },
                     ) {
-                        Text(if (capturedPhotoName != null) "重拍路标照片" else "拍照备注（写入航点）")
+                        Text(androidx.compose.ui.res.stringResource(if (capturedPhotoName != null) com.gogogo.appgo.R.string.wp_dialog_photo_retake else com.gogogo.appgo.R.string.wp_dialog_photo_take))
                     }
                     if (capturedPhotoName != null) {
                         Surface(
@@ -795,7 +827,7 @@ internal fun AddWaypointDialog(
                             color = appSemanticColors().safeBg,
                         ) {
                             Text(
-                                "✓ 已拍",
+                                androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.wp_dialog_photo_ok),
                                 color = appSemanticColors().safe,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
@@ -815,14 +847,14 @@ internal fun AddWaypointDialog(
                             onDismiss()
                         },
                     ) {
-                        Text("取消")
+                        Text(androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.action_cancel))
                     }
                     Button(
                         modifier = Modifier.weight(1f),
                         enabled = latitude != null && longitude != null,
                         onClick = { onSave(category, name, note, capturedPhotoName) },
                     ) {
-                        Text("保存航点")
+                        Text(androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.wp_dialog_save))
                     }
                 }
             }
