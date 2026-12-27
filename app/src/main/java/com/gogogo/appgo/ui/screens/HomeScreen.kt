@@ -211,7 +211,7 @@ fun HomeScreen(
                             Text(
                                 text = if (uiState.hasLocationFix) {
                                     "GPS ±${uiState.locationAccuracyMeters?.roundToInt() ?: "--"}m"
-                                } else "等待定位",
+                                } else stringResource(R.string.rec_prehike_gps_wait),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (uiState.hasLocationFix) MaterialTheme.colorScheme.onPrimaryContainer
                                 else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -241,14 +241,15 @@ fun HomeScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
-                                    "当前未结束：${uiState.gpsLogCurrentFile}",
+                                    stringResource(R.string.rec_resume_title, uiState.gpsLogCurrentFile ?: ""),
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                                     maxLines = 1,
                                 )
                                 Text(
-                                    "已记录 ${uiState.gpsLogPointCount} 点" + if (uiState.gpsLogAutoRunning) " · 后台运行中" else "",
+                                    stringResource(R.string.rec_resume_points, uiState.gpsLogPointCount) +
+                                        if (uiState.gpsLogAutoRunning) stringResource(R.string.rec_resume_bg_tag) else "",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 )
@@ -262,7 +263,7 @@ fun HomeScreen(
                                 },
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                             ) {
-                                Text("继续")
+                                Text(stringResource(R.string.rec_resume_btn))
                             }
                         }
                     }
@@ -365,7 +366,7 @@ fun HomeScreen(
 
                         // User-saved custom presets (one-tap reuse)
                         if (uiState.savedGpxPresets.isNotEmpty()) {
-                            Text("我的预置模板（点击套用）", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.rec_saved_presets_lbl), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -420,7 +421,7 @@ fun HomeScreen(
                                     modifier = Modifier.padding(10.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    Text("已选组合（点击移除）：", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(stringResource(R.string.rec_selected_tokens_lbl), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -439,7 +440,7 @@ fun HomeScreen(
                                             )
                                         }
                                     }
-                                    Text("添加元模块：", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(stringResource(R.string.rec_add_tokens_lbl), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -468,7 +469,7 @@ fun HomeScreen(
                                                 customLiteralInput = ""
                                                 customLiteralDialogVisible = true
                                             },
-                                            label = { Text("+ 自定义词") },
+                                            label = { Text(stringResource(R.string.rec_add_custom_word)) },
                                             border = AssistChipDefaults.assistChipBorder(enabled = true),
                                         )
                                     }
@@ -478,7 +479,7 @@ fun HomeScreen(
                                             enabled = customTokens.isNotEmpty(),
                                             onClick = { applyTokens(customTokens) },
                                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                        ) { Text("套用组合") }
+                                        ) { Text(stringResource(R.string.rec_apply_tokens)) }
                                         OutlinedButton(
                                             modifier = Modifier.weight(1f),
                                             enabled = customTokens.isNotEmpty(),
@@ -487,7 +488,7 @@ fun HomeScreen(
                                                 savePresetDialogVisible = true
                                             },
                                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                        ) { Text("存为预置") }
+                                        ) { Text(stringResource(R.string.rec_save_preset)) }
                                     }
                                     if (uiState.savedGpxPresets.isNotEmpty()) {
                                         Row(
@@ -499,7 +500,7 @@ fun HomeScreen(
                                             uiState.savedGpxPresets.forEach { preset ->
                                                 AssistChip(
                                                     onClick = { onDeleteCustomPreset(preset.name) },
-                                                    label = { Text("删 ${preset.name} ×") },
+                                                    label = { Text(stringResource(R.string.rec_delete_preset_chip, preset.name)) },
                                                     border = AssistChipDefaults.assistChipBorder(enabled = true),
                                                 )
                                             }
@@ -540,11 +541,11 @@ fun HomeScreen(
                                 OutlinedButton(
                                     modifier = Modifier.weight(1f),
                                     onClick = { onDateTimeChange(LocalDateTime.now()) },
-                                ) { Text("刷新当前时间") }
+                                ) { Text(stringResource(R.string.rec_refresh_time)) }
                                 OutlinedButton(
                                     modifier = Modifier.weight(1f),
                                     onClick = onCreateFile,
-                                ) { Text("仅预先建档") }
+                                ) { Text(stringResource(R.string.rec_precreate_file)) }
                             }
                         }
                 }
@@ -628,7 +629,7 @@ fun HomeScreen(
                                     modifier = Modifier.weight(1f),
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                    label = { Text("周期(秒≥5)") },
+                                    label = { Text(stringResource(R.string.rec_period_sec_min5)) },
                                 )
                                 OutlinedTextField(
                                     value = frequencyInput,
@@ -639,7 +640,7 @@ fun HomeScreen(
                                     modifier = Modifier.weight(1f),
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                    label = { Text("频率(次/周期)") },
+                                    label = { Text(stringResource(R.string.rec_freq_per_period)) },
                                 )
                             }
                         }
@@ -797,7 +798,14 @@ fun HomeScreen(
                     )
                 }
 
-                // Compact pre-hike readiness summary strip
+                // Compact pre-hike readiness summary strip (with live BatteryManager fallback when idle)
+                val ctx = androidx.compose.ui.platform.LocalContext.current
+                val effectiveBattery = remember(uiState.batteryPercent) {
+                    uiState.batteryPercent ?: runCatching {
+                        val bm = ctx.getSystemService(android.content.Context.BATTERY_SERVICE) as? android.os.BatteryManager
+                        bm?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)?.takeIf { it in 0..100 }
+                    }.getOrNull()
+                }
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -830,7 +838,7 @@ fun HomeScreen(
                             style = MaterialTheme.typography.labelMedium,
                             color = if (uiState.hasLocationFix) MaterialTheme.colorScheme.onSurfaceVariant else sem.warn,
                         )
-                        uiState.batteryPercent?.let { pct ->
+                        effectiveBattery?.let { pct ->
                             Text(
                                 text = stringResource(R.string.rec_prehike_battery, pct),
                                 style = MaterialTheme.typography.labelMedium,
@@ -845,9 +853,9 @@ fun HomeScreen(
         GpsRecordStep.MANUAL_RUNNING -> {
             RecordRunningLayout(
                 modifier = modifier,
-                title = "手动记录中",
+                title = stringResource(R.string.rec_manual_running_title),
                 uiState = uiState,
-                primaryText = "记录当前定位点",
+                primaryText = stringResource(R.string.rec_manual_primary_btn),
                 onRequestLocationPermission = onRequestLocationPermission,
                 onPrimary = onManualRecord,
                 onToggleOffRouteAlert = onToggleOffRouteAlert,
@@ -872,7 +880,7 @@ fun HomeScreen(
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text("自动记录设置", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.rec_auto_setup_title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 if (!uiState.hasLocationPermission) {
                     LocationPermissionCard(onRequestLocationPermission = onRequestLocationPermission)
                 }
@@ -891,7 +899,10 @@ fun HomeScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Text(
-                            "目标文件: ${uiState.gpsLogCurrentFile ?: "将在开始时创建"}",
+                            stringResource(
+                                R.string.rec_auto_target_file,
+                                uiState.gpsLogCurrentFile ?: stringResource(R.string.rec_auto_target_pending),
+                            ),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
                         )
@@ -905,7 +916,7 @@ fun HomeScreen(
                                 modifier = Modifier.weight(1f),
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                label = { Text("周期(秒)") },
+                                label = { Text(stringResource(R.string.rec_period_sec)) },
                             )
                             OutlinedTextField(
                                 value = frequencyInput,
@@ -916,7 +927,7 @@ fun HomeScreen(
                                 modifier = Modifier.weight(1f),
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                label = { Text("频率(次/周期)") },
+                                label = { Text(stringResource(R.string.rec_freq_per_period)) },
                             )
                         }
                         Surface(
@@ -924,7 +935,7 @@ fun HomeScreen(
                             color = MaterialTheme.colorScheme.primaryContainer,
                         ) {
                             Text(
-                                "实际采样间隔: ${"%.1f".format(effectiveInterval / 1000.0)} 秒/点（支持锁屏后台记录）",
+                                stringResource(R.string.rec_auto_interval_hint, "%.1f".format(effectiveInterval / 1000.0)),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -936,13 +947,13 @@ fun HomeScreen(
                                 .height(48.dp),
                             onClick = onStartAutoRecord,
                         ) {
-                            Text("开始后台记录")
+                            Text(stringResource(R.string.rec_auto_start_bg))
                         }
                         OutlinedButton(
                             modifier = Modifier.fillMaxWidth(),
                             onClick = { onStepChange(GpsRecordStep.SELECT_MODE) },
                         ) {
-                            Text("返回")
+                            Text(stringResource(R.string.rec_btn_back))
                         }
                     }
                 }
@@ -952,9 +963,9 @@ fun HomeScreen(
         GpsRecordStep.AUTO_RUNNING -> {
             RecordRunningLayout(
                 modifier = modifier,
-                title = if (uiState.gpsLogAutoRunning) "自动记录中" else "自动记录已暂停",
+                title = stringResource(if (uiState.gpsLogAutoRunning) R.string.rec_auto_running_title else R.string.rec_auto_paused_title),
                 uiState = uiState,
-                primaryText = if (uiState.gpsLogAutoRunning) "停止自动记录" else "继续自动记录",
+                primaryText = stringResource(if (uiState.gpsLogAutoRunning) R.string.rec_auto_stop else R.string.rec_auto_resume),
                 onRequestLocationPermission = onRequestLocationPermission,
                 onPrimary = onToggleAutoRecord,
                 onToggleOffRouteAlert = onToggleOffRouteAlert,
@@ -972,14 +983,14 @@ fun HomeScreen(
     if (customLiteralDialogVisible) {
         AlertDialog(
             onDismissRequest = { customLiteralDialogVisible = false },
-            title = { Text("添加自定义命名字符串") },
+            title = { Text(stringResource(R.string.rec_custom_lit_title)) },
             text = {
                 OutlinedTextField(
                     value = customLiteralInput,
                     onValueChange = { customLiteralInput = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    label = { Text("例如: 西山环线 / 团队A / 测试") },
+                    label = { Text(stringResource(R.string.rec_custom_lit_hint)) },
                 )
             },
             confirmButton = {
@@ -991,10 +1002,10 @@ fun HomeScreen(
                         applyTokens(next)
                         customLiteralDialogVisible = false
                     },
-                ) { Text("添加") }
+                ) { Text(stringResource(R.string.rec_custom_lit_add)) }
             },
             dismissButton = {
-                OutlinedButton(onClick = { customLiteralDialogVisible = false }) { Text("取消") }
+                OutlinedButton(onClick = { customLiteralDialogVisible = false }) { Text(stringResource(R.string.action_cancel)) }
             },
         )
     }
@@ -1002,11 +1013,11 @@ fun HomeScreen(
     if (savePresetDialogVisible) {
         AlertDialog(
             onDismissRequest = { savePresetDialogVisible = false },
-            title = { Text("保存为我的预置模板") },
+            title = { Text(stringResource(R.string.rec_save_preset_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        "组合：${customTokens.joinToString(" + ") { it.displayLabel() }}",
+                        stringResource(R.string.rec_save_preset_combo, customTokens.joinToString(" + ") { it.displayLabel() }),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1015,7 +1026,7 @@ fun HomeScreen(
                         onValueChange = { savePresetNameInput = it },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        label = { Text("预置名称（如：周末拉练）") },
+                        label = { Text(stringResource(R.string.rec_save_preset_hint)) },
                     )
                 }
             },
@@ -1026,10 +1037,10 @@ fun HomeScreen(
                         onSaveCustomPreset(SavedGpxPreset(savePresetNameInput.trim(), customTokens))
                         savePresetDialogVisible = false
                     },
-                ) { Text("保存") }
+                ) { Text(stringResource(R.string.rec_save_preset_btn)) }
             },
             dismissButton = {
-                OutlinedButton(onClick = { savePresetDialogVisible = false }) { Text("取消") }
+                OutlinedButton(onClick = { savePresetDialogVisible = false }) { Text(stringResource(R.string.action_cancel)) }
             },
         )
     }
