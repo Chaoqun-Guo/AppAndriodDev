@@ -1792,44 +1792,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private suspend fun resolveAddressText(location: Location): String {
-        val geocoder = Geocoder(getApplication(), Locale.getDefault())
-        val first = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            suspendCancellableCoroutine<Address?> { cont ->
-                geocoder.getFromLocation(
-                    location.latitude,
-                    location.longitude,
-                    1,
-                    object : Geocoder.GeocodeListener {
-                        override fun onGeocode(addresses: MutableList<Address>) {
-                            if (cont.isActive) cont.resume(addresses.firstOrNull())
-                        }
-
-                        override fun onError(errorMessage: String?) {
-                            if (cont.isActive) cont.resume(null)
-                        }
-                    },
-                )
-            }
-        } else {
-            @Suppress("DEPRECATION")
-            geocoder.getFromLocation(location.latitude, location.longitude, 1)?.firstOrNull()
-        }
-
-        return if (first == null) {
-            ""
-        } else {
-            listOfNotNull(
-                first.countryName,
-                first.adminArea,
-                first.subAdminArea,
-                first.locality,
-                first.subLocality,
-                first.thoroughfare,
-                first.featureName,
-            ).map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString(" ")
-        }
-    }
+    private suspend fun resolveAddressText(location: Location): String =
+        com.gogogo.appgo.data.GeocodingHelper.resolveAddressText(getApplication(), location)
 
     private fun Double.format6(): String = String.format(Locale.US, "%.6f", this)
 
