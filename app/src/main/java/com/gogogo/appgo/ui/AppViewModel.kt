@@ -312,9 +312,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private var latestRollDegrees = 0f
     private var lastLocationMillis = 0L
     private var lastGyroMillis = 0L
+    private val trackNavigationCoordinator = com.gogogo.appgo.ui.coordinator.TrackNavigationCoordinator(
+        app = application,
+        scope = viewModelScope,
+        uiState = _uiState,
+        gpsLogRepository = gpsLogRepository,
+        latestLocationProvider = { latestLocation },
+        persistSettings = { persistSettings() },
+        voiceAnnouncerProvider = { getVoiceAnnouncer() },
+    )
     private var lastAzimuthMillis = 0L
     private var lastCompassMillis = 0L
-    private var alertedWaypointKeys: Set<String> = emptySet()
     private var lastAltitudeSensorMillis = 0L
     private var latestPressureHpa: Float? = null
     private val altitudeSmoother = AltitudeSmoother(windowSize = 5, emaAlpha = 0.22, maxSingleStepMeters = 25.0)
@@ -324,7 +332,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private var latestSeaLevelPressureHpa: Float? = null
     private var lastWeatherUpdateMillis = 0L
     private var lastAddressResolveMillis = 0L
-    private var lastOffRouteVibrateMillis = 0L
 
     private val locationListener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
@@ -648,48 +655,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun sendSosEmail() = safetyCommsCoordinator.sendSosEmail()
 
-    fun startTrackBackFromCurrent() {
-        val points = _uiState.value.gpsLogLivePoints
-        if (points.size < 2) {
-            _uiState.update {
-                it.copy(
-                    gpsLogStatus = "当前轨迹点不足（至少需 2 个点），无法原路返航",
-                    gpsLogStatusIsError = true,
-                )
-            }
-            return
-        }
-        val reversed = points.reversed()
-        _uiState.update {
-            it.copy(
-                referenceRouteFileName = "原路返航（当前轨迹）",
-                referenceRoutePoints = reversed,
-                trackBackActive = true,
-                offRouteAlertEnabled = true,
-                gpsLogStatus = "已开启原路返航，橙色虚线为返回路径（终点即起点）",
-                gpsLogStatusIsError = false,
-            )
-        }
-        syncOffRouteSettingsToSession()
-        latestLocation?.let {
-            evaluateOffRoute(it)
-            updateTrackBackGuidance(it)
-        }
-    }
+    fun startTrackBackFromCurrent() = trackNavigationCoordinator.startTrackBackFromCurrent()
 
-    private fun updateTrackBackGuidance(location: Location) {
-        val state = _uiState.value
-        if (!state.trackBackActive || state.referenceRoutePoints.isEmpty()) return
-        val start = state.referenceRoutePoints.last()
-        val guidance = SosHelper.computeTrackBackGuidance(
-            currentLat = location.latitude,
-            currentLon = location.longitude,
-            startLat = start.latitude,
-            startLon = start.longitude,
-            pointCount = state.referenceRoutePoints.size,
-        )
-        _uiState.update { it.copy(trackBackGuidance = guidance) }
-    }
+    private fun updateTrackBackGuidance(location: Location) = trackNavigationCoordinator.updateTrackBackGuidance(location)
 
     private fun isBatteryOptimizationIgnored(): Boolean =
         com.gogogo.appgo.ui.coordinator.PermissionStatusHelper.isBatteryOptimizationIgnored(getApplication())
@@ -1077,79 +1045,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun closeGpsLogDetail() = trackHistoryCoordinator.closeDetail()
 
-    fun setReferenceRoute(fileName: String) {
-        viewModelScope.launch {
-            gpsLogRepository.readFileDetail(fileName)
-                .onSuccess { detail ->
-                    alertedWaypointKeys = emptySet()
-                    _uiState.update {
-                        it.copy(
-                            referenceRouteFileName = fileName,
-                            referenceRoutePoints = detail.points,
-                            referenceRouteWaypoints = detail.waypoints,
-                            nearbyWaypointHint = "",
-                            gpsLogDetail = null,
-                            gpsLogStatus = "已加载参考导航轨迹：$fileName（${detail.points.size} 点，${detail.waypoints.size} 航点）",
-                            gpsLogStatusIsError = false,
-                        )
-                    }
-                    syncOffRouteSettingsToSession()
-                    latestLocation?.let { evaluateOffRoute(it) }
-                }
-                .onFailure { err ->
-                    _uiState.update {
-                        it.copy(
-                            gpsLogStatus = "加载参考轨迹失败: ${err.message ?: "格式异常"}",
-                            gpsLogStatusIsError = true,
-                        )
-                    }
-                }
-        }
-    }
+    fun setReferenceRoute(fileName: String) = trackNavigationCoordinator.setReferenceRoute(fileName)
 
-    fun clearReferenceRoute() {
-        alertedWaypointKeys = emptySet()
-        _uiState.update {
-            it.copy(
-                referenceRouteFileName = null,
-                referenceRoutePoints = emptyList(),
-                referenceRouteWaypoints = emptyList(),
-                nearbyWaypointHint = "",
-                offRouteDistanceMeters = null,
-                routeProgress = null,
-                isOffRoute = false,
-                trackBackActive = false,
-                trackBackGuidance = null,
-                gpsLogStatus = "已清除参考导航轨迹",
-                gpsLogStatusIsError = false,
-            )
-        }
-        syncOffRouteSettingsToSession()
-    }
+    fun clearReferenceRoute() = trackNavigationCoordinator.clearReferenceRoute()
 
-    fun setOffRouteAlertEnabled(enabled: Boolean) {
-        _uiState.update {
-            it.copy(
-                offRouteAlertEnabled = enabled,
-                settings = it.settings.copy(offRouteAlertEnabled = enabled),
-            )
-        }
-        persistSettings()
-        syncOffRouteSettingsToSession()
-    }
+    fun setOffRouteAlertEnabled(enabled: Boolean) = trackNavigationCoordinator.setOffRouteAlertEnabled(enabled)
 
-    fun setOffRouteThresholdMeters(meters: Int) {
-        val clamped = meters.coerceIn(10, 200)
-        _uiState.update {
-            it.copy(
-                offRouteThresholdMeters = clamped,
-                settings = it.settings.copy(offRouteThresholdMeters = clamped),
-            )
-        }
-        persistSettings()
-        syncOffRouteSettingsToSession()
-        latestLocation?.let { evaluateOffRoute(it) }
-    }
+    fun setOffRouteThresholdMeters(meters: Int) = trackNavigationCoordinator.setOffRouteThresholdMeters(meters)
 
     fun setThemeMode(mode: AppThemeMode) {
         _uiState.update { it.copy(settings = it.settings.copy(themeMode = mode)) }
@@ -1202,67 +1104,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun syncOffRouteSettingsToSession() {
-        val state = _uiState.value
-        GpsRecordingSession.update {
-            it.copy(
-                referenceRouteFileName = state.referenceRouteFileName,
-                referenceRoutePoints = state.referenceRoutePoints,
-                offRouteThresholdMeters = state.offRouteThresholdMeters,
-                offRouteAlertEnabled = state.offRouteAlertEnabled,
-                offRouteDistanceMeters = if (state.referenceRoutePoints.isEmpty()) null else it.offRouteDistanceMeters,
-                isOffRoute = if (state.referenceRoutePoints.isEmpty()) false else it.isOffRoute,
-                voiceMilestonesEnabled = state.settings.voiceMilestonesEnabled,
-            )
-        }
-    }
+    private fun syncOffRouteSettingsToSession() = trackNavigationCoordinator.syncOffRouteSettingsToSession()
 
-    private fun evaluateOffRoute(location: Location) {
-        val state = _uiState.value
-        val refPoints = state.referenceRoutePoints
-        if (refPoints.isEmpty()) return
-        val evaluation = OffRouteDetector.evaluate(
-            latitude = location.latitude,
-            longitude = location.longitude,
-            referencePoints = refPoints,
-            thresholdMeters = state.offRouteThresholdMeters.toDouble(),
-        ) ?: return
-
-        val progress = RouteProgressCalculator.compute(
-            currentLat = location.latitude,
-            currentLon = location.longitude,
-            referencePoints = refPoints,
-        )
-
-        _uiState.update {
-            it.copy(
-                offRouteDistanceMeters = evaluation.distanceMeters,
-                routeProgress = progress,
-                isOffRoute = evaluation.isOffRoute,
-            )
-        }
-
-        val now = System.currentTimeMillis()
-        if (evaluation.isOffRoute && state.offRouteAlertEnabled && (now - lastOffRouteVibrateMillis) >= 30_000L) {
-            lastOffRouteVibrateMillis = now
-            triggerOffRouteVibration()
-        }
-    }
-
-    private fun triggerOffRouteVibration() {
-        val app = getApplication<Application>()
-        runCatching {
-            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                (app.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
-            } else {
-                @Suppress("DEPRECATION")
-                app.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
-            }
-            if (vibrator.hasVibrator()) {
-                vibrator.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 250, 120, 250), -1))
-            }
-        }
-    }
+    private fun evaluateOffRoute(location: Location) = trackNavigationCoordinator.evaluateOffRoute(location)
 
     fun resumeRecordingFile(fileName: String) {
         viewModelScope.launch {
@@ -1371,33 +1215,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun persistProfile() = settingsCoordinator.persistProfile()
 
-    private fun evaluateWaypointProximity(location: Location) {
-        val state = _uiState.value
-        val now = System.currentTimeMillis()
-        // Check reference route waypoints + live waypoints older than 30s (avoid buzzing right after dropping a pin)
-        val candidates = (state.referenceRouteWaypoints + state.gpsLogLiveWaypoints.filter {
-            it.timestampMillis <= 0L || (now - it.timestampMillis) > 30_000L
-        }).distinctBy { WaypointProximityDetector.waypointKey(it) }
-        if (candidates.isEmpty()) return
-
-        val check = WaypointProximityDetector.check(
-            currentLat = location.latitude,
-            currentLon = location.longitude,
-            waypoints = candidates,
-            alertedKeys = alertedWaypointKeys,
-            alertRadiusMeters = 80.0,
-        )
-        alertedWaypointKeys = check.updatedAlertedKeys
-        val hit = check.newlyEntered.firstOrNull() ?: return
-        val msg = "前方约 ${hit.distanceMeters.roundToInt()}m 到达航点：${hit.waypoint.name}（${hit.waypoint.category.label}）"
-        _uiState.update { it.copy(nearbyWaypointHint = msg) }
-        if (state.offRouteAlertEnabled) {
-            triggerOffRouteVibration()
-        }
-        if (state.settings.voiceMilestonesEnabled) {
-            runCatching { getVoiceAnnouncer().speak(msg) }
-        }
-    }
+    private fun evaluateWaypointProximity(location: Location) = trackNavigationCoordinator.evaluateWaypointProximity(location)
 
     fun addGpsWaypoint(
         category: WaypointCategory,
