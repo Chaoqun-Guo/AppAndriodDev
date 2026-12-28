@@ -915,4 +915,9 @@
     <string name="tgt_strip_btn_edit">Edit</string>
     <string name="tgt_strip_active">◆ %1$s · %2$d° · %3$s · ~%4$d min</string>
     <string name="tgt_strip_arrived">◆ %1$s · Near target (%2$s)</string>
+    <string name="map_save_planned_gpx">Save GPX</string>
+    <string name="map_saved_planned_gpx">Saved planned route: %1$s</string>
+    <string name="det_reverse_btn">Reverse</string>
+    <string name="det_reverse_suffix">Return</string>
+    <string name="det_reverse_saved">Saved return route: %1$s</string>
 </resources>

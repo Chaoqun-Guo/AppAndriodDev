@@ -104,6 +104,7 @@ import com.gogogo.appgo.ui.theme.AppRadii
 import com.gogogo.appgo.ui.common.MapLibreTrackView
 import com.gogogo.appgo.ui.common.OfflineMapPickerDialog
 import com.gogogo.appgo.ui.theme.appSemanticColors
+import kotlinx.coroutines.launch
 import com.gogogo.appgo.ui.common.TrackMapBasemap
 import com.gogogo.appgo.ui.common.localizedLabel
 import com.gogogo.appgo.ui.common.formatAltitude
@@ -144,6 +145,8 @@ internal fun GpxTrackDetailView(
     var demDialogVisible by remember { mutableStateOf(false) }
     var trimDialogVisible by remember { mutableStateOf(false) }
     var reportDialogVisible by remember { mutableStateOf(false) }
+    val reverseScope = androidx.compose.runtime.rememberCoroutineScope()
+    val reverseCtx = LocalContext.current
     var trimRange by remember(detail.fileName) { mutableStateOf(0f..1f) }
     var selectedBasemap by rememberSaveable { mutableStateOf(TrackMapBasemap.OPENTOPO_HIKING) }
     var moreStatsExpanded by rememberSaveable { mutableStateOf(false) }
@@ -918,6 +921,40 @@ internal fun GpxTrackDetailView(
                 contentPadding = compact,
             ) {
                 Text(stringResource(R.string.history_trim_btn), maxLines = 1)
+            }
+            OutlinedButton(
+                onClick = {
+                    reverseScope.launch {
+                        val base = detail.fileName.removeSuffix(".gpx")
+                        val outName = "${base}_${reverseCtx.getString(R.string.det_reverse_suffix)}"
+                        val res = com.gogogo.appgo.data.GpsLogRepositoryProvider.get(reverseCtx)
+                            .saveTrackAsNewFile(
+                                desiredName = outName,
+                                trackName = "${detail.trackName.ifBlank { base }} (${reverseCtx.getString(R.string.det_reverse_suffix)})",
+                                points = detail.points.reversed(),
+                                waypoints = detail.waypoints.reversed(),
+                            )
+                        res.onSuccess { saved ->
+                            android.widget.Toast.makeText(
+                                reverseCtx,
+                                reverseCtx.getString(R.string.det_reverse_saved, saved),
+                                android.widget.Toast.LENGTH_SHORT,
+                            ).show()
+                            onDemCalibrated()
+                        }.onFailure { err ->
+                            android.widget.Toast.makeText(
+                                reverseCtx,
+                                err.message ?: "Reverse failed",
+                                android.widget.Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    }
+                },
+                enabled = detail.points.size >= 2,
+                modifier = Modifier.weight(1f),
+                contentPadding = compact,
+            ) {
+                Text(stringResource(R.string.det_reverse_btn), maxLines = 1)
             }
             OutlinedButton(
                 onClick = onSharePoster,

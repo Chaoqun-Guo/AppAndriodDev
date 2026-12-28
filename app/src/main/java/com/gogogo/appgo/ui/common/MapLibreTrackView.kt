@@ -528,6 +528,58 @@ fun MapLibreTrackView(
                                         .clickable { drawMode = !drawMode }
                                         .padding(horizontal = 4.dp, vertical = 2.dp),
                                 )
+                            }
+                            if (drawnPoints.size >= 2) {
+                                Text(
+                                    androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.map_save_planned_gpx),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = com.gogogo.appgo.ui.theme.appSemanticColors().safe,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable {
+                                            val snapshotPts = drawnPoints.toList()
+                                            val profilePts = drawnProfile.toList()
+                                            scope.launch {
+                                                val nowMs = System.currentTimeMillis()
+                                                val gpxPts = snapshotPts.mapIndexed { idx, (lat, lon) ->
+                                                    val matchedAlt = profilePts.getOrNull(idx)?.elevationMeters
+                                                        ?: com.gogogo.appgo.data.OfflineElevationCache.findCoveringElevation(context, lat, lon)
+                                                    GpsTrackPoint(
+                                                        latitude = lat,
+                                                        longitude = lon,
+                                                        altitudeMeters = matchedAlt,
+                                                        timestampMillis = nowMs + idx * 1000L,
+                                                        speedMps = null,
+                                                    )
+                                                }
+                                                val stamp = java.time.LocalDateTime.now()
+                                                    .format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd_HHmm"))
+                                                val name = "规划路线_$stamp"
+                                                val res = com.gogogo.appgo.data.GpsLogRepositoryProvider.get(context)
+                                                    .saveTrackAsNewFile(
+                                                        desiredName = name,
+                                                        trackName = name,
+                                                        points = gpxPts,
+                                                        waypoints = emptyList(),
+                                                    )
+                                                res.onSuccess {
+                                                    android.widget.Toast.makeText(
+                                                        context,
+                                                        context.getString(com.gogogo.appgo.R.string.map_saved_planned_gpx, it),
+                                                        android.widget.Toast.LENGTH_SHORT,
+                                                    ).show()
+                                                }.onFailure { err ->
+                                                    android.widget.Toast.makeText(
+                                                        context,
+                                                        err.message ?: "Save failed",
+                                                        android.widget.Toast.LENGTH_SHORT,
+                                                    ).show()
+                                                }
+                                            }
+                                        }
+                                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                                )
                             } else if (lastTapElevation != null) {
                                 Text(
                                     "×",

@@ -106,8 +106,8 @@
     <string name="record_corridor_cache_btn">沿路线一键缓存离线地图（约 %1$s MB · 含等高线）</string>
     <string name="history_title">历史记录</string>
     <string name="history_merge_btn">合并</string>
-    <string name="history_trim_btn">裁剪轨迹</string>
-    <string name="history_poster_btn">生成轨迹海报</string>
+    <string name="history_trim_btn">裁剪</string>
+    <string name="history_poster_btn">海报</string>
     <string name="history_clean_btn">清理飞点</string>
 
     <!-- Wave 3 i18n: Backup subtitle, Panel controls, Weather sections & History controls -->
@@ -896,7 +896,7 @@
     <string name="layer_acc_thermos">保温杯热水</string>
     <string name="layer_acc_water">补足饮水电解质</string>
     <string name="layer_note">结合当前体感、风速、降水与运动产热估算（行进等效体感 %1$s）。</string>
-    <string name="report_open_btn">行程简报</string>
+    <string name="report_open_btn">简报</string>
     <string name="report_dialog_title">纯文本行程简报</string>
     <string name="report_copy_btn">复制</string>
     <string name="report_copied">已复制</string>
@@ -915,4 +915,9 @@
     <string name="tgt_strip_btn_edit">调整</string>
     <string name="tgt_strip_active">◆ %1$s · %2$d° · %3$s · 约 %4$d 分钟</string>
     <string name="tgt_strip_arrived">◆ %1$s · 已抵达附近（%2$s）</string>
+    <string name="map_save_planned_gpx">存GPX</string>
+    <string name="map_saved_planned_gpx">已保存计划路线：%1$s</string>
+    <string name="det_reverse_btn">反转</string>
+    <string name="det_reverse_suffix">返程</string>
+    <string name="det_reverse_saved">已生成返程路线：%1$s</string>
 </resources>
