@@ -74,6 +74,7 @@ import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
+import org.maplibre.geojson.MultiLineString
 import org.maplibre.geojson.Point
 
 enum class TrackMapBasemap(val label: String, val attribution: String) {
@@ -153,6 +154,7 @@ fun MapLibreTrackView(
     showControls: Boolean = false,
     showOfflineContours: Boolean = false,
     offlineRegionsKey: List<Long> = emptyList(),
+    segmentBreakIndices: Set<Int> = emptySet(),
 ) {
     val context = LocalContext.current
     var contoursVisible by remember(showOfflineContours) { mutableStateOf(showOfflineContours) }
@@ -340,10 +342,10 @@ fun MapLibreTrackView(
     }
 
     // Update GeoJSON sources smoothly in-place whenever track points or current location change.
-    LaunchedEffect(loadedStyle, points, referencePoints, waypoints, highlightPoint, currentLocation) {
+    LaunchedEffect(loadedStyle, points, referencePoints, waypoints, highlightPoint, currentLocation, segmentBreakIndices) {
         val style = loadedStyle ?: return@LaunchedEffect
         val map = mapInstance ?: return@LaunchedEffect
-        updateOverlayData(style, points, referencePoints, waypoints, highlightPoint, currentLocation)
+        updateOverlayData(style, points, referencePoints, waypoints, highlightPoint, currentLocation, segmentBreakIndices)
         if (!hasFittedInitialCamera && (points.isNotEmpty() || referencePoints.isNotEmpty() || waypoints.isNotEmpty() || currentLocation != null)) {
             fitCamera(map, points, referencePoints, currentLocation)
             hasFittedInitialCamera = true
@@ -765,6 +767,7 @@ private fun updateOverlayData(
     waypoints: List<GpsWaypoint>,
     highlightPoint: GpsTrackPoint?,
     currentLocation: Pair<Double, Double>?,
+    segmentBreakIndices: Set<Int> = emptySet(),
 ) {
     style.getSourceAs<GeoJsonSource>(HIGHLIGHT_SOURCE_ID)?.setGeoJson(
         if (highlightPoint != null) {
@@ -794,14 +797,29 @@ private fun updateOverlayData(
     )
 
     val geoPoints = points.map { Point.fromLngLat(it.longitude, it.latitude) }
-
-    style.getSourceAs<GeoJsonSource>(TRACK_SOURCE_ID)?.setGeoJson(
-        if (geoPoints.size >= 2) {
-            FeatureCollection.fromFeature(Feature.fromGeometry(LineString.fromLngLats(geoPoints)))
-        } else {
-            FeatureCollection.fromFeatures(emptyArray())
+    val trackFeatureCollection = if (segmentBreakIndices.isNotEmpty() && points.size >= 2) {
+        val segments = mutableListOf<List<Point>>()
+        var current = mutableListOf<Point>()
+        points.forEachIndexed { idx, p ->
+            if (idx > 0 && idx in segmentBreakIndices) {
+                if (current.size >= 2) segments += current
+                current = mutableListOf()
+            }
+            current += Point.fromLngLat(p.longitude, p.latitude)
         }
-    )
+        if (current.size >= 2) segments += current
+        when {
+            segments.size > 1 -> FeatureCollection.fromFeature(Feature.fromGeometry(MultiLineString.fromLngLats(segments)))
+            segments.size == 1 -> FeatureCollection.fromFeature(Feature.fromGeometry(LineString.fromLngLats(segments.first())))
+            else -> FeatureCollection.fromFeatures(emptyArray())
+        }
+    } else if (geoPoints.size >= 2) {
+        FeatureCollection.fromFeature(Feature.fromGeometry(LineString.fromLngLats(geoPoints)))
+    } else {
+        FeatureCollection.fromFeatures(emptyArray())
+    }
+
+    style.getSourceAs<GeoJsonSource>(TRACK_SOURCE_ID)?.setGeoJson(trackFeatureCollection)
 
     style.getSourceAs<GeoJsonSource>(START_SOURCE_ID)?.setGeoJson(
         if (geoPoints.isNotEmpty()) {

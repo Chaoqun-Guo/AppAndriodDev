@@ -129,7 +129,7 @@ object TrackPosterRenderer {
             pts.forEachIndexed { idx, p ->
                 val x = px(p.longitude)
                 val y = py(p.latitude)
-                if (idx == 0) trackPath.moveTo(x, y) else trackPath.lineTo(x, y)
+                if (idx == 0 || idx in detail.segmentBreakIndices) trackPath.moveTo(x, y) else trackPath.lineTo(x, y)
             }
             val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.parseColor("#4481C784")

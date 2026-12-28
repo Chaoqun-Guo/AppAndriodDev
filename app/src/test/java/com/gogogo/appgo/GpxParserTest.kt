@@ -137,6 +137,7 @@ class GpxParserTest {
         assertTrue("Expected ~200m, got ${detail.totalDistanceMeters}", detail.totalDistanceMeters in 180.0..220.0)
         // Elevation climb is +10m in seg1 and +5m in seg2 (no phantom +30m bridge between 60m and 90m)
         assertEquals(15.0, detail.elevationGainMeters, 0.01)
+        assertEquals(setOf(2), detail.segmentBreakIndices)
     }
 
     @Test
@@ -158,5 +159,6 @@ class GpxParserTest {
         val detail = GpxParser.parse("gap.gpx", ByteArrayInputStream(xml.toByteArray(StandardCharsets.UTF_8)))
         assertTrue("Expected only ~100m, got ${detail.totalDistanceMeters}", detail.totalDistanceMeters in 90.0..115.0)
         assertTrue("Max speed should stay normal, got ${detail.maxSpeedMps}", (detail.maxSpeedMps ?: 0.0) <= 5.0)
+        assertEquals(setOf(2), detail.segmentBreakIndices)
     }
 }

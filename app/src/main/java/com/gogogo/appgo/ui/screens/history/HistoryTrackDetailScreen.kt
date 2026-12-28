@@ -264,6 +264,7 @@ internal fun GpxTrackDetailView(
                         waypoints = detail.waypoints,
                         highlightPoint = highlightEntry?.point,
                         showControls = true,
+                        segmentBreakIndices = detail.segmentBreakIndices,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(280.dp)

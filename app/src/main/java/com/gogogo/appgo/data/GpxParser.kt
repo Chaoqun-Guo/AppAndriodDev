@@ -28,6 +28,7 @@ data class GpxTrackDetail(
     val averageSpeedMps: Double?,
     val maxSpeedMps: Double?,
     val averagePaceSecondsPerKm: Int?,
+    val segmentBreakIndices: Set<Int> = emptySet(),
 )
 
 /**
@@ -126,9 +127,30 @@ object GpxParser {
         // Hysteresis elevation anchor filters out sub-2m GPS/barometer noise
         var eleAnchor: Double? = null
         val elevationDeadbandMeters = 2.0
+        val effectiveBreakIndices = segmentBreakIndices.toMutableSet()
 
         points.forEachIndexed { index, point ->
-            if (index in segmentBreakIndices) {
+            var isSegmentBoundary = index in effectiveBreakIndices
+            var segDist = 0.0
+            var dtMillis = 0L
+            if (index > 0 && !isSegmentBoundary) {
+                val prev = points[index - 1]
+                dtMillis = if (prev.timestampMillis > 0L && point.timestampMillis > prev.timestampMillis) {
+                    point.timestampMillis - prev.timestampMillis
+                } else 0L
+                segDist = ReplayDomain.haversineMeters(
+                    prev.latitude,
+                    prev.longitude,
+                    point.latitude,
+                    point.longitude,
+                )
+                // Do not bridge multi-minute recording gaps (e.g., 3.5h pause) into fake teleport distance/speed/line
+                if (dtMillis > 5L * 60L * 1000L && segDist > 100.0) {
+                    isSegmentBoundary = true
+                    effectiveBreakIndices.add(index)
+                }
+            }
+            if (isSegmentBoundary) {
                 eleAnchor = null
             }
             point.altitudeMeters?.takeIf { it.isFinite() }?.let { ele ->
@@ -149,29 +171,15 @@ object GpxParser {
                 maxSpeed = if (maxSpeed == null) spd else max(maxSpeed!!, spd)
             }
 
-            if (index > 0 && index !in segmentBreakIndices) {
-                val prev = points[index - 1]
-                val dtMillis = if (prev.timestampMillis > 0L && point.timestampMillis > prev.timestampMillis) {
-                    point.timestampMillis - prev.timestampMillis
-                } else 0L
-                val segDist = ReplayDomain.haversineMeters(
-                    prev.latitude,
-                    prev.longitude,
-                    point.latitude,
-                    point.longitude,
-                )
-                // Do not bridge multi-minute recording gaps (e.g., 3.5h pause) into fake teleport distance/speed
-                val isGapJump = dtMillis > 5L * 60L * 1000L && segDist > 100.0
-                if (!isGapJump) {
-                    totalDistance += segDist
+            if (index > 0 && !isSegmentBoundary) {
+                totalDistance += segDist
 
-                    if (point.speedMps == null && dtMillis > 0L) {
-                        val dtSec = dtMillis / 1000.0
-                        if (dtSec > 0.0) {
-                            val derived = segDist / dtSec
-                            if (derived.isFinite() && derived >= 0.0 && derived <= 35.0) {
-                                maxSpeed = if (maxSpeed == null) derived else max(maxSpeed!!, derived)
-                            }
+                if (point.speedMps == null && dtMillis > 0L) {
+                    val dtSec = dtMillis / 1000.0
+                    if (dtSec > 0.0) {
+                        val derived = segDist / dtSec
+                        if (derived.isFinite() && derived >= 0.0 && derived <= 35.0) {
+                            maxSpeed = if (maxSpeed == null) derived else max(maxSpeed!!, derived)
                         }
                     }
                 }
@@ -205,6 +213,7 @@ object GpxParser {
             averageSpeedMps = avgSpeed,
             maxSpeedMps = maxSpeed,
             averagePaceSecondsPerKm = avgPace,
+            segmentBreakIndices = effectiveBreakIndices,
         )
     }
 
