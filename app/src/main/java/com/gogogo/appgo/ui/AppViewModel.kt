@@ -356,20 +356,27 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     prev + (targetOffset - prev) * 0.3
                 } ?: targetOffset
             }
+            val manualQnh = com.gogogo.appgo.data.BarometricCalibrationStore.getCustomQnhOrNull(getApplication())
             val mslPressure = latestSeaLevelPressureHpa
             val calibratedBaroAlt = when {
+                latestPressureHpa != null && manualQnh != null ->
+                    com.gogogo.appgo.domain.safety.BarometricAltimeterCalibrator
+                        .altitudeFromPressure(latestPressureHpa!!.toDouble(), manualQnh)
                 rawBaroAlt != null && barometricAltitudeOffsetMeters != null ->
                     rawBaroAlt + barometricAltitudeOffsetMeters!!
                 latestPressureHpa != null && mslPressure != null && mslPressure in 900f..1100f ->
                     SensorManager.getAltitude(mslPressure, latestPressureHpa!!).toDouble()
                 else -> null
             }
-            val fallbackGpsAlt = if (isGpsProvider && location.hasAltitude() && location.altitude.isFinite()) {
+            val fallbackGpsAlt = if (isGpsProvider && location.hasAltitude() && location.altitude.isFinite() &&
+                kotlin.math.abs(location.altitude) > 0.05 && location.altitude in -100.0..9000.0
+            ) {
                 location.altitude
             } else null
             val barometerFresh = pressureSensor != null && (now - lastAltitudeSensorMillis) <= 10_000L
             val rawResolvedAlt = calibratedBaroAlt ?: fallbackGpsAlt ?: rawBaroAlt
             val resolvedLabel = when {
+                barometerFresh && manualQnh != null -> "气压(手动校准)"
                 barometerFresh && barometricAltitudeOffsetMeters != null -> "气压(GPS校准)"
                 barometerFresh && mslPressure != null && mslPressure in 900f..1100f -> "气压(气象校准)"
                 fallbackGpsAlt != null -> "GPS 海拔"
@@ -377,8 +384,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 else -> _uiState.value.altitudeSourceLabel
             }
             if (resolvedLabel != lastAltitudeMode && rawResolvedAlt != null) {
+                val prevAlt = altitudeSmoother.current()
                 lastAltitudeMode = resolvedLabel
-                altitudeSmoother.reset()
+                if (prevAlt == null || kotlin.math.abs(rawResolvedAlt - prevAlt) > 25.0) {
+                    altitudeSmoother.reset()
+                }
             }
             val resolvedAlt = rawResolvedAlt?.let { altitudeSmoother.push(it) } ?: altitudeSmoother.current()
             _uiState.update { state ->
@@ -474,22 +484,29 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 prefs.edit().putString("baro_history_samples", BarometricTrendAnalyzer.encode(updatedSamples)).apply()
             }
             val rawAlt = SensorManager.getAltitude(SensorManager.PRESSURE_STANDARD_ATMOSPHERE, pressure).toDouble()
+            val manualQnh = com.gogogo.appgo.data.BarometricCalibrationStore.getCustomQnhOrNull(getApplication())
             val mslPressure = latestSeaLevelPressureHpa
             val offset = barometricAltitudeOffsetMeters
             val rawAltitude = when {
+                manualQnh != null -> com.gogogo.appgo.domain.safety.BarometricAltimeterCalibrator
+                    .altitudeFromPressure(pressure.toDouble(), manualQnh) ?: rawAlt
                 offset != null -> rawAlt + offset
                 mslPressure != null && mslPressure in 900f..1100f ->
                     SensorManager.getAltitude(mslPressure, pressure).toDouble()
                 else -> rawAlt
             }
             val label = when {
+                manualQnh != null -> "气压(手动校准)"
                 offset != null -> "气压(GPS校准)"
                 mslPressure != null && mslPressure in 900f..1100f -> "气压(气象校准)"
                 else -> "气压计(未校准)"
             }
             if (label != lastAltitudeMode) {
+                val prevAlt = altitudeSmoother.current()
                 lastAltitudeMode = label
-                altitudeSmoother.reset()
+                if (prevAlt == null || kotlin.math.abs(rawAltitude - prevAlt) > 25.0) {
+                    altitudeSmoother.reset()
+                }
             }
             val altitude = altitudeSmoother.push(rawAltitude)
             GpsRecordingSession.update {
@@ -1692,7 +1709,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                             .apply()
                     }
                     val pressureNow = latestPressureHpa
-                    val updatedAlt = if (barometricAltitudeOffsetMeters == null &&
+                    val manualQnhNow = com.gogogo.appgo.data.BarometricCalibrationStore.getCustomQnhOrNull(getApplication())
+                    val updatedAlt = if (manualQnhNow == null &&
+                        barometricAltitudeOffsetMeters == null &&
                         msl != null && msl in 900f..1100f && pressureNow != null
                     ) {
                         val rawCal = SensorManager.getAltitude(msl, pressureNow).toDouble()

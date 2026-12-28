@@ -37,10 +37,12 @@ class AltitudeSmootherTest {
     }
 
     @Test
-    fun shouldTrustAltitudeFix_rejectsNetworkAndLowAccuracy() {
+    fun shouldTrustAltitudeFix_rejectsNetworkLowAccuracyAndZeroSentinel() {
         assertFalse(AltitudeSmoother.shouldTrustAltitudeFix(false, true, 0.0, 15f, 10f))
+        assertFalse(AltitudeSmoother.shouldTrustAltitudeFix(true, true, 0.0, 5f, 3f))
+        assertFalse(AltitudeSmoother.shouldTrustAltitudeFix(true, true, -182.0, 8f, 6f))
         assertFalse(AltitudeSmoother.shouldTrustAltitudeFix(true, true, 100.0, 40f, 10f))
-        assertFalse(AltitudeSmoother.shouldTrustAltitudeFix(true, true, 100.0, 12f, 35f))
+        assertFalse(AltitudeSmoother.shouldTrustAltitudeFix(true, true, 100.0, 12f, 20f))
         assertTrue(AltitudeSmoother.shouldTrustAltitudeFix(true, true, 100.0, 8f, 6f))
     }
 }

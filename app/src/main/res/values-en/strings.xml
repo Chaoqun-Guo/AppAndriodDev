@@ -901,4 +901,5 @@
     <string name="report_copy_btn">Copy</string>
     <string name="report_copied">Copied</string>
     <string name="report_share_chooser">Share Trip Report</string>
+    <string name="alt_src_baro_manual">Baro (Manual QNH)</string>
 </resources>

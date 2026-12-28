@@ -140,6 +140,7 @@ fun DataPanelScreen(
         },
     )
     val localizedAltSource = when (uiState.altitudeSourceLabel) {
+        "气压(手动校准)" -> stringResource(R.string.alt_src_baro_manual)
         "气压(气象校准)" -> stringResource(R.string.alt_src_baro_weather)
         "气压(GPS校准)" -> stringResource(R.string.alt_src_baro_gps)
         "气压计(未校准)" -> stringResource(R.string.alt_src_baro_raw)

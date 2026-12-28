@@ -80,6 +80,8 @@ class GpsRecordingService : Service() {
     private var baroOffsetMeters: Double? = null
     @Volatile
     private var lastAltitudeMode: String = ""
+    @Volatile
+    private var latestLocationAcceptedMillis: Long = 0L
 
     private var currentFileName: String? = null
     private var periodSeconds: Int = 60
@@ -87,7 +89,18 @@ class GpsRecordingService : Service() {
 
     private val locationListener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
+            val nowMs = System.currentTimeMillis()
+            val cur = latestLocation
+            val shouldAccept = cur == null || com.gogogo.appgo.domain.navigation.GpsQualityFilter.shouldAcceptLocationUpdate(
+                candidateIsGps = location.provider == LocationManager.GPS_PROVIDER,
+                candidateAccuracy = if (location.hasAccuracy()) location.accuracy else null,
+                currentIsGps = cur.provider == LocationManager.GPS_PROVIDER,
+                currentAccuracy = if (cur.hasAccuracy()) cur.accuracy else null,
+                currentAgeMillis = (nowMs - latestLocationAcceptedMillis).coerceAtLeast(0L),
+            )
+            if (!shouldAccept) return
             latestLocation = location
+            latestLocationAcceptedMillis = nowMs
             // Slowly calibrate baro offset ONLY from reliable GPS vertical fixes (never NETWORK_PROVIDER!)
             val rawBaroAlt = latestPressureHpa?.let {
                 SensorManager.getAltitude(SensorManager.PRESSURE_STANDARD_ATMOSPHERE, it).toDouble()
@@ -312,6 +325,7 @@ class GpsRecordingService : Service() {
                         continue
                     }
                     val pressureFresh = pressureSensor != null && (now - lastPressureMillis) <= 10_000L
+                    val manualQnh = com.gogogo.appgo.data.BarometricCalibrationStore.getCustomQnhOrNull(this@GpsRecordingService)
                     val msl = GpsRecordingSession.state.value.seaLevelPressureHpa
                     val rawBaroAlt = if (pressureFresh) latestPressureHpa?.let {
                         SensorManager.getAltitude(SensorManager.PRESSURE_STANDARD_ATMOSPHERE, it).toDouble()
@@ -327,6 +341,9 @@ class GpsRecordingService : Service() {
                         )
                     ) loc.altitude else null
                     val (rawCandidateAlt, modeTag) = when {
+                        pressureFresh && latestPressureHpa != null && manualQnh != null ->
+                            com.gogogo.appgo.domain.safety.BarometricAltimeterCalibrator
+                                .altitudeFromPressure(latestPressureHpa!!.toDouble(), manualQnh) to "BARO_MANUAL"
                         rawBaroAlt != null && baroOffsetMeters != null -> (rawBaroAlt + baroOffsetMeters!!) to "BARO_GPS"
                         pressureFresh && latestPressureHpa != null && msl != null && msl in 900f..1100f ->
                             SensorManager.getAltitude(msl, latestPressureHpa!!).toDouble() to "BARO_MSL"
@@ -335,8 +352,12 @@ class GpsRecordingService : Service() {
                         else -> null to lastAltitudeMode
                     }
                     if (modeTag.isNotEmpty() && modeTag != lastAltitudeMode && rawCandidateAlt != null) {
+                        val prevAlt = altitudeSmoother.current()
                         lastAltitudeMode = modeTag
-                        altitudeSmoother.reset()
+                        // Only reset smoother if switching across a large jump (>25m) to avoid jittery dips
+                        if (prevAlt == null || kotlin.math.abs(rawCandidateAlt - prevAlt) > 25.0) {
+                            altitudeSmoother.reset()
+                        }
                     }
                     val altitude = rawCandidateAlt?.let { altitudeSmoother.push(it) } ?: altitudeSmoother.current()
                     val point = GpsTrackPoint(

@@ -68,8 +68,11 @@ class AltitudeSmoother(
             verticalAccuracyMeters: Float?,
         ): Boolean {
             if (!isGpsProvider || !hasAltitude || !altitudeMeters.isFinite()) return false
+            // Reject exact 0.0m GNSS missing-elevation sentinel & implausible extreme dropouts
+            if (abs(altitudeMeters) <= 0.05) return false
+            if (altitudeMeters < -100.0 || altitudeMeters > 9000.0) return false
             if (accuracyMeters != null && accuracyMeters > 25f) return false
-            if (verticalAccuracyMeters != null && verticalAccuracyMeters > 20f) return false
+            if (verticalAccuracyMeters != null && verticalAccuracyMeters > 15f) return false
             return true
         }
     }

@@ -65,14 +65,8 @@ internal fun BarometerTrendSectionCard(
     unitSystem: com.gogogo.appgo.model.UnitSystem = com.gogogo.appgo.model.UnitSystem.METRIC,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val calPrefs = remember(context) {
-        context.getSharedPreferences("appgo_baro_cal", android.content.Context.MODE_PRIVATE)
-    }
     var qnhHpa by remember {
-        mutableStateOf(
-            calPrefs.getFloat("qnh_hpa", BarometricAltimeterCalibrator.STANDARD_SEA_LEVEL_HPA.toFloat()).toDouble()
-                .coerceIn(BarometricAltimeterCalibrator.MIN_VALID_QNH_HPA, BarometricAltimeterCalibrator.MAX_VALID_QNH_HPA)
-        )
+        mutableStateOf(com.gogogo.appgo.data.BarometricCalibrationStore.loadQnh(context))
     }
     var calDialogVisible by remember { mutableStateOf(false) }
     var calMode by remember { mutableStateOf("ALT") } // ALT | QNH
@@ -487,7 +481,7 @@ internal fun BarometerTrendSectionCard(
                         onClick = {
                             val std = BarometricAltimeterCalibrator.STANDARD_SEA_LEVEL_HPA
                             qnhHpa = std
-                            calPrefs.edit().putFloat("qnh_hpa", std.toFloat()).apply()
+                            com.gogogo.appgo.data.BarometricCalibrationStore.reset(context)
                             calDialogVisible = false
                         },
                     ) {
@@ -512,7 +506,7 @@ internal fun BarometerTrendSectionCard(
                             calError = context.getString(R.string.baro_cal_error_invalid)
                         } else {
                             qnhHpa = nextQnh
-                            calPrefs.edit().putFloat("qnh_hpa", nextQnh.toFloat()).apply()
+                            com.gogogo.appgo.data.BarometricCalibrationStore.saveQnh(context, nextQnh)
                             calDialogVisible = false
                         }
                     },
