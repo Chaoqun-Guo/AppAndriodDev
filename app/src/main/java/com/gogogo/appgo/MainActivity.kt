@@ -79,6 +79,8 @@ import com.gogogo.appgo.ui.screens.WeatherScreen
 import com.gogogo.appgo.ui.theme.AppGoTheme
 
 class MainActivity : ComponentActivity() {
+    private val pendingIncomingIntent = mutableStateOf<Intent?>(null)
+
     override fun attachBaseContext(newBase: android.content.Context) {
         super.attachBaseContext(com.gogogo.appgo.ui.theme.AppLanguageHelper.wrapBaseContext(newBase))
     }
@@ -86,15 +88,30 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         com.gogogo.appgo.data.CrashLogStore.install(filesDir)
+        pendingIncomingIntent.value = intent
         enableEdgeToEdge()
         setContent {
-            AppGoApp()
+            val incoming by pendingIncomingIntent
+            AppGoApp(
+                incomingIntent = incoming,
+                onIncomingIntentConsumed = { pendingIncomingIntent.value = null },
+            )
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        pendingIncomingIntent.value = intent
     }
 }
 
 @Composable
-fun AppGoApp(viewModel: AppViewModel = viewModel()) {
+fun AppGoApp(
+    viewModel: AppViewModel = viewModel(),
+    incomingIntent: Intent? = null,
+    onIncomingIntentConsumed: () -> Unit = {},
+) {
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
     var currentDestination by rememberSaveable { mutableStateOf(AppDestination.PANEL) }
@@ -153,6 +170,28 @@ fun AppGoApp(viewModel: AppViewModel = viewModel()) {
                 Manifest.permission.ACCESS_COARSE_LOCATION,
             )
         )
+    }
+
+    LaunchedEffect(incomingIntent) {
+        val intent = incomingIntent ?: return@LaunchedEffect
+        val data = intent.data
+        if (intent.action == Intent.ACTION_VIEW && data != null) {
+            when (data.scheme?.lowercase()) {
+                "geo" -> {
+                    val target = com.gogogo.appgo.domain.navigation.TargetGuidanceCalculator
+                        .parseCoordinateOrGeoUri(data.toString())
+                    if (target != null) {
+                        com.gogogo.appgo.data.TargetGuidanceStore.save(context, target)
+                        currentDestination = AppDestination.PANEL
+                    }
+                }
+                "content", "file" -> {
+                    viewModel.importGpsLogFileFromUri(data, false)
+                    currentDestination = AppDestination.RECORD
+                }
+            }
+        }
+        onIncomingIntentConsumed()
     }
 
     LaunchedEffect(Unit) {
