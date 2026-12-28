@@ -76,6 +76,7 @@ object GpxParser {
             trackName = handler.trackName.ifBlank { fileName.removeSuffix(".gpx") },
             points = handler.points,
             waypoints = handler.waypoints,
+            segmentBreakIndices = handler.segmentBreakIndices,
         )
     }
 
@@ -84,6 +85,7 @@ object GpxParser {
         trackName: String,
         points: List<GpsTrackPoint>,
         waypoints: List<GpsWaypoint> = emptyList(),
+        segmentBreakIndices: Set<Int> = emptySet(),
     ): GpxTrackDetail {
         if (points.isEmpty()) {
             return GpxTrackDetail(
@@ -126,6 +128,9 @@ object GpxParser {
         val elevationDeadbandMeters = 2.0
 
         points.forEachIndexed { index, point ->
+            if (index in segmentBreakIndices) {
+                eleAnchor = null
+            }
             point.altitudeMeters?.takeIf { it.isFinite() }?.let { ele ->
                 minEle = if (minEle == null) ele else minOf(minEle!!, ele)
                 maxEle = if (maxEle == null) ele else maxOf(maxEle!!, ele)
@@ -144,22 +149,29 @@ object GpxParser {
                 maxSpeed = if (maxSpeed == null) spd else max(maxSpeed!!, spd)
             }
 
-            if (index > 0) {
+            if (index > 0 && index !in segmentBreakIndices) {
                 val prev = points[index - 1]
+                val dtMillis = if (prev.timestampMillis > 0L && point.timestampMillis > prev.timestampMillis) {
+                    point.timestampMillis - prev.timestampMillis
+                } else 0L
                 val segDist = ReplayDomain.haversineMeters(
                     prev.latitude,
                     prev.longitude,
                     point.latitude,
                     point.longitude,
                 )
-                totalDistance += segDist
+                // Do not bridge multi-minute recording gaps (e.g., 3.5h pause) into fake teleport distance/speed
+                val isGapJump = dtMillis > 5L * 60L * 1000L && segDist > 100.0
+                if (!isGapJump) {
+                    totalDistance += segDist
 
-                if (point.speedMps == null && prev.timestampMillis > 0L && point.timestampMillis > prev.timestampMillis) {
-                    val dtSec = (point.timestampMillis - prev.timestampMillis) / 1000.0
-                    if (dtSec > 0.0) {
-                        val derived = segDist / dtSec
-                        if (derived.isFinite() && derived >= 0.0) {
-                            maxSpeed = if (maxSpeed == null) derived else max(maxSpeed!!, derived)
+                    if (point.speedMps == null && dtMillis > 0L) {
+                        val dtSec = dtMillis / 1000.0
+                        if (dtSec > 0.0) {
+                            val derived = segDist / dtSec
+                            if (derived.isFinite() && derived >= 0.0 && derived <= 35.0) {
+                                maxSpeed = if (maxSpeed == null) derived else max(maxSpeed!!, derived)
+                            }
                         }
                     }
                 }
@@ -199,6 +211,7 @@ object GpxParser {
     private class GpxSaxHandler : DefaultHandler() {
         val points = mutableListOf<GpsTrackPoint>()
         val waypoints = mutableListOf<GpsWaypoint>()
+        val segmentBreakIndices = mutableSetOf<Int>()
         var trackName: String = ""
 
         private var inTrk = false
@@ -227,6 +240,7 @@ object GpxParser {
 
             when (tag) {
                 "trk" -> inTrk = true
+                "trkseg" -> if (points.isNotEmpty()) segmentBreakIndices.add(points.size)
                 "trkpt", "rtept" -> {
                     inTrkPt = true
                     currentLat = attributes?.getValue("lat")?.toDoubleOrNull()

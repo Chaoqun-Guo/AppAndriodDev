@@ -14,6 +14,7 @@ import org.maplibre.android.offline.OfflineTilePyramidRegionDefinition
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.cos
@@ -264,26 +265,26 @@ class OfflineMapManager(private val context: Context) {
                         return
                     }
                     val items = mutableListOf<OfflineMapRegionItem>()
-                    var remaining = offlineRegions.size
+                    val remaining = AtomicInteger(offlineRegions.size)
                     offlineRegions.forEach { region ->
                         val def = region.definition as? OfflineTilePyramidRegionDefinition
                         val bounds = def?.bounds
                         val meta = parseMetadata(region.metadata)
                         region.getStatus(object : OfflineRegion.OfflineRegionStatusCallback {
                             override fun onStatus(status: OfflineRegionStatus?) {
-                                items += buildRegionItem(region.id, meta, bounds, def, status)
-                                remaining -= 1
-                                if (remaining == 0) {
-                                    onResult(items.sortedByDescending { it.id })
+                                val ready = synchronized(items) {
+                                    items += buildRegionItem(region.id, meta, bounds, def, status)
+                                    if (remaining.decrementAndGet() == 0) items.sortedByDescending { it.id } else null
                                 }
+                                if (ready != null) onResult(ready)
                             }
 
                             override fun onError(error: String?) {
-                                items += buildRegionItem(region.id, meta, bounds, def, null)
-                                remaining -= 1
-                                if (remaining == 0) {
-                                    onResult(items.sortedByDescending { it.id })
+                                val ready = synchronized(items) {
+                                    items += buildRegionItem(region.id, meta, bounds, def, null)
+                                    if (remaining.decrementAndGet() == 0) items.sortedByDescending { it.id } else null
                                 }
+                                if (ready != null) onResult(ready)
                             }
                         })
                     }
@@ -666,6 +667,12 @@ class OfflineMapManager(private val context: Context) {
     }
 
     fun deleteRegion(regionId: Long, onDone: () -> Unit, onError: (String) -> Unit) {
+        activeRegions.remove(regionId)?.let { active ->
+            runCatching {
+                active.setObserver(null)
+                active.setDownloadState(OfflineRegion.STATE_INACTIVE)
+            }
+        }
         runCatching {
             manager().listOfflineRegions(object : OfflineManager.ListOfflineRegionsCallback {
                 override fun onList(offlineRegions: Array<OfflineRegion>?) {
@@ -674,6 +681,7 @@ class OfflineMapManager(private val context: Context) {
                         onDone()
                         return
                     }
+                    target.setObserver(null)
                     target.setDownloadState(OfflineRegion.STATE_INACTIVE)
                     target.delete(object : OfflineRegion.OfflineRegionDeleteCallback {
                         override fun onDelete() {

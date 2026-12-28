@@ -186,6 +186,26 @@ class SafetyCommsCoordinator(
                 weatherPrefs.getString("favorite_weather_locations_json", null)?.takeIf { it.isNotBlank() }?.let { favRaw ->
                     extras["weather_favorites.json"] = favRaw.toByteArray(Charsets.UTF_8)
                 }
+                // Include offline barometric QNH calibration, compass target, and gear checklist (excludes active alarms)
+                com.gogogo.appgo.data.BarometricCalibrationStore.getCustomQnhOrNull(app)?.let { qnh ->
+                    extras["baro_cal.json"] = JSONObject().put("qnh_hpa", qnh).toString().toByteArray(Charsets.UTF_8)
+                }
+                com.gogogo.appgo.data.TargetGuidanceStore.get(app)?.let { tgt ->
+                    extras["nav_target.json"] = JSONObject()
+                        .put("name", tgt.name)
+                        .put("lat", tgt.latitude)
+                        .put("lon", tgt.longitude)
+                        .toString()
+                        .toByteArray(Charsets.UTF_8)
+                }
+                val gearPrefs = app.getSharedPreferences("appgo_gear_checklist", Context.MODE_PRIVATE)
+                gearPrefs.getString("items_json", null)?.takeIf { it.isNotBlank() }?.let { itemsRaw ->
+                    extras["gear_checklist.json"] = JSONObject()
+                        .put("items_json", itemsRaw)
+                        .put("active_template", gearPrefs.getString("active_template", "DAY_HIKE") ?: "DAY_HIKE")
+                        .toString()
+                        .toByteArray(Charsets.UTF_8)
+                }
                 val out = app.contentResolver.openOutputStream(uri) ?: error("无法写入目标文件")
                 out.use { AppBackupManager.exportToZip(app.filesDir, it, extraConfigEntries = extras).getOrThrow() }
             }
@@ -222,6 +242,38 @@ class SafetyCommsCoordinator(
                         .edit()
                         .putString("favorite_weather_locations_json", favRaw)
                         .apply()
+                }
+                restoredConfigs["baro_cal.json"]?.let { raw ->
+                    runCatching {
+                        val qnh = JSONObject(raw).optDouble("qnh_hpa", Double.NaN)
+                        if (qnh.isFinite()) com.gogogo.appgo.data.BarometricCalibrationStore.saveQnh(app, qnh)
+                    }
+                }
+                restoredConfigs["nav_target.json"]?.let { raw ->
+                    runCatching {
+                        val o = JSONObject(raw)
+                        val lat = o.optDouble("lat", Double.NaN)
+                        val lon = o.optDouble("lon", Double.NaN)
+                        if (lat.isFinite() && lon.isFinite() && lat in -90.0..90.0 && lon in -180.0..180.0) {
+                            com.gogogo.appgo.data.TargetGuidanceStore.save(
+                                app,
+                                com.gogogo.appgo.domain.navigation.NavTarget(o.optString("name", ""), lat, lon),
+                            )
+                        }
+                    }
+                }
+                restoredConfigs["gear_checklist.json"]?.let { raw ->
+                    runCatching {
+                        val o = JSONObject(raw)
+                        val itemsJson = o.optString("items_json", "")
+                        if (itemsJson.isNotBlank()) {
+                            app.getSharedPreferences("appgo_gear_checklist", Context.MODE_PRIVATE)
+                                .edit()
+                                .putString("items_json", itemsJson)
+                                .putString("active_template", o.optString("active_template", "DAY_HIKE"))
+                                .apply()
+                        }
+                    }
                 }
                 summary
             }

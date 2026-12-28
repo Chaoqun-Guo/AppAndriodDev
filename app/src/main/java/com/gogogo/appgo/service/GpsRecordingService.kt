@@ -345,6 +345,9 @@ class GpsRecordingService : Service() {
                     val pressureFresh = pressureSensor != null && (now - lastPressureMillis) <= 10_000L
                     val manualQnh = com.gogogo.appgo.data.BarometricCalibrationStore.getCustomQnhOrNull(this@GpsRecordingService)
                     val msl = GpsRecordingSession.state.value.seaLevelPressureHpa
+                        ?: getSharedPreferences("appgo_settings", Context.MODE_PRIVATE)
+                            .getFloat("last_sea_level_pressure_hpa", -1f)
+                            .takeIf { it in 900f..1100f }
                     val rawBaroAlt = if (pressureFresh) latestPressureHpa?.let {
                         SensorManager.getAltitude(SensorManager.PRESSURE_STANDARD_ATMOSPHERE, it).toDouble()
                     } else null

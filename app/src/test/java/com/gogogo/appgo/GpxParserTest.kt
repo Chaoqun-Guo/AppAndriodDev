@@ -111,4 +111,52 @@ class GpxParserTest {
         assertEquals(5.0, detail.elevationGainMeters, 0.01)
         assertEquals(0.0, detail.elevationLossMeters, 0.01)
     }
+
+    @Test
+    fun parse_skipsDistanceAndElevationAcrossMultipleTrksegs() {
+        val xml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <gpx version="1.1">
+              <trk>
+                <name>分段测试</name>
+                <trkseg>
+                  <trkpt lat="39.9500" lon="116.3000"><ele>50.0</ele><time>2026-12-28T05:00:00Z</time></trkpt>
+                  <trkpt lat="39.9509" lon="116.3000"><ele>60.0</ele><time>2026-12-28T05:01:00Z</time></trkpt>
+                </trkseg>
+                <trkseg>
+                  <trkpt lat="39.9700" lon="116.3000"><ele>90.0</ele><time>2026-12-28T08:30:00Z</time></trkpt>
+                  <trkpt lat="39.9709" lon="116.3000"><ele>95.0</ele><time>2026-12-28T08:31:00Z</time></trkpt>
+                </trkseg>
+              </trk>
+            </gpx>
+        """.trimIndent()
+
+        val detail = GpxParser.parse("multi.gpx", ByteArrayInputStream(xml.toByteArray(StandardCharsets.UTF_8)))
+        assertEquals(4, detail.points.size)
+        // Two ~100m segments only — the 2.1km gap between segments must NOT be bridged
+        assertTrue("Expected ~200m, got ${detail.totalDistanceMeters}", detail.totalDistanceMeters in 180.0..220.0)
+        // Elevation climb is +10m in seg1 and +5m in seg2 (no phantom +30m bridge between 60m and 90m)
+        assertEquals(15.0, detail.elevationGainMeters, 0.01)
+    }
+
+    @Test
+    fun parse_ignoresMultiMinuteGapTeleportInsideSingleTrkseg() {
+        // Mirrors real S23 track 20261228_徒步.gpx pt 217 -> pt 218 (3.5h gap, ~2.09km straight jump)
+        val xml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <gpx version="1.1">
+              <trk>
+                <trkseg>
+                  <trkpt lat="39.9500" lon="116.3000"><ele>50.0</ele><time>2026-12-28T05:18:00Z</time></trkpt>
+                  <trkpt lat="39.9509" lon="116.3000"><ele>52.0</ele><time>2026-12-28T05:19:00Z</time></trkpt>
+                  <trkpt lat="39.9698" lon="116.3000"><ele>54.0</ele><time>2026-12-28T08:49:30Z</time></trkpt>
+                </trkseg>
+              </trk>
+            </gpx>
+        """.trimIndent()
+
+        val detail = GpxParser.parse("gap.gpx", ByteArrayInputStream(xml.toByteArray(StandardCharsets.UTF_8)))
+        assertTrue("Expected only ~100m, got ${detail.totalDistanceMeters}", detail.totalDistanceMeters in 90.0..115.0)
+        assertTrue("Max speed should stay normal, got ${detail.maxSpeedMps}", (detail.maxSpeedMps ?: 0.0) <= 5.0)
+    }
 }

@@ -88,6 +88,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         com.gogogo.appgo.data.CrashLogStore.install(filesDir)
+        com.gogogo.appgo.data.AppLogger.install(filesDir)
         pendingIncomingIntent.value = intent
         enableEdgeToEdge()
         setContent {

@@ -127,4 +127,24 @@ class GpsLogRepositoryTest {
         repo.deleteFile("two.gpx").getOrThrow()
         assertEquals(listOf("two_1.gpx"), repo.listFiles().map { it.name })
     }
+
+    @Test
+    fun appendTrackPoint_splitsNewTrksegAfterFiveMinuteGap() = runBlocking {
+        val (repo, logs) = createRepo()
+        repo.createFile("gap_split", LocalDateTime.of(2026, 12, 28, 13, 0, 0)).getOrThrow()
+        val t0 = 1_798_434_000_000L
+        repo.appendTrackPoint("gap_split.gpx", GpsTrackPoint(39.9500, 116.3000, 50.0, t0, 1.2)).getOrThrow()
+        // 30s later -> same <trkseg>
+        repo.appendTrackPoint("gap_split.gpx", GpsTrackPoint(39.9503, 116.3000, 51.0, t0 + 30_000L, 1.2)).getOrThrow()
+        // 10m later -> new <trkseg>
+        repo.appendTrackPoint("gap_split.gpx", GpsTrackPoint(39.9700, 116.3000, 60.0, t0 + 630_000L, 1.2)).getOrThrow()
+        // 30s after resumed point -> stays inside second <trkseg>
+        repo.appendTrackPoint("gap_split.gpx", GpsTrackPoint(39.9703, 116.3000, 61.0, t0 + 660_000L, 1.2)).getOrThrow()
+
+        val xml = File(logs, "gap_split.gpx").readText(StandardCharsets.UTF_8)
+        assertEquals(2, Regex("<trkseg>").findAll(xml).count())
+        assertEquals(2, Regex("</trkseg>").findAll(xml).count())
+        assertEquals(4, repo.countTrackPoints("gap_split.gpx"))
+        assertTrue(xml.trimEnd().endsWith("</gpx>"))
+    }
 }

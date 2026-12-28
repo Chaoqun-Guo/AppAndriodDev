@@ -89,8 +89,17 @@ class GpsLogRepository(
                     error("文件不存在: $fileName")
                 }
                 val pointXml = buildTrackPointXml(point)
-                if (!tryAppendAtStandardFooter(target, pointXml)) {
-                    appendByAtomicRewrite(target, pointXml)
+                val lastTs = readTailTimestampMillis(target)
+                val shouldSplitSegment = lastTs != null &&
+                    point.timestampMillis > lastTs &&
+                    (point.timestampMillis - lastTs) > SEGMENT_GAP_SPLIT_MS
+                val payloadXml = if (shouldSplitSegment) {
+                    "    </trkseg>\n    <trkseg>\n$pointXml"
+                } else {
+                    pointXml
+                }
+                if (!tryAppendAtStandardFooter(target, payloadXml)) {
+                    appendByAtomicRewrite(target, payloadXml)
                 }
             }
         }
@@ -352,6 +361,26 @@ class GpsLogRepository(
         )
     }
 
+    private fun readTailTimestampMillis(file: File): Long? {
+        val fileLength = file.length()
+        if (fileLength <= 0L) return null
+        val readSize = minOf(fileLength, 2048L).toInt()
+        val buf = ByteArray(readSize)
+        return runCatching {
+            RandomAccessFile(file, "r").use { raf ->
+                raf.seek(fileLength - readSize)
+                raf.readFully(buf)
+            }
+            val tail = String(buf, StandardCharsets.UTF_8)
+            val trkptIdx = tail.lastIndexOf("<trkpt")
+            if (trkptIdx < 0) return null
+            val timeStart = tail.indexOf("<time>", trkptIdx)
+            val timeEnd = if (timeStart >= 0) tail.indexOf("</time>", timeStart + 6) else -1
+            if (timeStart < 0 || timeEnd < 0) return null
+            Instant.parse(tail.substring(timeStart + 6, timeEnd).trim()).toEpochMilli()
+        }.getOrNull()
+    }
+
     private fun tryAppendAtStandardFooter(file: File, pointXml: String): Boolean {
         val footerBytes = STANDARD_FOOTER.toByteArray(StandardCharsets.UTF_8)
         val fileLength = file.length()
@@ -490,6 +519,7 @@ class GpsLogRepository(
     companion object {
         private const val TRKSEG_END = "</trkseg>"
         private const val STANDARD_FOOTER = "    </trkseg>\n  </trk>\n</gpx>\n"
+        private const val SEGMENT_GAP_SPLIT_MS = 5L * 60L * 1000L
         private val DEFAULT_NAME_FORMATTER = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")
 
         fun normalizeGpxFileName(input: String): String {

@@ -178,8 +178,7 @@ class BleHeartRateManager(context: Context) {
                 }
             }
             val devName = runCatching { gatt.device.name }.getOrNull()?.takeIf { it.isNotBlank() }
-                ?: _state.value.connectedDeviceName
-                ?: "BLE 心率带"
+                ?: _state.value.connectedDeviceName.ifBlank { "BLE 心率带" }
             _state.update {
                 it.copy(
                     connectionState = BleHrConnectionState.CONNECTED,
