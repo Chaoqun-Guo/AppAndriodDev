@@ -340,13 +340,14 @@ fun RecordingScreen(
                 expanded = statsDrawerExpanded,
                 onToggle = { statsDrawerExpanded = !statsDrawerExpanded },
             ) {
-                // Segmented switcher between Trend & Milestones/PB
+                // Segmented switcher between Trend, Calendar Heatmap & Milestones/PB
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     listOf(
                         "TREND" to stringResource(R.string.history_stats_tab_trend),
+                        "CALENDAR" to stringResource(R.string.history_stats_tab_calendar),
                         "MILESTONES" to stringResource(R.string.history_stats_tab_milestones),
                     ).forEach { (tabKey, tabLabel) ->
                         val selected = statsHubTab == tabKey
@@ -367,55 +368,65 @@ fun RecordingScreen(
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                     color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
                                 )
                             }
                         }
                     }
                 }
 
-                if (statsHubTab == "TREND") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf(
-                                "WEEK" to stringResource(R.string.history_trend_6w_chip),
-                                "MONTH" to stringResource(R.string.history_trend_6m_chip),
-                            ).forEach { (k, label) ->
-                                AssistChip(
-                                    onClick = { statsPeriodMode = k },
-                                    label = { Text(label) },
-                                    border = if (statsPeriodMode == k) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
-                                    else AssistChipDefaults.assistChipBorder(enabled = true),
-                                )
+                when (statsHubTab) {
+                    "TREND" -> {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf(
+                                    "WEEK" to stringResource(R.string.history_trend_6w_chip),
+                                    "MONTH" to stringResource(R.string.history_trend_6m_chip),
+                                ).forEach { (k, label) ->
+                                    AssistChip(
+                                        onClick = { statsPeriodMode = k },
+                                        label = { Text(label) },
+                                        border = if (statsPeriodMode == k) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                                        else AssistChipDefaults.assistChipBorder(enabled = true),
+                                    )
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf(
+                                    "DIST" to stringResource(R.string.history_metric_dist),
+                                    "GAIN" to stringResource(R.string.history_metric_gain),
+                                ).forEach { (k, label) ->
+                                    AssistChip(
+                                        onClick = { statsMetricMode = k },
+                                        label = { Text(label) },
+                                        border = if (statsMetricMode == k) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                                        else AssistChipDefaults.assistChipBorder(enabled = true),
+                                    )
+                                }
                             }
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf(
-                                "DIST" to stringResource(R.string.history_metric_dist),
-                                "GAIN" to stringResource(R.string.history_metric_gain),
-                            ).forEach { (k, label) ->
-                                AssistChip(
-                                    onClick = { statsMetricMode = k },
-                                    label = { Text(label) },
-                                    border = if (statsMetricMode == k) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
-                                    else AssistChipDefaults.assistChipBorder(enabled = true),
-                                )
-                            }
-                        }
+                        ActivityTrendBarChart(
+                            buckets = trendBuckets,
+                            showDistance = statsMetricMode == "DIST",
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
-                    ActivityTrendBarChart(
-                        buckets = trendBuckets,
-                        showDistance = statsMetricMode == "DIST",
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                } else {
-                    com.gogogo.appgo.ui.screens.history.HistoryMilestonesContent(
-                        files = visibleFiles,
-                        unitSystem = uiState.settings.unitSystem,
-                    )
+                    "CALENDAR" -> {
+                        com.gogogo.appgo.ui.screens.history.ActivityHeatmapContent(
+                            files = visibleFiles,
+                            unitSystem = uiState.settings.unitSystem,
+                        )
+                    }
+                    else -> {
+                        com.gogogo.appgo.ui.screens.history.HistoryMilestonesContent(
+                            files = visibleFiles,
+                            unitSystem = uiState.settings.unitSystem,
+                        )
+                    }
                 }
             }
         }

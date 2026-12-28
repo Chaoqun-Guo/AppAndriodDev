@@ -920,4 +920,13 @@
     <string name="det_reverse_btn">Reverse</string>
     <string name="det_reverse_suffix">Return</string>
     <string name="det_reverse_saved">Saved return route: %1$s</string>
+    <string name="history_stats_tab_calendar">Calendar</string>
+    <string name="heatmap_active_days">Active Days</string>
+    <string name="heatmap_current_streak">Streak</string>
+    <string name="heatmap_longest_streak">Best Streak</string>
+    <string name="heatmap_hint">Last 12 weeks · Tap a cell for details</string>
+    <string name="heatmap_day_detail">%1$s: %2$d trip(s) · %3$s</string>
+    <string name="heatmap_day_empty">%1$s: No activity</string>
+    <string name="heatmap_less">Less</string>
+    <string name="heatmap_more">More</string>
 </resources>
