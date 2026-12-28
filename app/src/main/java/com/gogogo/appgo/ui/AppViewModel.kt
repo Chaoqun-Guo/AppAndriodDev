@@ -312,15 +312,30 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private var latestRollDegrees = 0f
     private var lastLocationMillis = 0L
     private var lastGyroMillis = 0L
-    private val trackNavigationCoordinator = com.gogogo.appgo.ui.coordinator.TrackNavigationCoordinator(
-        app = application,
-        scope = viewModelScope,
-        uiState = _uiState,
-        gpsLogRepository = gpsLogRepository,
-        latestLocationProvider = { latestLocation },
-        persistSettings = { persistSettings() },
-        voiceAnnouncerProvider = { getVoiceAnnouncer() },
-    )
+    private val trackNavigationCoordinator by lazy {
+        com.gogogo.appgo.ui.coordinator.TrackNavigationCoordinator(
+            app = application,
+            scope = viewModelScope,
+            uiState = _uiState,
+            gpsLogRepository = gpsLogRepository,
+            latestLocationProvider = { latestLocation },
+            persistSettings = { persistSettings() },
+            voiceAnnouncerProvider = { getVoiceAnnouncer() },
+        )
+    }
+    private val recordingControlCoordinator by lazy {
+        com.gogogo.appgo.ui.coordinator.RecordingControlCoordinator(
+            app = application,
+            scope = viewModelScope,
+            uiState = _uiState,
+            gpsLogRepository = gpsLogRepository,
+            latestLocationProvider = { latestLocation },
+            latestPressureProvider = { latestPressureHpa },
+            isBarometerFresh = { now -> pressureSensor != null && (now - lastAltitudeSensorMillis) <= 10_000L },
+            hasLocationPermission = { hasLocationPermission() },
+            onRefreshFiles = { refreshGpsLogFiles() },
+        )
+    }
     private var lastAzimuthMillis = 0L
     private var lastCompassMillis = 0L
     private var lastAltitudeSensorMillis = 0L
@@ -842,43 +857,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(gpsRecordStep = step) }
     }
 
-    fun enterRecordMode(mode: GpsLogMode) {
-        val state = _uiState.value
-        val hasInputName = state.gpsLogFileName.isNotBlank()
-        val targetStep = if (mode == GpsLogMode.MANUAL) {
-            GpsRecordStep.MANUAL_RUNNING
-        } else {
-            GpsRecordStep.AUTO_SETUP
-        }
-        _uiState.update { it.copy(gpsLogMode = mode) }
-
-        if (state.gpsLogCurrentFile != null && !hasInputName) {
-            _uiState.update { it.copy(gpsRecordStep = targetStep) }
-            return
-        }
-        if (state.gpsLogCurrentFile != null && hasInputName &&
-            GpsLogRepository.normalizeGpxFileName(state.gpsLogFileName) == state.gpsLogCurrentFile
-        ) {
-            _uiState.update { it.copy(gpsRecordStep = targetStep) }
-            return
-        }
-        if (!hasInputName) {
-            _uiState.update {
-                it.copy(
-                    gpsLogStatus = "请先输入记录名称并创建文件",
-                    gpsLogStatusIsError = true,
-                )
-            }
-            return
-        }
-
-        viewModelScope.launch {
-            val fileName = ensureActiveGpsFileCreated()
-            if (fileName != null) {
-                _uiState.update { it.copy(gpsRecordStep = targetStep) }
-            }
-        }
-    }
+    fun enterRecordMode(mode: GpsLogMode) = recordingControlCoordinator.enterRecordMode(mode)
 
     fun setGpsLogPeriodSeconds(value: Int) {
         _uiState.update { it.copy(gpsLogPeriodSeconds = value.coerceIn(5, 3600)) }
@@ -892,131 +871,23 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(gpsLogImportPath = value) }
     }
 
-    fun createGpsLogFile() {
-        val state = _uiState.value
-        if (state.gpsLogFileName.isBlank()) {
-            _uiState.update {
-                it.copy(
-                    gpsLogStatus = "请先输入记录名称",
-                    gpsLogStatusIsError = true,
-                )
-            }
-            return
-        }
-        viewModelScope.launch {
-            ensureActiveGpsFileCreated()
-        }
-    }
+    fun createGpsLogFile() = recordingControlCoordinator.createGpsLogFile()
 
-    fun appendManualGpsPoint() {
-        val location = latestLocation
-        if (location == null) {
-            _uiState.update {
-                it.copy(
-                    gpsLogStatus = if (hasLocationPermission()) {
-                        "当前无定位信号，请移至开阔处重试"
-                    } else {
-                        "缺少位置权限，请先授权"
-                    },
-                    gpsLogStatusIsError = true,
-                )
-            }
-            return
-        }
-        viewModelScope.launch {
-            val fileName = _uiState.value.gpsLogCurrentFile ?: ensureActiveGpsFileCreated() ?: return@launch
-            appendTrackPointToGpx(fileName, location)
-        }
-    }
+    fun appendManualGpsPoint() = recordingControlCoordinator.appendManualGpsPoint()
 
-    fun toggleAutoGpsRecording() {
-        if (_uiState.value.gpsLogAutoRunning) {
-            stopAutoGpsRecording()
-        } else {
-            startAutoGpsRecording()
-        }
-    }
+    fun toggleAutoGpsRecording() = recordingControlCoordinator.toggleAutoGpsRecording()
 
-    fun startAutoGpsRecording() {
-        if (_uiState.value.gpsLogAutoRunning || GpsRecordingSession.state.value.isRunning) {
-            _uiState.update { it.copy(gpsRecordStep = GpsRecordStep.AUTO_RUNNING) }
-            return
-        }
-        if (!hasLocationPermission()) {
-            _uiState.update {
-                it.copy(
-                    gpsLogStatus = "缺少位置权限，请先授予位置权限后再开始自动记录",
-                    gpsLogStatusIsError = true,
-                )
-            }
-            return
-        }
-        viewModelScope.launch {
-            val fileName = _uiState.value.gpsLogCurrentFile ?: ensureActiveGpsFileCreated() ?: return@launch
-            val periodSeconds = _uiState.value.gpsLogPeriodSeconds.coerceIn(5, 3600)
-            val frequency = _uiState.value.gpsLogFrequencyPerPeriod.coerceIn(1, 20)
-            val initialPoints = _uiState.value.gpsLogPointCount
+    fun startAutoGpsRecording() = recordingControlCoordinator.startAutoGpsRecording()
 
-            GpsRecordingService.start(
-                context = getApplication(),
-                fileName = fileName,
-                periodSeconds = periodSeconds,
-                frequencyPerPeriod = frequency,
-                initialPointCount = initialPoints,
-            )
-            _uiState.update {
-                it.copy(
-                    gpsLogAutoRunning = true,
-                    gpsRecordStep = GpsRecordStep.AUTO_RUNNING,
-                    gpsLogMode = GpsLogMode.AUTO,
-                    gpsLogCurrentFile = fileName,
-                    gpsLogStatus = "正在启动后台记录服务...",
-                    gpsLogStatusIsError = false,
-                )
-            }
-        }
-    }
+    fun stopAutoGpsRecording() = recordingControlCoordinator.stopAutoGpsRecording()
 
-    fun stopAutoGpsRecording() {
-        GpsRecordingService.stop(getApplication())
-        _uiState.update {
-            it.copy(
-                gpsLogAutoRunning = false,
-                gpsLogStatus = "自动记录已停止",
-                gpsLogStatusIsError = false,
-            )
-        }
-    }
-
-    fun finishGpsRecording() {
-        GpsRecordingService.clearActiveMarker(getApplication())
-        val wasRunning = _uiState.value.gpsLogAutoRunning || GpsRecordingSession.state.value.isRunning
-        if (wasRunning) {
-            GpsRecordingService.stop(getApplication())
-        }
-        GpsRecordingSession.resetStatus()
-        refreshGpsLogFiles()
-        _uiState.update {
-            it.copy(
-                gpsLogAutoRunning = false,
-                gpsLogStatus = "记录已结束并保存",
-                gpsLogStatusIsError = false,
-                gpsLogCurrentFile = null,
-                gpsLogFileName = "",
-                gpsLogPointCount = 0,
-                gpsLogLivePoints = emptyList(),
-                gpsLogLiveWaypoints = emptyList(),
-                gpsLogMode = GpsLogMode.MANUAL,
-                gpsRecordStep = GpsRecordStep.SELECT_MODE,
-            )
-        }
-    }
+    fun finishGpsRecording() = recordingControlCoordinator.finishGpsRecording()
 
     fun exportBackupToUri(uri: Uri) = safetyCommsCoordinator.exportBackupToUri(uri)
 
     fun restoreBackupFromUri(uri: Uri) = safetyCommsCoordinator.restoreBackupFromUri(uri)
 
-    fun refreshGpsLogFiles() = trackHistoryCoordinator.refreshFiles()
+    fun refreshGpsLogFiles(): Unit = trackHistoryCoordinator.refreshFiles()
 
     fun selectGpsLogFile(fileName: String) = trackHistoryCoordinator.selectFile(fileName)
 
@@ -1083,26 +954,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
-    fun enablePowerSavingSampling() {
-        _uiState.update {
-            it.copy(
-                gpsLogPeriodSeconds = 5,
-                gpsLogFrequencyPerPeriod = 1,
-                gpsLogStatus = "已切换省电采样模式（5秒/次）",
-                gpsLogStatusIsError = false,
-            )
-        }
-        val state = _uiState.value
-        if (state.gpsLogAutoRunning && state.gpsLogCurrentFile != null) {
-            GpsRecordingService.start(
-                context = getApplication(),
-                fileName = state.gpsLogCurrentFile,
-                periodSeconds = 5,
-                frequencyPerPeriod = 1,
-                initialPointCount = state.gpsLogPointCount,
-            )
-        }
-    }
+    fun enablePowerSavingSampling() = recordingControlCoordinator.enablePowerSavingSampling()
 
     private fun syncOffRouteSettingsToSession() = trackNavigationCoordinator.syncOffRouteSettingsToSession()
 
@@ -1211,7 +1063,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun loadProfile() = settingsCoordinator.loadProfile()
 
-    private fun persistSettings() = settingsCoordinator.persistSettings()
+    private fun persistSettings(): Unit = settingsCoordinator.persistSettings()
 
     private fun persistProfile() = settingsCoordinator.persistProfile()
 
@@ -1222,133 +1074,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         nameInput: String,
         noteInput: String,
         photoFileName: String? = null,
-    ) {
-        val loc = latestLocation
-        if (loc == null) {
-            _uiState.update {
-                it.copy(
-                    gpsLogStatus = "当前无定位信号，无法标记航点",
-                    gpsLogStatusIsError = true,
-                )
-            }
-            return
-        }
-        viewModelScope.launch {
-            val fileName = _uiState.value.gpsLogCurrentFile ?: ensureActiveGpsFileCreated() ?: return@launch
-            val state = _uiState.value
-            val alt = when {
-                loc.hasAltitude() -> loc.altitude
-                state.hasAltitudeData -> state.currentAltitude
-                else -> null
-            }
-            val waypoint = GpsWaypoint(
-                name = nameInput.trim().ifBlank { category.label },
-                category = category,
-                note = noteInput.trim(),
-                latitude = loc.latitude,
-                longitude = loc.longitude,
-                altitudeMeters = alt,
-                timestampMillis = System.currentTimeMillis(),
-                photoFileName = photoFileName,
-            )
-            gpsLogRepository.appendWaypoint(fileName, waypoint)
-                .onSuccess {
-                    _uiState.update {
-                        it.copy(
-                            gpsLogLiveWaypoints = it.gpsLogLiveWaypoints + waypoint,
-                            gpsLogStatus = "已标记航点「${waypoint.name}」（${category.label}）",
-                            gpsLogStatusIsError = false,
-                        )
-                    }
-                }
-                .onFailure { err ->
-                    _uiState.update {
-                        it.copy(
-                            gpsLogStatus = "标记航点失败: ${err.message ?: "写入异常"}",
-                            gpsLogStatusIsError = true,
-                        )
-                    }
-                }
-        }
-    }
-
-    private suspend fun ensureActiveGpsFileCreated(): String? {
-        val state = _uiState.value
-        val result = gpsLogRepository.createFile(state.gpsLogFileName, state.gpsLogDateTime)
-        return result.fold(
-            onSuccess = { created ->
-                val existingDetail = if (created.alreadyExisted) {
-                    gpsLogRepository.readFileDetail(created.fileItem.name).getOrNull()
-                } else null
-                _uiState.update {
-                    it.copy(
-                        gpsLogCurrentFile = created.fileItem.name,
-                        gpsLogSelectedFile = created.fileItem.name,
-                        gpsLogPointCount = created.pointCount,
-                        gpsLogLivePoints = existingDetail?.points ?: emptyList(),
-                        gpsLogLiveWaypoints = existingDetail?.waypoints ?: emptyList(),
-                        gpsLogStatus = if (created.alreadyExisted) {
-                            "已打开已有文件: ${created.fileItem.name}（已有 ${created.pointCount} 点）"
-                        } else {
-                            "已创建 GPX 文件: ${created.fileItem.name}"
-                        },
-                        gpsLogStatusIsError = false,
-                    )
-                }
-                refreshGpsLogFiles()
-                created.fileItem.name
-            },
-            onFailure = { err ->
-                _uiState.update {
-                    it.copy(
-                        gpsLogStatus = "创建失败: ${err.message ?: "未知错误"}",
-                        gpsLogStatusIsError = true,
-                    )
-                }
-                null
-            },
-        )
-    }
-
-    private suspend fun appendTrackPointToGpx(fileName: String, location: Location) {
-        val now = System.currentTimeMillis()
-        val barometerFresh = pressureSensor != null && (now - lastAltitudeSensorMillis) <= 10_000L
-        val altitude = when {
-            location.hasAltitude() -> location.altitude
-            barometerFresh -> _uiState.value.currentAltitude
-            else -> null
-        }
-        val speed = if (location.hasSpeed()) location.speed.toDouble() else null
-        val point = GpsTrackPoint(
-            latitude = location.latitude,
-            longitude = location.longitude,
-            altitudeMeters = altitude,
-            timestampMillis = location.time.takeIf { it > 0 } ?: now,
-            speedMps = speed,
-            pressureHpa = if (barometerFresh) latestPressureHpa else null,
-            heartRateBpm = _uiState.value.currentHeartRate,
-        )
-        gpsLogRepository.appendTrackPoint(fileName, point)
-            .onSuccess {
-                _uiState.update {
-                    val nextCount = it.gpsLogPointCount + 1
-                    it.copy(
-                        gpsLogPointCount = nextCount,
-                        gpsLogLivePoints = it.gpsLogLivePoints + point,
-                        gpsLogStatus = "已记录点 #$nextCount (${location.latitude.format6()}, ${location.longitude.format6()})",
-                        gpsLogStatusIsError = false,
-                    )
-                }
-            }
-            .onFailure { err ->
-                _uiState.update {
-                    it.copy(
-                        gpsLogStatus = "写入失败: ${err.message ?: "GPX 结构异常"}",
-                        gpsLogStatusIsError = true,
-                    )
-                }
-            }
-    }
+    ) = recordingControlCoordinator.addGpsWaypoint(category, nameInput, noteInput, photoFileName)
 
     private fun startSensorStatusMonitor() {
         sensorStatusJob?.cancel()
