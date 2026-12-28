@@ -312,6 +312,24 @@ class GpsRecordingService : Service() {
             var lastAnnouncedKm = 0
             var lastConsumedLocationTimeMillis = -1L
             val autoPauseDetector = AutoPauseDetector()
+            var lastSamplingTier = com.gogogo.appgo.domain.navigation.SamplingTier.NORMAL
+            fun nextDelayMillis(): Long {
+                val plan = com.gogogo.appgo.domain.navigation.AdaptiveSamplingAdvisor.compute(
+                    baseIntervalMillis = intervalMillis,
+                    batteryPercent = GpsRecordingSession.state.value.batteryPercent,
+                    isAutoPaused = autoPauseDetector.isPaused,
+                )
+                if (plan.tier != lastSamplingTier) {
+                    lastSamplingTier = plan.tier
+                    if (plan.tier != com.gogogo.appgo.domain.navigation.SamplingTier.NORMAL) {
+                        val sec = (plan.intervalMillis / 1000L).coerceAtLeast(1L)
+                        GpsRecordingSession.update {
+                            it.copy(statusMessage = "低电量自适应省电：采样已自动调整为 ${sec}s/次", isError = false)
+                        }
+                    }
+                }
+                return plan.intervalMillis
+            }
             altitudeSmoother.reset()
             baroOffsetMeters = GpsRecordingSession.state.value.barometricOffsetMeters
             val sessionStartMillis = System.currentTimeMillis()
@@ -321,7 +339,7 @@ class GpsRecordingService : Service() {
                 if (loc != null) {
                     val now = System.currentTimeMillis()
                     if (loc.time > 0L && loc.time == lastConsumedLocationTimeMillis) {
-                        delay(intervalMillis)
+                        delay(nextDelayMillis())
                         continue
                     }
                     val pressureFresh = pressureSensor != null && (now - lastPressureMillis) <= 10_000L
@@ -382,7 +400,7 @@ class GpsRecordingService : Service() {
                                 )
                             }
                             updateOngoingNotification(fileName, count, "自动暂停 · 已记 $count 点")
-                            delay(intervalMillis)
+                            delay(nextDelayMillis())
                             continue
                         }
                         AutoPauseTransition.RESUMED -> {
@@ -397,7 +415,7 @@ class GpsRecordingService : Service() {
                         AutoPauseTransition.NONE -> {
                             if (autoPauseDetector.isPaused) {
                                 updateOngoingNotification(fileName, count, "自动暂停 · 已记 $count 点")
-                                delay(intervalMillis)
+                                delay(nextDelayMillis())
                                 continue
                             }
                         }
@@ -489,7 +507,7 @@ class GpsRecordingService : Service() {
                     }
                     updateOngoingNotification(fileName, count, waitMsg)
                 }
-                delay(intervalMillis)
+                delay(nextDelayMillis())
             }
         }
     }
