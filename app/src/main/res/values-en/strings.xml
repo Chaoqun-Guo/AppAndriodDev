@@ -902,4 +902,17 @@
     <string name="report_copied">Copied</string>
     <string name="report_share_chooser">Share Trip Report</string>
     <string name="alt_src_baro_manual">Baro (Manual QNH)</string>
+    <string name="tgt_dialog_title">Target Bearing &amp; ETA</string>
+    <string name="tgt_set_current_btn">Save Current Location as Camp/Base</string>
+    <string name="tgt_default_camp">Camp/Base</string>
+    <string name="tgt_name_label">Label (Optional)</string>
+    <string name="tgt_coord_label">Lat, Lon or geo: URI</string>
+    <string name="tgt_apply_btn">Set Target</string>
+    <string name="tgt_clear_btn">Clear Target</string>
+    <string name="tgt_error_invalid">Enter valid coordinates (e.g. 39.98, 116.18)</string>
+    <string name="tgt_strip_idle">Target guidance: off (pin camp or paste coords)</string>
+    <string name="tgt_strip_btn_set">Set Target</string>
+    <string name="tgt_strip_btn_edit">Edit</string>
+    <string name="tgt_strip_active">◆ %1$s · %2$d° · %3$s · ~%4$d min</string>
+    <string name="tgt_strip_arrived">◆ %1$s · Near target (%2$s)</string>
 </resources>

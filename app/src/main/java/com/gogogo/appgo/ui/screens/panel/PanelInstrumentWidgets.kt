@@ -526,9 +526,11 @@ internal fun CompassDial(
     azimuthDegree: Float,
     lockedBearingDeg: Float? = null,
     solarAzimuthDeg: Float? = null,
+    targetAzimuthDeg: Float? = null,
     modifier: Modifier = Modifier,
 ) {
     val chartColors = rememberAppChartColors()
+    val primaryColor = MaterialTheme.colorScheme.primary
     val ringColor = MaterialTheme.colorScheme.outlineVariant
     val majorTick = MaterialTheme.colorScheme.onSurface
     val minorTick = MaterialTheme.colorScheme.onSurfaceVariant
@@ -768,6 +770,25 @@ internal fun CompassDial(
                 drawCircle(color = sem.warn.copy(alpha = 0.28f), radius = 7.5.dp.toPx(), center = sunCenter)
                 drawCircle(color = chartColors.dotHaloBg, radius = 4.8.dp.toPx(), center = sunCenter)
                 drawCircle(color = sem.warn, radius = 3.4.dp.toPx(), center = sunCenter)
+            }
+
+            // Locked GPS target bearing marker (primary diamond beacon on rim)
+            if (targetAzimuthDeg != null) {
+                val tRad = Math.toRadians(targetAzimuthDeg.toDouble() - 90.0)
+                val tx = center.x + (cos(tRad) * radius * 0.98f).toFloat()
+                val ty = center.y + (sin(tRad) * radius * 0.98f).toFloat()
+                rotate(degrees = targetAzimuthDeg, pivot = Offset(tx, ty)) {
+                    val r = 5.5.dp.toPx()
+                    val diamond = Path().apply {
+                        moveTo(tx, ty - r)
+                        lineTo(tx + r * 0.78f, ty)
+                        lineTo(tx, ty + r)
+                        lineTo(tx - r * 0.78f, ty)
+                        close()
+                    }
+                    drawPath(diamond, color = chartColors.dotHaloBg, style = Stroke(width = 2.6.dp.toPx()))
+                    drawPath(diamond, color = primaryColor)
+                }
             }
         }
 

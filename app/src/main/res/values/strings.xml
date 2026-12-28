@@ -902,4 +902,17 @@
     <string name="report_copied">已复制</string>
     <string name="report_share_chooser">分享行程简报</string>
     <string name="alt_src_baro_manual">气压(手动校准)</string>
+    <string name="tgt_dialog_title">目标点方位与距离引导</string>
+    <string name="tgt_set_current_btn">将当前位置设为营地/起点</string>
+    <string name="tgt_default_camp">营地/起点</string>
+    <string name="tgt_name_label">目标名称（可选）</string>
+    <string name="tgt_coord_label">纬度, 经度 或 geo: 链接</string>
+    <string name="tgt_apply_btn">开启引导</string>
+    <string name="tgt_clear_btn">清除当前目标</string>
+    <string name="tgt_error_invalid">请输入有效的经纬度（如 39.98, 116.18）</string>
+    <string name="tgt_strip_idle">目标点引导：未设置（支持设为营地或粘贴坐标）</string>
+    <string name="tgt_strip_btn_set">设置目标</string>
+    <string name="tgt_strip_btn_edit">调整</string>
+    <string name="tgt_strip_active">◆ %1$s · %2$d° · %3$s · 约 %4$d 分钟</string>
+    <string name="tgt_strip_arrived">◆ %1$s · 已抵达附近（%2$s）</string>
 </resources>
