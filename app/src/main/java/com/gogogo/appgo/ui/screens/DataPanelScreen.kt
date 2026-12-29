@@ -560,6 +560,7 @@ fun DataPanelScreen(
         BarometerTrendSectionCard(
             trend = uiState.barometricTrend,
             currentPressureHpa = uiState.currentPressureHpa ?: uiState.weather.pressureHpa,
+            seaLevelPressureHpa = uiState.weather.seaLevelPressureHpa,
             unitSystem = uiState.settings.unitSystem,
         )
 

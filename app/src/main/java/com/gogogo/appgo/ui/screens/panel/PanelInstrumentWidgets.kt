@@ -62,6 +62,7 @@ import kotlin.math.sin
 internal fun BarometerTrendSectionCard(
     trend: com.gogogo.appgo.domain.safety.BarometricTrend,
     currentPressureHpa: Float?,
+    seaLevelPressureHpa: Float? = null,
     unitSystem: com.gogogo.appgo.model.UnitSystem = com.gogogo.appgo.model.UnitSystem.METRIC,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -371,10 +372,17 @@ internal fun BarometerTrendSectionCard(
                 thickness = 0.5.dp,
                 color = MaterialTheme.colorScheme.outlineVariant,
             )
-            val baroAltMeters = currentPressureHpa?.let {
-                BarometricAltimeterCalibrator.altitudeFromPressure(it.toDouble(), qnhHpa)
-            }
             val isCalibrated = BarometricAltimeterCalibrator.isCustomCalibrated(qnhHpa)
+            val mslRef = seaLevelPressureHpa?.takeIf { it.isFinite() && it in 900f..1100f }?.toDouble()
+            val usingMslRef = !isCalibrated && mslRef != null
+            val displayRefQnh = when {
+                isCalibrated -> qnhHpa
+                mslRef != null -> mslRef
+                else -> qnhHpa
+            }
+            val baroAltMeters = currentPressureHpa?.let {
+                BarometricAltimeterCalibrator.altitudeFromPressure(it.toDouble(), displayRefQnh)
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -396,8 +404,12 @@ internal fun BarometerTrendSectionCard(
                     )
                     Text(
                         text = stringResource(
-                            if (isCalibrated) R.string.baro_cal_qnh_custom else R.string.baro_cal_qnh_std,
-                            BarometricAltimeterCalibrator.formatQnh(qnhHpa),
+                            when {
+                                isCalibrated -> R.string.baro_cal_qnh_custom
+                                usingMslRef -> R.string.baro_cal_qnh_msl
+                                else -> R.string.baro_cal_qnh_std
+                            },
+                            BarometricAltimeterCalibrator.formatQnh(displayRefQnh),
                         ),
                         style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

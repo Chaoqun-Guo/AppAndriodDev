@@ -1,0 +1,482 @@
+package com.gogogo.appgo.ui.screens.navigation
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.gogogo.appgo.R
+import com.gogogo.appgo.data.GpxAnalytics
+import com.gogogo.appgo.data.OfflineBasemapOption
+import com.gogogo.appgo.data.OfflineMapEstimator
+import com.gogogo.appgo.data.OfflineMapManager
+import com.gogogo.appgo.domain.navigation.NavSessionStatus
+import com.gogogo.appgo.domain.navigation.TurnType
+import com.gogogo.appgo.ui.AppUiState
+import com.gogogo.appgo.ui.common.MapLibreTrackView
+import com.gogogo.appgo.ui.common.TrackMapBasemap
+import com.gogogo.appgo.ui.common.azimuthDirection
+import com.gogogo.appgo.ui.common.formatAltitude
+import com.gogogo.appgo.ui.common.formatDistance
+import com.gogogo.appgo.ui.common.localizedLabel
+import com.gogogo.appgo.ui.screens.record.NavCompassFullScreenDialog
+import com.gogogo.appgo.ui.theme.AppDimensions
+import com.gogogo.appgo.ui.theme.appSemanticColors
+
+/**
+ * First-class outdoor navigation hub surfacing:
+ * - Turn-by-turn banner & full-screen compass-arrow HUD
+ * - Heading-Up / North-Up MapLibre view with live DEM vector contours & BRouter trail-snap
+ * - Off-route alerts, rejoin dashed line, progress/ETA, and one-tap route selection
+ */
+@Composable
+fun NavigationScreen(
+    modifier: Modifier = Modifier,
+    uiState: AppUiState,
+    onSelectReferenceRoute: (String) -> Unit,
+    onClearReferenceRoute: () -> Unit,
+    onStartTrackBack: () -> Unit,
+    onToggleOffRouteAlert: (Boolean) -> Unit,
+    onDownloadRouteCorridor: () -> Unit,
+) {
+    val sem = appSemanticColors()
+    val unitSystem = uiState.settings.unitSystem
+    var selectedBasemap by rememberSaveable { mutableStateOf(TrackMapBasemap.OPENTOPO_HIKING) }
+    var headingUpEnabled by rememberSaveable { mutableStateOf(false) }
+    var recenterTrigger by remember { mutableIntStateOf(0) }
+    var compassDialogVisible by remember { mutableStateOf(false) }
+
+    val nav = uiState.navSnapshot
+    val hasRoute = uiState.referenceRouteFileName != null
+    val status = nav?.status ?: NavSessionStatus.IDLE
+    val badgeText = when {
+        status == NavSessionStatus.OFF_ROUTE -> stringResource(R.string.nav_compass_status_off)
+        status == NavSessionStatus.ARRIVED -> stringResource(R.string.nav_compass_status_arrived)
+        hasRoute -> stringResource(R.string.nav_compass_status_following)
+        else -> stringResource(R.string.nav_screen_status_idle)
+    }
+    val badgeBg = when {
+        status == NavSessionStatus.OFF_ROUTE -> sem.dangerBg
+        status == NavSessionStatus.ARRIVED -> sem.safeBg
+        hasRoute -> MaterialTheme.colorScheme.primaryContainer
+        else -> MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val badgeFg = when {
+        status == NavSessionStatus.OFF_ROUTE -> sem.danger
+        status == NavSessionStatus.ARRIVED -> sem.safe
+        hasRoute -> MaterialTheme.colorScheme.onPrimaryContainer
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    val currentLatLon = if (uiState.currentLatitude != null && uiState.currentLongitude != null) {
+        uiState.currentLatitude to uiState.currentLongitude
+    } else null
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        // Header
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    stringResource(R.string.nav_screen_title),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    uiState.referenceRouteFileName?.removeSuffix(".gpx")
+                        ?: stringResource(R.string.nav_screen_subtitle_idle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Surface(shape = RoundedCornerShape(999.dp), color = badgeBg) {
+                Text(
+                    badgeText,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = badgeFg,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+            }
+        }
+
+        // Turn-by-turn banner (always visible when navigating)
+        if (hasRoute && nav != null && status != NavSessionStatus.IDLE) {
+            val isOff = status == NavSessionStatus.OFF_ROUTE
+            val isArr = status == NavSessionStatus.ARRIVED
+            val bannerBg = when {
+                isOff -> sem.dangerBg
+                isArr -> sem.safeBg
+                else -> MaterialTheme.colorScheme.primaryContainer
+            }
+            val bannerFg = when {
+                isOff -> sem.danger
+                isArr -> sem.safe
+                else -> MaterialTheme.colorScheme.onPrimaryContainer
+            }
+            val turnGlyph = when {
+                isOff -> "↺"
+                isArr -> "⚑"
+                else -> when (nav.nextManeuver?.type) {
+                    TurnType.TURN_LEFT -> "↰"
+                    TurnType.SHARP_LEFT -> "↺"
+                    TurnType.SLIGHT_LEFT -> "↖"
+                    TurnType.TURN_RIGHT -> "↱"
+                    TurnType.SHARP_RIGHT -> "↻"
+                    TurnType.SLIGHT_RIGHT -> "↗"
+                    TurnType.U_TURN -> "↷"
+                    TurnType.WAYPOINT -> "◆"
+                    TurnType.ARRIVE -> "⚑"
+                    else -> "↑"
+                }
+            }
+            val headline = when {
+                isOff -> stringResource(
+                    R.string.nav_hud_off_route,
+                    formatDistance(nav.offRouteDistanceMeters ?: 0.0, unitSystem),
+                    nav.bearingToTargetDeg?.let { azimuthDirection(it) } ?: "--",
+                )
+                isArr -> stringResource(R.string.nav_hud_arrived)
+                else -> stringResource(
+                    R.string.nav_hud_next_turn,
+                    formatDistance(nav.distanceToNextManeuverMeters ?: 0.0, unitSystem),
+                    nav.nextManeuver?.instruction ?: stringResource(R.string.nav_hud_continue),
+                )
+            }
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable { compassDialogVisible = true },
+                shape = RoundedCornerShape(14.dp),
+                color = bannerBg,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(turnGlyph, style = MaterialTheme.typography.headlineMedium, color = bannerFg, fontWeight = FontWeight.Bold)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(headline, style = MaterialTheme.typography.titleSmall, color = bannerFg, fontWeight = FontWeight.Bold)
+                        nav.bearingToTargetDeg?.let { brg ->
+                            Text(
+                                stringResource(R.string.nav_hud_bearing, brg.toInt(), azimuthDirection(brg)),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = bannerFg.copy(alpha = 0.85f),
+                            )
+                        }
+                    }
+                    Text(
+                        stringResource(R.string.nav_compass_open_chip),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = bannerFg,
+                    )
+                }
+            }
+        }
+
+        // Quick action row (always visible — 1 tap to compass or track-back)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Button(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                onClick = { compassDialogVisible = true },
+            ) {
+                Text(stringResource(R.string.nav_compass_open_chip), maxLines = 1)
+            }
+            OutlinedButton(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                enabled = uiState.gpsLogLivePoints.size >= 2,
+                onClick = onStartTrackBack,
+            ) {
+                Text(stringResource(R.string.nav_action_trackback), maxLines = 1)
+            }
+        }
+
+        // Always-expanded interactive Navigation Map (Heading-Up / North-Up + BRouter trail snap + DEM contours)
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+            elevation = CardDefaults.cardElevation(defaultElevation = AppDimensions.TonalCard),
+        ) {
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    AssistChip(
+                        onClick = { headingUpEnabled = !headingUpEnabled },
+                        label = {
+                            Text(
+                                stringResource(
+                                    if (headingUpEnabled) R.string.rec_map_heading_up else R.string.rec_map_north_up
+                                )
+                            )
+                        },
+                        border = if (headingUpEnabled) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                        else AssistChipDefaults.assistChipBorder(enabled = true),
+                    )
+                    AssistChip(
+                        onClick = { recenterTrigger += 1 },
+                        label = { Text(stringResource(R.string.rec_map_recenter)) },
+                    )
+                    TrackMapBasemap.entries
+                        .filter { it != TrackMapBasemap.OFFLINE_CANVAS }
+                        .forEach { basemap ->
+                            AssistChip(
+                                onClick = { selectedBasemap = basemap },
+                                label = { Text(basemap.localizedLabel()) },
+                                border = if (selectedBasemap == basemap) {
+                                    BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                                } else AssistChipDefaults.assistChipBorder(enabled = true),
+                            )
+                        }
+                }
+                MapLibreTrackView(
+                    points = uiState.gpsLogLivePoints,
+                    basemap = selectedBasemap,
+                    referencePoints = uiState.referenceRoutePoints,
+                    waypoints = uiState.referenceRouteWaypoints.ifEmpty { uiState.gpsLogLiveWaypoints },
+                    currentLocation = currentLatLon,
+                    autoFollowCamera = false,
+                    recenterTrigger = recenterTrigger,
+                    showControls = true,
+                    showOfflineContours = true,
+                    offlineRegionsKey = uiState.offlineRegions.map { it.id },
+                    rejoinPoint = nav?.rejoinPoint,
+                    headingDegrees = uiState.azimuthDegree,
+                    headingUpEnabled = headingUpEnabled,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(320.dp)
+                        .clip(RoundedCornerShape(12.dp)),
+                )
+                Text(
+                    stringResource(R.string.nav_map_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        // Active route progress & off-route controls
+        if (hasRoute) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+                elevation = CardDefaults.cardElevation(defaultElevation = AppDimensions.TonalCard),
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    uiState.routeProgress?.let { prog ->
+                        val pct = (prog.progressFraction * 100f).toInt().coerceIn(0, 100)
+                        LinearProgressIndicator(
+                            progress = { prog.progressFraction.coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth(),
+                            gapSize = 0.dp,
+                            drawStopIndicator = {},
+                        )
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                            NavInfoStat(stringResource(R.string.rec_ref_progress), "$pct%")
+                            NavInfoStat(stringResource(R.string.rec_ref_rem_dist), formatDistance(prog.remainingDistanceMeters, unitSystem))
+                            NavInfoStat(stringResource(R.string.rec_ref_rem_gain), formatAltitude(prog.remainingElevationGainMeters, unitSystem))
+                            NavInfoStat(
+                                stringResource(R.string.rec_ref_rem_eta),
+                                prog.estimatedRemainingSeconds?.let { GpxAnalytics.formatCompactDuration(it) } ?: "--",
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            stringResource(R.string.rec_ref_alert_toggle, uiState.offRouteThresholdMeters),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Switch(checked = uiState.offRouteAlertEnabled, onCheckedChange = onToggleOffRouteAlert)
+                    }
+                    val corridorEst = remember(uiState.referenceRoutePoints) {
+                        val b = OfflineMapEstimator.boundsForTrack(uiState.referenceRoutePoints, paddingKm = 2.0)
+                            ?: return@remember null
+                        OfflineMapEstimator.estimateBounds(b, 10, 15, OfflineBasemapOption.OPENTOPO_HIKING)
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (corridorEst != null) {
+                            Button(
+                                modifier = Modifier.weight(1f),
+                                enabled = uiState.offlineActiveDownloads.size < OfflineMapManager.MAX_CONCURRENT_DOWNLOADS,
+                                onClick = onDownloadRouteCorridor,
+                            ) {
+                                Text(
+                                    stringResource(R.string.record_corridor_cache_btn, "%.1f".format(corridorEst.estimatedMb)),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        OutlinedButton(onClick = onClearReferenceRoute) {
+                            Text(stringResource(R.string.nav_compass_stop))
+                        }
+                    }
+                }
+            }
+        }
+
+        // One-tap local GPX route picker
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+            elevation = CardDefaults.cardElevation(defaultElevation = AppDimensions.TonalCard),
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    stringResource(R.string.nav_picker_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                val files = uiState.gpsLogFiles.take(12)
+                if (files.isEmpty()) {
+                    Text(
+                        stringResource(R.string.nav_picker_empty),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    files.forEachIndexed { idx, item ->
+                        val active = uiState.referenceRouteFileName == item.name
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { onSelectReferenceRoute(item.name) }
+                                .padding(horizontal = 8.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    item.name.removeSuffix(".gpx"),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    "${item.sizeBytes / 1024} KB",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Text(
+                                if (active) stringResource(R.string.nav_picker_active)
+                                else stringResource(R.string.nav_picker_load),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (active) sem.safe else MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        if (idx < files.lastIndex) {
+                            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+    }
+
+    if (compassDialogVisible) {
+        NavCompassFullScreenDialog(
+            uiState = uiState,
+            onClearReferenceRoute = onClearReferenceRoute,
+            onDismiss = { compassDialogVisible = false },
+        )
+    }
+}
+
+@Composable
+private fun NavInfoStat(label: String, value: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            value,
+            style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+            fontWeight = FontWeight.Bold,
+        )
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}

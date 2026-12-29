@@ -21,7 +21,7 @@ class SettingsCoordinator(
     private val prefs: SharedPreferences,
     private val uiState: MutableStateFlow<AppUiState>,
 ) {
-    private val defaultNavOrder = listOf("PANEL", "WEATHER", "HOME", "RECORD", "PROFILE")
+    private val defaultNavOrder = listOf("PANEL", "NAV", "WEATHER", "HOME", "RECORD", "PROFILE")
 
     fun normalizeBottomNavOrder(raw: List<String>): List<String> {
         val valid = defaultNavOrder.toSet()

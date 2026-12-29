@@ -511,6 +511,16 @@
     <string name="nav_compass_close">Close</string>
     <string name="nav_compass_back_map">Map</string>
     <string name="nav_compass_stop">Stop Nav</string>
+    <string name="nav_navigate">Navigate</string>
+    <string name="nav_screen_title">Outdoor Navigation</string>
+    <string name="nav_screen_subtitle_idle">Pick a local GPX route, snap trails, or launch compass mode</string>
+    <string name="nav_screen_status_idle">Idle</string>
+    <string name="nav_action_trackback">Track Back</string>
+    <string name="nav_map_hint">Tip: Use the draw tool (≥2 pts) to snap to trails via BRouter and save as GPX</string>
+    <string name="nav_picker_title">Quick Load Local GPX Route</string>
+    <string name="nav_picker_empty">No local GPX tracks yet — record, import, or sketch one above.</string>
+    <string name="nav_picker_active">Active</string>
+    <string name="nav_picker_load">Navigate</string>
     <string name="om_start_concurrent">Download (%1$d/%2$d active)</string>
     <string name="om_start_btn">Download Offline Region</string>
     <string name="om_status_done">Ready</string>
@@ -846,6 +856,7 @@
     <string name="baro_cal_alt_readout">Baro Alt: %1$s</string>
     <string name="baro_cal_alt_waiting">Baro Alt: Waiting for pressure</string>
     <string name="baro_cal_qnh_std">Ref QNH %1$s (Standard)</string>
+    <string name="baro_cal_qnh_msl">Ref QNH %1$s (Weather MSL)</string>
     <string name="baro_cal_qnh_custom">Ref QNH %1$s (Calibrated)</string>
     <string name="baro_cal_btn">Calibrate</string>
     <string name="baro_cal_btn_done">Calibrated</string>

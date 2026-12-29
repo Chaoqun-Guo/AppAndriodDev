@@ -297,7 +297,7 @@ data class AppSettings(
     val compassAutoCalibrationEnabled: Boolean = true,
     val weeklyGoalKm: Int = 30,
     val compassCalibrationOffsetDegrees: Float = 0f,
-    val bottomNavOrder: List<String> = listOf("PANEL", "WEATHER", "HOME", "RECORD", "PROFILE"),
+    val bottomNavOrder: List<String> = listOf("PANEL", "NAV", "WEATHER", "HOME", "RECORD", "PROFILE"),
     val myPageOrder: List<String> = listOf("device", "history", "settings"),
     val visibleHistoryFields: Set<HistoryDisplayField> = setOf(
         HistoryDisplayField.DISTANCE,

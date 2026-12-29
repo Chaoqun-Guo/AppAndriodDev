@@ -356,6 +356,7 @@ internal fun DraggableNavOrderList(
         localOrder.forEachIndexed { index, key ->
             val label = when (key) {
                 "PANEL" -> "数据面板"
+                "NAV" -> "导航"
                 "WEATHER" -> "天气"
                 "HOME" -> "记录"
                 "RECORD" -> "历史"

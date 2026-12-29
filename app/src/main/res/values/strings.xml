@@ -511,6 +511,16 @@
     <string name="nav_compass_close">关闭</string>
     <string name="nav_compass_back_map">返回地图</string>
     <string name="nav_compass_stop">结束导航</string>
+    <string name="nav_navigate">导航</string>
+    <string name="nav_screen_title">户外导航</string>
+    <string name="nav_screen_subtitle_idle">选择本地 GPX 路线、划线贴合步道或开启全屏罗盘</string>
+    <string name="nav_screen_status_idle">待机</string>
+    <string name="nav_action_trackback">原路返航</string>
+    <string name="nav_map_hint">提示：右上角可开启划线，点 ≥2 点后支持 BRouter「步道贴合」并存为 GPX 导航</string>
+    <string name="nav_picker_title">快速加载本地 GPX 路线</string>
+    <string name="nav_picker_empty">暂无本地 GPX 轨迹，可先录制、导入或在上方地图划线保存。</string>
+    <string name="nav_picker_active">导航中</string>
+    <string name="nav_picker_load">载入导航</string>
     <string name="om_start_concurrent">开始下载（并发 %1$d/%2$d）</string>
     <string name="om_start_btn">开始下载离线区域</string>
     <string name="om_status_done">已完成</string>
@@ -846,6 +856,7 @@
     <string name="baro_cal_alt_readout">气压海拔：%1$s</string>
     <string name="baro_cal_alt_waiting">气压海拔：等待气压读数</string>
     <string name="baro_cal_qnh_std">参考海平面气压 %1$s（标准）</string>
+    <string name="baro_cal_qnh_msl">参考海平面气压 %1$s（气象）</string>
     <string name="baro_cal_qnh_custom">参考海平面气压 %1$s（已手动校准）</string>
     <string name="baro_cal_btn">校准</string>
     <string name="baro_cal_btn_done">已校准</string>

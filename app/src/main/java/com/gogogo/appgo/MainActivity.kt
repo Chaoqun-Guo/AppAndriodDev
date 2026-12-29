@@ -337,7 +337,7 @@ fun AppGoApp(
                     },
                     onUseAsReferenceRoute = { fileName ->
                         viewModel.setReferenceRoute(fileName)
-                        currentDestination = AppDestination.HOME
+                        currentDestination = AppDestination.NAV
                     },
                     onDownloadTrailOfflineMap = viewModel::downloadOfflineRegion,
                     onRenameFile = viewModel::renameGpsLogFile,
@@ -356,6 +356,16 @@ fun AppGoApp(
                     onImportFileFromUri = viewModel::importGpsLogFileFromUri,
                     onUpdateWaypoint = viewModel::updateHistoryWaypoint,
                     onDeleteWaypoint = viewModel::deleteHistoryWaypoint,
+                )
+
+                AppDestination.NAV -> com.gogogo.appgo.ui.screens.navigation.NavigationScreen(
+                    modifier = Modifier.padding(innerPadding),
+                    uiState = uiState,
+                    onSelectReferenceRoute = viewModel::setReferenceRoute,
+                    onClearReferenceRoute = viewModel::clearReferenceRoute,
+                    onStartTrackBack = viewModel::startTrackBackFromCurrent,
+                    onToggleOffRouteAlert = viewModel::setOffRouteAlertEnabled,
+                    onDownloadRouteCorridor = viewModel::downloadCorridorForReferenceRoute,
                 )
 
                 AppDestination.PANEL -> DataPanelScreen(
@@ -550,6 +560,7 @@ private fun CompactBottomNavBar(
 
 enum class AppDestination(val labelRes: Int, val icon: Int) {
     PANEL(R.string.nav_panel, R.drawable.ic_nav_dashboard),
+    NAV(R.string.nav_navigate, R.drawable.ic_nav_navigate),
     WEATHER(R.string.nav_weather, R.drawable.ic_nav_weather),
     HOME(R.string.nav_record, R.drawable.ic_nav_record),
     RECORD(R.string.nav_history, R.drawable.ic_nav_history),
@@ -559,6 +570,7 @@ enum class AppDestination(val labelRes: Int, val icon: Int) {
 private fun orderedBottomDestinations(order: List<String>): List<AppDestination> {
     val mapping = mapOf(
         "PANEL" to AppDestination.PANEL,
+        "NAV" to AppDestination.NAV,
         "WEATHER" to AppDestination.WEATHER,
         "HOME" to AppDestination.HOME,
         "RECORD" to AppDestination.RECORD,
@@ -566,6 +578,7 @@ private fun orderedBottomDestinations(order: List<String>): List<AppDestination>
     )
     val defaults = listOf(
         AppDestination.PANEL,
+        AppDestination.NAV,
         AppDestination.WEATHER,
         AppDestination.HOME,
         AppDestination.RECORD,
