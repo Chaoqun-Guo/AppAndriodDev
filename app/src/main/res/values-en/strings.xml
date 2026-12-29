@@ -583,6 +583,13 @@
     <string name="nav_oled_tap_exit">Tap anywhere to exit low-power mode</string>
     <string name="nav_sunset_tight">Sunset +%1$dm</string>
     <string name="nav_sunset_late_short">Past sunset %1$dm</string>
+    <string name="nav_cand_title">Select a Route (%1$d options)</string>
+    <string name="nav_cand_primary">Recommended</string>
+    <string name="nav_cand_alt">Option %1$d</string>
+    <string name="nav_cand_cached">Cached</string>
+    <string name="nav_cand_confirm_go">Start Navigation</string>
+    <string name="nav_cand_cancel">Cancel</string>
+    <string name="nav_cand_ready_hint">Found %1$d %2$s route option(s) — compare on map then tap Start Navigation</string>
     <string name="map_source_online">Online</string>
     <string name="map_source_offline">Offline Cache</string>
     <string name="om_start_concurrent">Download (%1$d/%2$d active)</string>

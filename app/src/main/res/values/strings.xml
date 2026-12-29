@@ -583,6 +583,13 @@
     <string name="nav_oled_tap_exit">轻触屏幕任意位置退出省电模式</string>
     <string name="nav_sunset_tight">距日落仅 %1$d 分</string>
     <string name="nav_sunset_late_short">晚于日落 %1$d 分</string>
+    <string name="nav_cand_title">请选择路线（共 %1$d 条备选）</string>
+    <string name="nav_cand_primary">推荐路线</string>
+    <string name="nav_cand_alt">备选 %1$d</string>
+    <string name="nav_cand_cached">缓存</string>
+    <string name="nav_cand_confirm_go">确认并开始导航</string>
+    <string name="nav_cand_cancel">取消</string>
+    <string name="nav_cand_ready_hint">已生成 %1$d 条备选%2$s路线，请在下方对比确认后点击「确认并开始导航」</string>
     <string name="map_source_online">在线地图</string>
     <string name="map_source_offline">离线缓存</string>
     <string name="om_start_concurrent">开始下载（并发 %1$d/%2$d）</string>

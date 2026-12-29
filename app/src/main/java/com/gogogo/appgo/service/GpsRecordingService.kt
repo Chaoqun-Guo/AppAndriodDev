@@ -695,11 +695,16 @@ class GpsRecordingService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
+        val navCue = GpsRecordingSession.state.value.navSummary
+        val contentTitle = if (!navCue.isNullOrBlank()) navCue else "正在记录：$fileName"
+        val bigText = if (!navCue.isNullOrBlank()) "$navCue\n$statusLine · $fileName" else statusLine
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_home)
-            .setContentTitle("正在记录：$fileName")
+            .setContentTitle(contentTitle)
             .setContentText(statusLine)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(bigText))
             .setSubText("已记录 $pointCount 点")
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(openPending)

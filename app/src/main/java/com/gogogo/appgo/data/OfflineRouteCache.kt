@@ -126,6 +126,58 @@ object OfflineRouteCache {
         )
     }
 
+    /**
+     * Fetches primary + alternative route candidates for user preview & confirmation.
+     * Caches the primary candidate locally so it can be reused offline later.
+     */
+    suspend fun fetchCandidatesWithCache(
+        context: Context,
+        waypoints: List<Pair<Double, Double>>,
+        profile: BRouterProfile,
+        travelMode: com.gogogo.appgo.domain.navigation.NavTravelMode,
+        maxAlternatives: Int = 3,
+    ): Result<List<RouteCandidate>> = withContext(Dispatchers.IO) {
+        if (waypoints.size < 2) {
+            return@withContext Result.failure(IllegalArgumentException("至少需要起点和终点两个位置"))
+        }
+        fun toCandidate(idx: Int, pts: List<GpsTrackPoint>, fromCache: Boolean): RouteCandidate {
+            val dist = BRouterClient.computePathDistanceMeters(pts)
+            val gain = BRouterClient.computePathElevationGainMeters(pts)
+            val eta = com.gogogo.appgo.domain.navigation.RouteProgressCalculator.estimateRemainingSeconds(
+                remainingDistanceMeters = dist,
+                remainingElevationGainMeters = gain,
+                travelMode = travelMode,
+            )
+            return RouteCandidate(idx, pts, dist, gain, eta, fromCache)
+        }
+
+        val isOnline = MapLibreStyleRegistry.isOnlineForMaps(context)
+        if (!isOnline) {
+            val cached = get(context, waypoints, profile)
+            return@withContext if (cached != null) {
+                Result.success(listOf(toCandidate(0, cached, fromCache = true)))
+            } else {
+                Result.failure(IllegalStateException("当前离线且无匹配缓存路线"))
+            }
+        }
+
+        val remote = BRouterClient.fetchAlternativePaths(waypoints, profile, maxAlternatives)
+        remote.fold(
+            onSuccess = { paths ->
+                put(context, waypoints, profile, paths.first())
+                Result.success(paths.mapIndexed { idx, pts -> toCandidate(idx, pts, fromCache = false) })
+            },
+            onFailure = { err ->
+                val cached = get(context, waypoints, profile)
+                if (cached != null) {
+                    Result.success(listOf(toCandidate(0, cached, fromCache = true)))
+                } else {
+                    Result.failure(err)
+                }
+            },
+        )
+    }
+
     private fun cacheFile(context: Context, waypoints: List<Pair<Double, Double>>, profile: BRouterProfile): File {
         val dir = File(context.applicationContext.filesDir, DIR_NAME)
         return File(dir, "${buildCacheKey(waypoints, profile)}.json")

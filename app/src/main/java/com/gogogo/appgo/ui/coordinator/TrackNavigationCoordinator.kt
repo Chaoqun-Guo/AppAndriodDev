@@ -38,6 +38,12 @@ class TrackNavigationCoordinator(
 ) {
     private var alertedWaypointKeys: Set<String> = emptySet()
     private var lastOffRouteVibrateMillis: Long = 0L
+    private var activeTravelMode: com.gogogo.appgo.domain.navigation.NavTravelMode =
+        com.gogogo.appgo.domain.navigation.NavTravelMode.HIKE
+    private var activeProfile: com.gogogo.appgo.data.BRouterProfile? = null
+    private var offRouteSinceMillis: Long = 0L
+    private var lastAutoRerouteMillis: Long = 0L
+    private var reroutingInFlight: Boolean = false
     private val navEngine = NavigationStateEngine()
 
     fun startTrackBackFromCurrent() {
@@ -89,9 +95,13 @@ class TrackNavigationCoordinator(
         routeName: String,
         points: List<GpsTrackPoint>,
         travelMode: com.gogogo.appgo.domain.navigation.NavTravelMode = com.gogogo.appgo.domain.navigation.NavTravelMode.HIKE,
+        profile: com.gogogo.appgo.data.BRouterProfile? = null,
     ) {
         if (points.size < 2) return
         alertedWaypointKeys = emptySet()
+        activeTravelMode = travelMode
+        activeProfile = profile
+        offRouteSinceMillis = 0L
         navEngine.start(routeName = routeName, points = points, travelMode = travelMode)
         uiState.update {
             it.copy(
@@ -149,6 +159,9 @@ class TrackNavigationCoordinator(
 
     fun clearReferenceRoute() {
         alertedWaypointKeys = emptySet()
+        activeProfile = null
+        activeTravelMode = com.gogogo.appgo.domain.navigation.NavTravelMode.HIKE
+        offRouteSinceMillis = 0L
         navEngine.stop()
         uiState.update {
             it.copy(
@@ -271,6 +284,49 @@ class TrackNavigationCoordinator(
         val prompt = snap.voicePromptToSpeak
         if (!prompt.isNullOrBlank() && state.offRouteAlertEnabled && state.settings.voiceMilestonesEnabled) {
             runCatching { voiceAnnouncerProvider().speak(prompt) }
+        }
+
+        // Silent background auto-reroute after sustained off-route (>15s, 60s cooldown) when online
+        if (isOff) {
+            if (offRouteSinceMillis == 0L) offRouteSinceMillis = now
+            val prof = activeProfile
+            val dest = refPoints.lastOrNull()
+            if (prof != null && dest != null && !reroutingInFlight &&
+                state.offRouteAlertEnabled &&
+                (now - offRouteSinceMillis) >= 15_000L &&
+                (now - lastAutoRerouteMillis) >= 60_000L &&
+                com.gogogo.appgo.data.MapLibreStyleRegistry.isOnlineForMaps(app)
+            ) {
+                reroutingInFlight = true
+                lastAutoRerouteMillis = now
+                val origin = location.latitude to location.longitude
+                val target = dest.latitude to dest.longitude
+                val routeName = state.referenceRouteFileName.orEmpty()
+                scope.launch {
+                    val res = com.gogogo.appgo.data.OfflineRouteCache.fetchWithCache(app, listOf(origin, target), prof)
+                    reroutingInFlight = false
+                    res.onSuccess { fetched ->
+                        if (uiState.value.referenceRouteFileName == routeName && fetched.points.size >= 2) {
+                            offRouteSinceMillis = 0L
+                            navEngine.start(routeName, fetched.points, travelMode = activeTravelMode)
+                            uiState.update { cur ->
+                                cur.copy(
+                                    referenceRoutePoints = fetched.points,
+                                    navManeuvers = navEngine.activeManeuvers(),
+                                    isOffRoute = false,
+                                    gpsLogStatus = "已自动为您重新规划路线",
+                                    gpsLogStatusIsError = false,
+                                )
+                            }
+                            if (uiState.value.settings.voiceMilestonesEnabled) {
+                                runCatching { voiceAnnouncerProvider().speak("已为您重新规划路线") }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            offRouteSinceMillis = 0L
         }
     }
 

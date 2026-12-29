@@ -940,7 +940,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         routeName: String,
         points: List<GpsTrackPoint>,
         travelMode: com.gogogo.appgo.domain.navigation.NavTravelMode = com.gogogo.appgo.domain.navigation.NavTravelMode.HIKE,
-    ) = trackNavigationCoordinator.startAdHocNavigation(routeName, points, travelMode)
+        profile: com.gogogo.appgo.data.BRouterProfile? = null,
+    ) = trackNavigationCoordinator.startAdHocNavigation(routeName, points, travelMode, profile)
 
     fun clearReferenceRoute() = trackNavigationCoordinator.clearReferenceRoute()
 

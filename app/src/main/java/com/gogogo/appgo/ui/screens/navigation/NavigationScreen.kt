@@ -59,6 +59,7 @@ import com.gogogo.appgo.data.OfflineBasemapOption
 import com.gogogo.appgo.data.OfflineMapEstimator
 import com.gogogo.appgo.data.OfflineMapManager
 import com.gogogo.appgo.data.OfflineRouteCache
+import com.gogogo.appgo.data.RouteCandidate
 import com.gogogo.appgo.data.TargetGuidanceStore
 import com.gogogo.appgo.domain.navigation.NavSessionStatus
 import com.gogogo.appgo.domain.navigation.NavTarget
@@ -98,7 +99,7 @@ fun NavigationScreen(
     modifier: Modifier = Modifier,
     uiState: AppUiState,
     onSelectReferenceRoute: (String) -> Unit,
-    onStartAdHocNavigation: (String, List<GpsTrackPoint>, NavTravelMode) -> Unit,
+    onStartAdHocNavigation: (String, List<GpsTrackPoint>, NavTravelMode, BRouterProfile?) -> Unit,
     onClearReferenceRoute: () -> Unit,
     onStartTrackBack: () -> Unit,
     onToggleOffRouteAlert: (Boolean) -> Unit,
@@ -144,6 +145,10 @@ fun NavigationScreen(
     var destStatus by remember { mutableStateOf("") }
     var destStatusIsError by remember { mutableStateOf(false) }
     var routingBusy by remember { mutableStateOf(false) }
+    var candidateRoutes by remember { mutableStateOf<List<RouteCandidate>>(emptyList()) }
+    var selectedCandidateIdx by remember { mutableIntStateOf(0) }
+    var pendingRouteName by remember { mutableStateOf("") }
+    var pendingRouteProfile by remember { mutableStateOf(BRouterProfile.HIKING_MOUNTAIN) }
 
     val nav = uiState.navSnapshot
     val hasRoute = uiState.referenceRouteFileName != null
@@ -179,12 +184,42 @@ fun NavigationScreen(
         )
     }
 
+    fun confirmCandidateAndStart() {
+        val chosen = candidateRoutes.getOrNull(selectedCandidateIdx) ?: return
+        val prof = pendingRouteProfile
+        val travelMode = when (prof) {
+            BRouterProfile.CAR_FAST -> NavTravelMode.DRIVE
+            BRouterProfile.FASTBIKE -> NavTravelMode.BIKE
+            else -> NavTravelMode.HIKE
+        }
+        val modeText = when (prof) {
+            BRouterProfile.CAR_FAST -> context.getString(R.string.nav_mode_drive)
+            BRouterProfile.FASTBIKE -> context.getString(R.string.nav_mode_bike)
+            else -> context.getString(R.string.nav_mode_hike)
+        }
+        val rName = pendingRouteName.ifBlank { context.getString(R.string.nav_target_pin_default) }
+        onStartAdHocNavigation(rName, chosen.points, travelMode, prof)
+        destStatus = if (chosen.fromCache) {
+            context.getString(R.string.nav_dest_routed_cache_ok, modeText, rName, chosen.points.size)
+        } else {
+            context.getString(R.string.nav_dest_routed_mode_ok, modeText, rName, chosen.points.size)
+        }
+        destStatusIsError = false
+        candidateRoutes = emptyList()
+        fullScreenNavVisible = true
+    }
+
     fun routeWaypoints(
         routeName: String,
         waypoints: List<Pair<Double, Double>>,
         fallbackTarget: NavTarget? = null,
     ) {
         val activeProfile = selectedProfile
+        val travelMode = when (activeProfile) {
+            BRouterProfile.CAR_FAST -> NavTravelMode.DRIVE
+            BRouterProfile.FASTBIKE -> NavTravelMode.BIKE
+            else -> NavTravelMode.HIKE
+        }
         val modeText = when (activeProfile) {
             BRouterProfile.CAR_FAST -> context.getString(R.string.nav_mode_drive)
             BRouterProfile.FASTBIKE -> context.getString(R.string.nav_mode_bike)
@@ -194,30 +229,25 @@ fun NavigationScreen(
         destStatus = context.getString(R.string.map_snap_trail_loading)
         destStatusIsError = false
         scope.launch {
-            val res = OfflineRouteCache.fetchWithCache(
+            val res = OfflineRouteCache.fetchCandidatesWithCache(
                 context = context,
                 waypoints = waypoints,
                 profile = activeProfile,
+                travelMode = travelMode,
+                maxAlternatives = 3,
             )
             routingBusy = false
             cachedRouteCount = OfflineRouteCache.countCached(context)
-            res.onSuccess { fetch ->
-                val pts = fetch.points
-                val travelMode = when (activeProfile) {
-                    BRouterProfile.CAR_FAST -> NavTravelMode.DRIVE
-                    BRouterProfile.FASTBIKE -> NavTravelMode.BIKE
-                    else -> NavTravelMode.HIKE
-                }
+            res.onSuccess { list ->
                 fallbackTarget?.let { TargetGuidanceStore.save(context, it) }
-                onStartAdHocNavigation(routeName, pts, travelMode)
                 searchResults = emptyList()
-                destStatus = if (fetch.fromCache) {
-                    context.getString(R.string.nav_dest_routed_cache_ok, modeText, routeName, pts.size)
-                } else {
-                    context.getString(R.string.nav_dest_routed_mode_ok, modeText, routeName, pts.size)
-                }
+                pendingRouteName = routeName
+                pendingRouteProfile = activeProfile
+                candidateRoutes = list
+                selectedCandidateIdx = 0
+                recenterTrigger += 1
+                destStatus = context.getString(R.string.nav_cand_ready_hint, list.size, modeText)
                 destStatusIsError = false
-                fullScreenNavVisible = true
             }.onFailure { err ->
                 fallbackTarget?.let { TargetGuidanceStore.save(context, it) }
                 destStatus = context.getString(R.string.nav_dest_route_fallback, err.message ?: "")
@@ -275,7 +305,7 @@ fun NavigationScreen(
     }
 
     fun saveActiveRouteAsGpx() {
-        val pts = uiState.referenceRoutePoints
+        val pts = candidateRoutes.getOrNull(selectedCandidateIdx)?.points ?: uiState.referenceRoutePoints
         if (pts.size < 2) return
         scope.launch {
             val stamp = java.time.LocalDateTime.now()
@@ -525,8 +555,8 @@ fun NavigationScreen(
                         currentLatLon = currentLatLon,
                         selectedModeLabel = selectedModeLabel,
                         routingBusy = routingBusy,
-                        canSaveGpx = uiState.referenceRoutePoints.size >= 2,
-                        plannedPoints = uiState.referenceRoutePoints,
+                        canSaveGpx = (candidateRoutes.getOrNull(selectedCandidateIdx)?.points ?: uiState.referenceRoutePoints).size >= 2,
+                        plannedPoints = candidateRoutes.getOrNull(selectedCandidateIdx)?.points ?: uiState.referenceRoutePoints,
                         onSelectPickSlot = { slot ->
                             activePlannerPickSlot = slot
                             if (slot != null) targetPickEnabled = false
@@ -818,6 +848,94 @@ fun NavigationScreen(
             }
         }
 
+        // Candidate Route Selection Card (preview & confirm BEFORE entering full-screen nav!)
+        if (candidateRoutes.isNotEmpty()) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+                elevation = CardDefaults.cardElevation(defaultElevation = AppDimensions.TonalCard),
+                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)),
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        stringResource(R.string.nav_cand_title, candidateRoutes.size),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        candidateRoutes.forEachIndexed { idx, cand ->
+                            val selected = idx == selectedCandidateIdx
+                            val label = if (idx == 0) stringResource(R.string.nav_cand_primary)
+                            else stringResource(R.string.nav_cand_alt, idx)
+                            Surface(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        selectedCandidateIdx = idx
+                                        recenterTrigger += 1
+                                    },
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (selected) MaterialTheme.colorScheme.primaryContainer
+                                else MaterialTheme.colorScheme.surfaceContainer,
+                                border = if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Text(
+                                        text = if (cand.fromCache) "$label · ${stringResource(R.string.nav_cand_cached)}" else label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                                        else MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Text(
+                                        text = "${formatDistance(cand.distanceMeters, unitSystem)} · ↑${formatAltitude(cand.elevationGainMeters, unitSystem)}",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Text(
+                                        text = cand.etaSeconds?.let { GpxAnalytics.formatCompactDuration(it) } ?: "--",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = { candidateRoutes = emptyList() },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        ) {
+                            Text(stringResource(R.string.nav_cand_cancel), maxLines = 1)
+                        }
+                        Button(
+                            modifier = Modifier.weight(1f),
+                            onClick = { confirmCandidateAndStart() },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        ) {
+                            Text(stringResource(R.string.nav_cand_confirm_go), maxLines = 1)
+                        }
+                    }
+                }
+            }
+        }
+
         // Always-expanded interactive Navigation Map (Heading cone + Heading-Up + Tap-to-pick + BRouter + DEM contours)
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -875,10 +993,11 @@ fun NavigationScreen(
                             )
                         }
                 }
+                val previewPoints = candidateRoutes.getOrNull(selectedCandidateIdx)?.points ?: uiState.referenceRoutePoints
                 MapLibreTrackView(
                     points = uiState.gpsLogLivePoints,
                     basemap = selectedBasemap,
-                    referencePoints = uiState.referenceRoutePoints,
+                    referencePoints = previewPoints,
                     waypoints = uiState.referenceRouteWaypoints.ifEmpty { uiState.gpsLogLiveWaypoints },
                     currentLocation = currentLatLon,
                     autoFollowCamera = false,
