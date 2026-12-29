@@ -198,6 +198,11 @@ class SafetyCommsCoordinator(
                         .toString()
                         .toByteArray(Charsets.UTF_8)
                 }
+                val favPlaces = com.gogogo.appgo.data.FavoritePlacesStore.getAll(app)
+                if (favPlaces.isNotEmpty()) {
+                    extras["favorite_places.json"] = com.gogogo.appgo.data.FavoritePlacesStore.encodeJson(favPlaces)
+                        .toByteArray(Charsets.UTF_8)
+                }
                 val gearPrefs = app.getSharedPreferences("appgo_gear_checklist", Context.MODE_PRIVATE)
                 gearPrefs.getString("items_json", null)?.takeIf { it.isNotBlank() }?.let { itemsRaw ->
                     extras["gear_checklist.json"] = JSONObject()
@@ -274,6 +279,9 @@ class SafetyCommsCoordinator(
                                 .apply()
                         }
                     }
+                }
+                restoredConfigs["favorite_places.json"]?.let { raw ->
+                    runCatching { com.gogogo.appgo.data.FavoritePlacesStore.replaceAllFromJson(app, raw) }
                 }
                 summary
             }

@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -51,6 +52,7 @@ import com.gogogo.appgo.data.GpxAnalytics
 import com.gogogo.appgo.domain.navigation.NavSessionStatus
 import com.gogogo.appgo.domain.navigation.NavTarget
 import com.gogogo.appgo.domain.navigation.NavigationStateEngine
+import com.gogogo.appgo.domain.navigation.RouteProgressCalculator
 import com.gogogo.appgo.domain.navigation.TurnType
 import com.gogogo.appgo.ui.AppUiState
 import com.gogogo.appgo.ui.common.MapLibreTrackView
@@ -87,6 +89,15 @@ fun NavigationFullScreenHud(
     val isOff = status == NavSessionStatus.OFF_ROUTE
     val isArr = status == NavSessionStatus.ARRIVED
     var recenterTrigger by remember { mutableIntStateOf(0) }
+    var oledLowPower by remember { mutableStateOf(false) }
+
+    val sunsetMargin = remember(uiState.routeProgress?.estimatedRemainingSeconds, uiState.weather.sunsetTimeText) {
+        RouteProgressCalculator.computeSunsetMargin(
+            remainingSeconds = uiState.routeProgress?.estimatedRemainingSeconds,
+            sunsetTimeText = uiState.weather.sunsetTimeText,
+            nowSecondOfDay = java.time.LocalTime.now().toSecondOfDay().toLong(),
+        )
+    }
 
     val currentLatLon = if (uiState.currentLatitude != null && uiState.currentLongitude != null) {
         uiState.currentLatitude to uiState.currentLongitude
@@ -161,6 +172,61 @@ fun NavigationFullScreenHud(
             ctrl.isAppearanceLightNavigationBars = useLightBars
         }
         Box(modifier = Modifier.fillMaxSize()) {
+            if (oledLowPower) {
+                // Ultra-low-power OLED navigation screen (pitch black + high-contrast arrow & telemetry)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black)
+                        .clickable { oledLowPower = false }
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .padding(24.dp),
+                ) {
+                    Column(
+                        modifier = Modifier.align(Alignment.Center),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        Text(
+                            text = turnGlyph,
+                            fontSize = 112.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isOff) sem.danger else Color.White,
+                        )
+                        Text(
+                            text = headline,
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                        )
+                        uiState.routeProgress?.let { prog ->
+                            Text(
+                                text = "${formatDistance(prog.remainingDistanceMeters, unitSystem)} · ${prog.estimatedRemainingSeconds?.let { GpxAnalytics.formatCompactDuration(it) } ?: "--"}",
+                                style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                                color = Color.White.copy(alpha = 0.78f),
+                            )
+                        }
+                        sunsetMargin?.takeIf { it.marginMinutes <= 45 }?.let { sm ->
+                            Text(
+                                text = if (sm.marginMinutes >= 0) {
+                                    stringResource(R.string.hike_plan_sunset_ok, sm.etaClockText, sm.marginMinutes)
+                                } else {
+                                    stringResource(R.string.hike_plan_sunset_late, sm.etaClockText, -sm.marginMinutes)
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (sm.marginMinutes >= 0) sem.warn else sem.danger,
+                            )
+                        }
+                    }
+                    Text(
+                        text = stringResource(R.string.nav_oled_tap_exit),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White.copy(alpha = 0.55f),
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
+                }
+            } else {
             // Edge-to-edge live MapLibre surface
             MapLibreTrackView(
                 points = uiState.gpsLogLivePoints,
@@ -335,6 +401,25 @@ fun NavigationFullScreenHud(
                             )
                         }
                     }
+                    sunsetMargin?.takeIf { it.marginMinutes <= 45 }?.let { sm ->
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (sm.marginMinutes >= 0) sem.warnBg.copy(alpha = 0.94f) else sem.dangerBg.copy(alpha = 0.94f),
+                            shadowElevation = 3.dp,
+                        ) {
+                            Text(
+                                text = if (sm.marginMinutes >= 0) {
+                                    stringResource(R.string.nav_sunset_tight, sm.marginMinutes)
+                                } else {
+                                    stringResource(R.string.nav_sunset_late_short, -sm.marginMinutes)
+                                },
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.Bold,
+                                color = if (sm.marginMinutes >= 0) sem.warn else sem.danger,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            )
+                        }
+                    }
                 }
             }
 
@@ -373,6 +458,11 @@ fun NavigationFullScreenHud(
                     label = stringResource(R.string.nav_dest_btn_compass),
                     active = false,
                     onClick = onOpenCompass,
+                )
+                HudQuickChip(
+                    label = stringResource(R.string.nav_oled_chip),
+                    active = false,
+                    onClick = { oledLowPower = true },
                 )
             }
 
@@ -450,6 +540,7 @@ fun NavigationFullScreenHud(
                         }
                     }
                 }
+            }
             }
         }
     }

@@ -30,10 +30,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.gogogo.appgo.R
+import com.gogogo.appgo.data.ElevationProfilePoint
 import com.gogogo.appgo.domain.navigation.NavTarget
 import com.gogogo.appgo.domain.navigation.TargetGuidanceCalculator
+import com.gogogo.appgo.domain.replay.ReplayDomain
 import com.gogogo.appgo.domain.weather.OpenMeteoGeocodingClient
 import com.gogogo.appgo.domain.weather.WeatherLocationResult
+import com.gogogo.appgo.model.GpsTrackPoint
+import com.gogogo.appgo.ui.common.ElevationTrendChart
 import com.gogogo.appgo.ui.theme.appSemanticColors
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -56,16 +60,21 @@ fun RoutePlannerCard(
     start: NavTarget?,
     vias: List<NavTarget?>,
     end: NavTarget?,
+    loopEnabled: Boolean,
     activePickSlot: PlannerSlot?,
     currentLatLon: Pair<Double, Double>?,
     selectedModeLabel: String,
     routingBusy: Boolean,
     canSaveGpx: Boolean,
+    plannedPoints: List<GpsTrackPoint>,
     onSelectPickSlot: (PlannerSlot?) -> Unit,
     onUpdateStart: (NavTarget?) -> Unit,
     onUpdateVia: (Int, NavTarget?) -> Unit,
+    onMoveVia: (Int, Int) -> Unit,
     onAddVia: () -> Unit,
     onRemoveVia: (Int) -> Unit,
+    onReverseRoute: () -> Unit,
+    onToggleLoop: () -> Unit,
     onGenerateRoute: () -> Unit,
     onSavePlannedGpx: () -> Unit,
     onUpdateEnd: (NavTarget?) -> Unit,
@@ -113,7 +122,29 @@ fun RoutePlannerCard(
     }
 
     val effectiveStartReady = start != null || currentLatLon != null
-    val canPlan = effectiveStartReady && end != null && !routingBusy
+    val hasAnyVia = vias.any { it != null }
+    val canPlan = effectiveStartReady && (end != null || (loopEnabled && hasAnyVia)) && !routingBusy
+    val profilePoints = remember(plannedPoints) {
+        if (plannedPoints.size < 2) emptyList()
+        else {
+            var cum = 0.0
+            buildList {
+                plannedPoints.forEachIndexed { idx, p ->
+                    if (idx > 0) {
+                        val prev = plannedPoints[idx - 1]
+                        cum += ReplayDomain.haversineMeters(prev.latitude, prev.longitude, p.latitude, p.longitude)
+                    }
+                    val ele = p.altitudeMeters?.takeIf { it.isFinite() } ?: return@forEachIndexed
+                    add(ElevationProfilePoint(cum, ele, p.latitude, p.longitude))
+                }
+            }.let { raw ->
+                if (raw.size <= 48) raw else {
+                    val step = (raw.size - 1).toDouble() / 47.0
+                    (0..47).map { i -> raw[(i * step).toInt().coerceIn(0, raw.lastIndex)] }
+                }
+            }
+        }
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // Start row
@@ -146,6 +177,8 @@ fun RoutePlannerCard(
                     ?: stringResource(R.string.nav_plan_not_set),
                 isPicking = activePickSlot == PlannerSlot.Via(idx),
                 isSearching = activeSearchSlot == PlannerSlot.Via(idx),
+                onMoveUp = if (vias.size > 1 && idx > 0) { { onMoveVia(idx, idx - 1) } } else null,
+                onMoveDown = if (vias.size > 1 && idx < vias.lastIndex) { { onMoveVia(idx, idx + 1) } } else null,
                 onPickMap = {
                     val slot = PlannerSlot.Via(idx)
                     onSelectPickSlot(if (activePickSlot == slot) null else slot)
@@ -164,25 +197,27 @@ fun RoutePlannerCard(
             )
         }
 
-        // End row
-        PlannerStopRow(
-            badge = stringResource(R.string.nav_plan_end),
-            badgeColor = sem.danger,
-            value = end?.name?.takeIf { it.isNotBlank() }
-                ?: end?.let { String.format(Locale.US, "%.4f, %.4f", it.latitude, it.longitude) }
-                ?: stringResource(R.string.nav_plan_not_set),
-            isPicking = activePickSlot == PlannerSlot.End,
-            isSearching = activeSearchSlot == PlannerSlot.End,
-            onPickMap = {
-                onSelectPickSlot(if (activePickSlot == PlannerSlot.End) null else PlannerSlot.End)
-            },
-            onToggleSearch = {
-                activeSearchSlot = if (activeSearchSlot == PlannerSlot.End) null else PlannerSlot.End
-                results = emptyList()
-                searchErr = ""
-            },
-            onClear = if (end != null) { { onUpdateEnd(null) } } else null,
-        )
+        // End row (hidden when loop mode returns to start)
+        if (!loopEnabled) {
+            PlannerStopRow(
+                badge = stringResource(R.string.nav_plan_end),
+                badgeColor = sem.danger,
+                value = end?.name?.takeIf { it.isNotBlank() }
+                    ?: end?.let { String.format(Locale.US, "%.4f, %.4f", it.latitude, it.longitude) }
+                    ?: stringResource(R.string.nav_plan_not_set),
+                isPicking = activePickSlot == PlannerSlot.End,
+                isSearching = activeSearchSlot == PlannerSlot.End,
+                onPickMap = {
+                    onSelectPickSlot(if (activePickSlot == PlannerSlot.End) null else PlannerSlot.End)
+                },
+                onToggleSearch = {
+                    activeSearchSlot = if (activeSearchSlot == PlannerSlot.End) null else PlannerSlot.End
+                    results = emptyList()
+                    searchErr = ""
+                },
+                onClear = if (end != null) { { onUpdateEnd(null) } } else null,
+            )
+        }
 
         // Inline search panel for the currently selected slot
         activeSearchSlot?.let { slot ->
@@ -238,18 +273,65 @@ fun RoutePlannerCard(
             }
         }
 
-        // Actions row: Add via / Generate route / Save GPX
+        // Quick planner tools row: Add via / Reverse / Loop
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Surface(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(enabled = vias.size < 5) { onAddVia() },
+                shape = RoundedCornerShape(8.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+            ) {
+                Text(
+                    stringResource(R.string.nav_plan_add_via),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (vias.size < 5) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                )
+            }
+            Surface(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(enabled = !loopEnabled && (start != null || end != null || vias.size >= 2)) { onReverseRoute() },
+                shape = RoundedCornerShape(8.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+            ) {
+                Text(
+                    stringResource(R.string.nav_plan_reverse),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (!loopEnabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                )
+            }
+            Surface(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { onToggleLoop() },
+                shape = RoundedCornerShape(8.dp),
+                color = if (loopEnabled) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                border = if (loopEnabled) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
+            ) {
+                Text(
+                    stringResource(R.string.nav_plan_loop),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = if (loopEnabled) FontWeight.Bold else FontWeight.SemiBold,
+                    color = if (loopEnabled) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                )
+            }
+        }
+
+        // Primary action row: Generate route / Save GPX
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            OutlinedButton(
-                enabled = vias.size < 5,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                onClick = onAddVia,
-            ) {
-                Text(stringResource(R.string.nav_plan_add_via), maxLines = 1)
-            }
             Button(
                 modifier = Modifier.weight(1f),
                 enabled = canPlan,
@@ -273,6 +355,22 @@ fun RoutePlannerCard(
                 }
             }
         }
+
+        // Compact elevation profile preview for the active planned route
+        if (profilePoints.size >= 2) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+            ) {
+                ElevationTrendChart(
+                    profile = profilePoints,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    chartHeight = 64.dp,
+                    title = stringResource(R.string.nav_plan_ele_profile),
+                )
+            }
+        }
     }
 }
 
@@ -283,6 +381,8 @@ private fun PlannerStopRow(
     value: String,
     isPicking: Boolean,
     isSearching: Boolean,
+    onMoveUp: (() -> Unit)? = null,
+    onMoveDown: (() -> Unit)? = null,
     onPickMap: () -> Unit,
     onToggleSearch: () -> Unit,
     onClear: (() -> Unit)?,
@@ -342,6 +442,28 @@ private fun PlannerStopRow(
                     .clickable { onPickMap() }
                     .padding(horizontal = 5.dp, vertical = 3.dp),
             )
+            if (onMoveUp != null) {
+                Text(
+                    text = "↑",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { onMoveUp() }
+                        .padding(horizontal = 3.dp, vertical = 2.dp),
+                )
+            }
+            if (onMoveDown != null) {
+                Text(
+                    text = "↓",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { onMoveDown() }
+                        .padding(horizontal = 3.dp, vertical = 2.dp),
+                )
+            }
             if (onClear != null) {
                 Text(
                     text = "×",

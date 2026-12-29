@@ -2,11 +2,14 @@ package com.gogogo.appgo
 
 import com.gogogo.appgo.data.BRouterProfile
 import com.gogogo.appgo.data.FavoritePlace
+import com.gogogo.appgo.data.FavoritePlaceCategory
 import com.gogogo.appgo.data.FavoritePlacesStore
 import com.gogogo.appgo.data.OfflineRouteCache
+import com.gogogo.appgo.domain.navigation.RouteProgressCalculator
 import com.gogogo.appgo.model.GpsTrackPoint
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -15,15 +18,38 @@ class RoutePlannerAndCacheTest {
     @Test
     fun favoritePlacesStore_roundTripsJson() {
         val items = listOf(
-            FavoritePlace("a1", "香山鬼见愁", 39.9923, 116.1856, 1700000000000L),
-            FavoritePlace("b2", "公司", 39.9581, 116.3012, 1700000005000L),
+            FavoritePlace("a1", "香山鬼见愁", 39.9923, 116.1856, 1700000000000L, FavoritePlaceCategory.PEAK),
+            FavoritePlace("b2", "公司", 39.9581, 116.3012, 1700000005000L, FavoritePlaceCategory.HOME),
         )
         val encoded = FavoritePlacesStore.encodeJson(items)
         val decoded = FavoritePlacesStore.decodeJson(encoded)
         assertEquals(2, decoded.size)
         assertEquals("香山鬼见愁", decoded[0].name)
+        assertEquals(FavoritePlaceCategory.PEAK, decoded[0].category)
+        assertEquals(FavoritePlaceCategory.HOME, decoded[1].category)
         assertEquals(39.9923, decoded[0].latitude, 1e-6)
         assertEquals("b2", decoded[1].id)
+    }
+
+    @Test
+    fun sunsetMargin_detectsBeforeAndAfterSunset() {
+        val ok = RouteProgressCalculator.computeSunsetMargin(
+            remainingSeconds = 3600L, // +1h
+            sunsetTimeText = "18:30",
+            nowSecondOfDay = 16 * 3600L, // 16:00 -> ETA 17:00
+        )
+        assertNotNull(ok)
+        assertEquals("17:00", ok!!.etaClockText)
+        assertEquals(90, ok.marginMinutes)
+
+        val late = RouteProgressCalculator.computeSunsetMargin(
+            remainingSeconds = 7200L, // +2h
+            sunsetTimeText = "18:00",
+            nowSecondOfDay = 17 * 3600L, // 17:00 -> ETA 19:00
+        )
+        assertNotNull(late)
+        assertEquals("19:00", late!!.etaClockText)
+        assertEquals(-60, late.marginMinutes)
     }
 
     @Test

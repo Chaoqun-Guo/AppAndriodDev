@@ -11,6 +11,11 @@ enum class NavTravelMode {
     DRIVE,
 }
 
+data class SunsetMargin(
+    val etaClockText: String,
+    val marginMinutes: Int,
+)
+
 data class RouteProgress(
     val closestIndex: Int,
     val progressFraction: Float,
@@ -31,6 +36,34 @@ object RouteProgressCalculator {
     private const val ELEVATION_HYSTERESIS_M = 2.0
     private const val BIKE_DEFAULT_SPEED_MPS = 4.44 // ~16 km/h
     private const val DRIVE_DEFAULT_SPEED_MPS = 9.72 // ~35 km/h
+
+    /**
+     * Compares projected arrival clock (`nowSecondsOfDay + remainingSeconds`) against
+     * today's `HH:mm` sunset text. Positive margin = arrives before sunset.
+     */
+    fun computeSunsetMargin(
+        remainingSeconds: Long?,
+        sunsetTimeText: String?,
+        nowSecondOfDay: Long,
+    ): SunsetMargin? {
+        if (remainingSeconds == null || remainingSeconds <= 0L) return null
+        val text = sunsetTimeText?.trim() ?: return null
+        val parts = text.split(":")
+        if (parts.size < 2) return null
+        val sh = parts[0].toIntOrNull() ?: return null
+        val sm = parts[1].toIntOrNull() ?: return null
+        if (sh !in 0..23 || sm !in 0..59) return null
+        val sunsetSec = sh * 3600L + sm * 60L
+        val arrivalSec = nowSecondOfDay + remainingSeconds
+        val normSec = ((arrivalSec % 86400L) + 86400L) % 86400L
+        val etaH = (normSec / 3600L).toInt()
+        val etaM = ((normSec % 3600L) / 60L).toInt()
+        val marginMin = ((sunsetSec - arrivalSec) / 60L).toInt()
+        return SunsetMargin(
+            etaClockText = "%02d:%02d".format(etaH, etaM),
+            marginMinutes = marginMin,
+        )
+    }
 
     fun estimateRemainingSeconds(
         remainingDistanceMeters: Double,

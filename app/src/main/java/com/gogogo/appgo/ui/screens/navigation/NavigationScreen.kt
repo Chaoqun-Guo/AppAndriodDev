@@ -1,7 +1,9 @@
 package com.gogogo.appgo.ui.screens.navigation
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -48,6 +50,8 @@ import androidx.compose.ui.unit.dp
 import com.gogogo.appgo.R
 import com.gogogo.appgo.data.BRouterClient
 import com.gogogo.appgo.data.BRouterProfile
+import com.gogogo.appgo.data.FavoritePlace
+import com.gogogo.appgo.data.FavoritePlaceCategory
 import com.gogogo.appgo.data.FavoritePlacesStore
 import com.gogogo.appgo.data.GpsLogRepositoryProvider
 import com.gogogo.appgo.data.GpxAnalytics
@@ -60,6 +64,7 @@ import com.gogogo.appgo.domain.navigation.NavSessionStatus
 import com.gogogo.appgo.domain.navigation.NavTarget
 import com.gogogo.appgo.domain.navigation.NavTravelMode
 import com.gogogo.appgo.domain.navigation.NavigationStateEngine
+import com.gogogo.appgo.domain.navigation.RouteProgressCalculator
 import com.gogogo.appgo.domain.navigation.TargetGuidanceCalculator
 import com.gogogo.appgo.domain.navigation.TurnType
 import com.gogogo.appgo.domain.weather.OpenMeteoGeocodingClient
@@ -87,6 +92,7 @@ import java.util.Locale
  * - Heading-Up / North-Up MapLibre view with heading cone, DEM vector contours & BRouter trail-snap
  * - Off-route alerts, rejoin dashed line, progress/ETA, and one-tap route selection
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun NavigationScreen(
     modifier: Modifier = Modifier,
@@ -113,7 +119,9 @@ fun NavigationScreen(
     var plannerStart by remember { mutableStateOf<NavTarget?>(null) }
     var plannerVias by remember { mutableStateOf<List<NavTarget?>>(emptyList()) }
     var plannerEnd by remember { mutableStateOf<NavTarget?>(null) }
+    var plannerLoopEnabled by rememberSaveable { mutableStateOf(false) }
     var activePlannerPickSlot by remember { mutableStateOf<PlannerSlot?>(null) }
+    var editingFavorite by remember { mutableStateOf<FavoritePlace?>(null) }
     var headingUpEnabled by rememberSaveable { mutableStateOf(false) }
     var autoZoomEnabled by rememberSaveable { mutableStateOf(true) }
     var targetPickEnabled by rememberSaveable { mutableStateOf(false) }
@@ -235,19 +243,24 @@ fun NavigationScreen(
 
     fun runPlannerRoute() {
         val startCoord = plannerStart?.let { it.latitude to it.longitude } ?: currentLatLon
-        val endStop = plannerEnd
-        if (startCoord == null || endStop == null) {
+        val viasNonNull = plannerVias.filterNotNull()
+        val endStop = if (plannerLoopEnabled) null else plannerEnd
+        if (startCoord == null || (!plannerLoopEnabled && endStop == null) || (plannerLoopEnabled && viasNonNull.isEmpty())) {
             destStatus = context.getString(R.string.nav_dest_no_gps)
             destStatusIsError = true
             return
         }
         val ordered = buildList {
             add(startCoord)
-            plannerVias.filterNotNull().forEach { add(it.latitude to it.longitude) }
-            add(endStop.latitude to endStop.longitude)
+            viasNonNull.forEach { add(it.latitude to it.longitude) }
+            if (plannerLoopEnabled) add(startCoord) else add(endStop!!.latitude to endStop.longitude)
         }
-        val label = endStop.name.ifBlank { context.getString(R.string.nav_target_pin_default) }
-        routeWaypoints(routeName = label, waypoints = ordered, fallbackTarget = endStop)
+        val label = if (plannerLoopEnabled) {
+            context.getString(R.string.nav_plan_loop)
+        } else {
+            endStop!!.name.ifBlank { context.getString(R.string.nav_target_pin_default) }
+        }
+        routeWaypoints(routeName = label, waypoints = ordered, fallbackTarget = endStop ?: viasNonNull.last())
     }
 
     val plannerPins = remember(plannerMode, plannerStart, plannerVias, plannerEnd) {
@@ -467,22 +480,25 @@ fun NavigationScreen(
                                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
                                     Text(
-                                        text = "★ ${fav.name}",
+                                        text = "${fav.category.glyph} ${fav.name}",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Medium,
                                         color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        modifier = Modifier.clickable {
-                                            val tgt = NavTarget(fav.name, fav.latitude, fav.longitude)
-                                            if (plannerMode) {
-                                                if (plannerEnd == null) plannerEnd = tgt
-                                                else if (plannerVias.size < 5) plannerVias = plannerVias + tgt
-                                                else plannerEnd = tgt
-                                            } else {
-                                                TargetGuidanceStore.save(context, tgt)
-                                                destStatus = context.getString(R.string.nav_dest_picked, fav.name)
-                                                destStatusIsError = false
-                                            }
-                                        },
+                                        modifier = Modifier.combinedClickable(
+                                            onClick = {
+                                                val tgt = NavTarget(fav.name, fav.latitude, fav.longitude)
+                                                if (plannerMode) {
+                                                    if (!plannerLoopEnabled && plannerEnd == null) plannerEnd = tgt
+                                                    else if (plannerVias.size < 5) plannerVias = plannerVias + tgt
+                                                    else if (!plannerLoopEnabled) plannerEnd = tgt
+                                                } else {
+                                                    TargetGuidanceStore.save(context, tgt)
+                                                    destStatus = context.getString(R.string.nav_dest_picked, fav.name)
+                                                    destStatusIsError = false
+                                                }
+                                            },
+                                            onLongClick = { editingFavorite = fav },
+                                        ),
                                     )
                                     Text(
                                         text = "×",
@@ -504,11 +520,13 @@ fun NavigationScreen(
                         start = plannerStart,
                         vias = plannerVias,
                         end = plannerEnd,
+                        loopEnabled = plannerLoopEnabled,
                         activePickSlot = activePlannerPickSlot,
                         currentLatLon = currentLatLon,
                         selectedModeLabel = selectedModeLabel,
                         routingBusy = routingBusy,
                         canSaveGpx = uiState.referenceRoutePoints.size >= 2,
+                        plannedPoints = uiState.referenceRoutePoints,
                         onSelectPickSlot = { slot ->
                             activePlannerPickSlot = slot
                             if (slot != null) targetPickEnabled = false
@@ -517,9 +535,30 @@ fun NavigationScreen(
                         onUpdateVia = { idx, t ->
                             plannerVias = plannerVias.toMutableList().apply { if (idx in indices) set(idx, t) }
                         },
+                        onMoveVia = { from, to ->
+                            plannerVias = plannerVias.toMutableList().apply {
+                                if (from in indices && to in indices) {
+                                    val moved = removeAt(from)
+                                    add(to, moved)
+                                }
+                            }
+                        },
                         onAddVia = { if (plannerVias.size < 5) plannerVias = plannerVias + null },
                         onRemoveVia = { idx ->
                             plannerVias = plannerVias.toMutableList().apply { if (idx in indices) removeAt(idx) }
+                        },
+                        onReverseRoute = {
+                            val oldStart = plannerStart
+                            val oldEnd = plannerEnd
+                            plannerStart = oldEnd
+                            plannerEnd = oldStart
+                            plannerVias = plannerVias.reversed()
+                        },
+                        onToggleLoop = {
+                            plannerLoopEnabled = !plannerLoopEnabled
+                            if (plannerLoopEnabled && activePlannerPickSlot == PlannerSlot.End) {
+                                activePlannerPickSlot = null
+                            }
                         },
                         onGenerateRoute = { runPlannerRoute() },
                         onSavePlannedGpx = { saveActiveRouteAsGpx() },
@@ -929,6 +968,32 @@ fun NavigationScreen(
                                 prog.estimatedRemainingSeconds?.let { GpxAnalytics.formatCompactDuration(it) } ?: "--",
                             )
                         }
+                        val sunsetMargin = remember(prog.estimatedRemainingSeconds, uiState.weather.sunsetTimeText) {
+                            RouteProgressCalculator.computeSunsetMargin(
+                                remainingSeconds = prog.estimatedRemainingSeconds,
+                                sunsetTimeText = uiState.weather.sunsetTimeText,
+                                nowSecondOfDay = java.time.LocalTime.now().toSecondOfDay().toLong(),
+                            )
+                        }
+                        sunsetMargin?.let { sm ->
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (sm.marginMinutes >= 0) sem.safeBg else sem.dangerBg,
+                            ) {
+                                Text(
+                                    text = if (sm.marginMinutes >= 0) {
+                                        stringResource(R.string.hike_plan_sunset_ok, sm.etaClockText, sm.marginMinutes)
+                                    } else {
+                                        stringResource(R.string.hike_plan_sunset_late, sm.etaClockText, -sm.marginMinutes)
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = if (sm.marginMinutes >= 0) sem.safe else sem.danger,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                )
+                            }
+                        }
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -992,6 +1057,69 @@ fun NavigationScreen(
             uiState = uiState,
             onClearReferenceRoute = onClearReferenceRoute,
             onDismiss = { compassDialogVisible = false },
+        )
+    }
+
+    editingFavorite?.let { fav ->
+        var editName by remember(fav.id) { mutableStateOf(fav.name) }
+        var editCat by remember(fav.id) { mutableStateOf(fav.category) }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { editingFavorite = null },
+            title = { Text(stringResource(R.string.nav_fav_edit_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = editName,
+                        onValueChange = { editName = it },
+                        singleLine = true,
+                        label = { Text(stringResource(R.string.nav_fav_name_label)) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(stringResource(R.string.nav_fav_cat_label), style = MaterialTheme.typography.labelMedium)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        FavoritePlaceCategory.entries.forEach { cat ->
+                            val labelRes = when (cat) {
+                                FavoritePlaceCategory.GENERAL -> R.string.nav_fav_cat_general
+                                FavoritePlaceCategory.HOME -> R.string.nav_fav_cat_home
+                                FavoritePlaceCategory.PEAK -> R.string.nav_fav_cat_peak
+                                FavoritePlaceCategory.WATER -> R.string.nav_fav_cat_water
+                                FavoritePlaceCategory.CAMP -> R.string.nav_fav_cat_camp
+                                FavoritePlaceCategory.PARKING -> R.string.nav_fav_cat_parking
+                            }
+                            AssistChip(
+                                onClick = { editCat = cat },
+                                label = { Text("${cat.glyph} ${stringResource(labelRes)}") },
+                                border = if (editCat == cat) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                                else AssistChipDefaults.assistChipBorder(enabled = true),
+                            )
+                        }
+                    }
+                }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = {
+                    FavoritePlacesStore.remove(context, fav.id)
+                    editingFavorite = null
+                }) {
+                    Text(stringResource(R.string.nav_fav_delete))
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = editName.isNotBlank(),
+                    onClick = {
+                        FavoritePlacesStore.updateMeta(context, fav.id, editName, editCat)
+                        editingFavorite = null
+                    },
+                ) {
+                    Text(stringResource(R.string.nav_fav_save_btn))
+                }
+            },
         )
     }
 }

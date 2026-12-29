@@ -9,12 +9,22 @@ import org.json.JSONObject
 import java.util.UUID
 import kotlin.math.abs
 
+enum class FavoritePlaceCategory(val glyph: String) {
+    GENERAL("★"),
+    HOME("⌂"),
+    PEAK("▲"),
+    WATER("≈"),
+    CAMP("△"),
+    PARKING("P"),
+}
+
 data class FavoritePlace(
     val id: String,
     val name: String,
     val latitude: Double,
     val longitude: Double,
     val createdAtMillis: Long = System.currentTimeMillis(),
+    val category: FavoritePlaceCategory = FavoritePlaceCategory.GENERAL,
 )
 
 /**
@@ -48,7 +58,13 @@ object FavoritePlacesStore {
         return _placesFlow.value
     }
 
-    fun addOrUpdate(context: Context, name: String, latitude: Double, longitude: Double): FavoritePlace {
+    fun addOrUpdate(
+        context: Context,
+        name: String,
+        latitude: Double,
+        longitude: Double,
+        category: FavoritePlaceCategory = FavoritePlaceCategory.GENERAL,
+    ): FavoritePlace {
         val current = getAll(context).toMutableList()
         val cleanName = name.trim().ifBlank { "%.4f, %.4f".format(latitude, longitude) }.take(36)
         val existingIdx = current.indexOfFirst {
@@ -60,6 +76,7 @@ object FavoritePlacesStore {
             latitude = latitude,
             longitude = longitude,
             createdAtMillis = System.currentTimeMillis(),
+            category = category,
         )
         if (existingIdx >= 0) {
             current.removeAt(existingIdx)
@@ -68,6 +85,20 @@ object FavoritePlacesStore {
         val trimmed = current.take(MAX_ITEMS)
         persist(context, trimmed)
         return entry
+    }
+
+    fun updateMeta(context: Context, id: String, newName: String, newCategory: FavoritePlaceCategory) {
+        val cleanName = newName.trim().take(36)
+        if (cleanName.isEmpty()) return
+        val updated = getAll(context).map { item ->
+            if (item.id == id) item.copy(name = cleanName, category = newCategory) else item
+        }
+        persist(context, updated)
+    }
+
+    fun replaceAllFromJson(context: Context, rawJson: String) {
+        val decoded = decodeJson(rawJson).take(MAX_ITEMS)
+        persist(context, decoded)
     }
 
     fun remove(context: Context, id: String) {
@@ -95,6 +126,7 @@ object FavoritePlacesStore {
                     put("lat", p.latitude)
                     put("lon", p.longitude)
                     put("ts", p.createdAtMillis)
+                    put("cat", p.category.name)
                 }
             )
         }
@@ -113,6 +145,9 @@ object FavoritePlacesStore {
                     val lat = o.optDouble("lat", Double.NaN)
                     val lon = o.optDouble("lon", Double.NaN)
                     if (!lat.isFinite() || !lon.isFinite() || lat !in -90.0..90.0 || lon !in -180.0..180.0) continue
+                    val catName = o.optString("cat", "")
+                    val cat = runCatching { FavoritePlaceCategory.valueOf(catName) }
+                        .getOrDefault(FavoritePlaceCategory.GENERAL)
                     add(
                         FavoritePlace(
                             id = id,
@@ -120,6 +155,7 @@ object FavoritePlacesStore {
                             latitude = lat,
                             longitude = lon,
                             createdAtMillis = o.optLong("ts", 0L),
+                            category = cat,
                         )
                     )
                 }
