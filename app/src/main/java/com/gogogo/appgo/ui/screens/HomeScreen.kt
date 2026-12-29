@@ -55,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -123,7 +124,15 @@ fun HomeScreen(
     var setupRecenterTrigger by remember { mutableIntStateOf(0) }
     var customSamplingExpanded by rememberSaveable { mutableStateOf(false) }
     var refDrawerExpanded by rememberSaveable { mutableStateOf(false) }
-    var selectedTemplate by rememberSaveable { mutableStateOf(GpxNameTemplate.DATE) }
+    val context = LocalContext.current
+    val settingsPrefs = remember(context) {
+        context.applicationContext.getSharedPreferences("appgo_settings", android.content.Context.MODE_PRIVATE)
+    }
+    var selectedTemplate by rememberSaveable {
+        val saved = settingsPrefs.getString("last_gpx_name_template", null)
+        val initial = GpxNameTemplate.entries.firstOrNull { it.name == saved } ?: GpxNameTemplate.DATE_TIME
+        mutableStateOf(initial)
+    }
     var selectedActivity by rememberSaveable { mutableStateOf(GpxNamePreset.ACTIVITY_TAGS.first()) }
     var customTokens by remember {
         mutableStateOf(
@@ -306,6 +315,7 @@ fun HomeScreen(
                                 AssistChip(
                                     onClick = {
                                         selectedTemplate = tpl
+                                        settingsPrefs.edit().putString("last_gpx_name_template", tpl.name).apply()
                                         val now = LocalDateTime.now()
                                         onDateTimeChange(now)
                                         onFileNameChange(
@@ -705,7 +715,18 @@ fun HomeScreen(
                     shape = RoundedCornerShape(12.dp),
                     onClick = {
                         if (uiState.gpsLogFileName.isBlank()) {
-                            onFileNameChange(previewName.removeSuffix(".gpx"))
+                            val now = LocalDateTime.now()
+                            onDateTimeChange(now)
+                            onFileNameChange(
+                                GpxNamePreset.build(
+                                    template = selectedTemplate,
+                                    dateTime = now,
+                                    addressText = uiState.currentAddressText,
+                                    activityTag = selectedActivity,
+                                    fallbackLat = uiState.currentLatitude,
+                                    fallbackLon = uiState.currentLongitude,
+                                )
+                            )
                         }
                         onStartAutoRecord()
                     },
@@ -723,7 +744,18 @@ fun HomeScreen(
                     shape = RoundedCornerShape(12.dp),
                     onClick = {
                         if (uiState.gpsLogFileName.isBlank()) {
-                            onFileNameChange(previewName.removeSuffix(".gpx"))
+                            val now = LocalDateTime.now()
+                            onDateTimeChange(now)
+                            onFileNameChange(
+                                GpxNamePreset.build(
+                                    template = selectedTemplate,
+                                    dateTime = now,
+                                    addressText = uiState.currentAddressText,
+                                    activityTag = selectedActivity,
+                                    fallbackLat = uiState.currentLatitude,
+                                    fallbackLon = uiState.currentLongitude,
+                                )
+                            )
                         }
                         onEnterMode(GpsLogMode.MANUAL)
                     },

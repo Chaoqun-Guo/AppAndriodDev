@@ -112,7 +112,7 @@ object TerrariumElevationTileCache {
                 requestMethod = "GET"
                 connectTimeout = CONNECT_TIMEOUT_MS
                 readTimeout = READ_TIMEOUT_MS
-                setRequestProperty("User-Agent", "AppGo-Android/0.4")
+                setRequestProperty("User-Agent", "AppGo/0.6.0 (Android; outdoor-gps)")
             }
             try {
                 if (conn.responseCode !in 200..299) return@runCatching null

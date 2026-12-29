@@ -193,6 +193,20 @@ fun DemAltitudeDialog(
                                     }
                                 }
                             }
+                            if (p.updatedCount < p.totalCount) {
+                                Surface(
+                                    shape = RoundedCornerShape(AppRadii.Control),
+                                    color = sem.warnBg,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(
+                                        stringResource(R.string.dem_cal_partial_warn),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = sem.warn,
+                                        modifier = Modifier.padding(10.dp),
+                                    )
+                                }
+                            }
                             if (p.updatedCount < p.totalCount && !allowNetworkFetch) {
                                 OutlinedButton(
                                     onClick = { allowNetworkFetch = true },

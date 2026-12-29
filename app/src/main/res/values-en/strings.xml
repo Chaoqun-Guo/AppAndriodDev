@@ -864,6 +864,7 @@
     <string name="dem_cal_fetch_online_btn">Fetch DEM Tiles &amp; Preview</string>
     <string name="dem_cal_fetch_remaining_btn">Fetch Remaining Points Online</string>
     <string name="dem_cal_coverage">Matched %1$d / %2$d pts (%3$d offline · %4$d fetched)</string>
+    <string name="dem_cal_partial_warn">Note: Only part of the track matched DEM tiles. Applying now may leave elevation seams between matched and unmatched points; fetch remaining points first if possible.</string>
     <string name="dem_cal_apply_btn">Apply</string>
     <string name="dem_cal_save_error">Failed to save calibrated GPX file</string>
     <string name="layer_title">Hiking Layering Advisor (Offline)</string>

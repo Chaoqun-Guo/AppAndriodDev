@@ -864,6 +864,7 @@
     <string name="dem_cal_fetch_online_btn">拉取开源 DEM 瓦片并预览</string>
     <string name="dem_cal_fetch_remaining_btn">联网补全未覆盖轨迹点</string>
     <string name="dem_cal_coverage">覆盖 %1$d / %2$d 点（离线命中 %3$d · 在线拉取 %4$d）</string>
+    <string name="dem_cal_partial_warn">注意：当前仅部分轨迹点命中 DEM，直接应用会使未覆盖点保留原海拔并在衔接处产生断层跳变；建议先补全剩余点。</string>
     <string name="dem_cal_apply_btn">应用校正</string>
     <string name="dem_cal_save_error">写入校正后的 GPX 文件失败</string>
     <string name="layer_title">户外穿衣与三层穿搭建议（离线）</string>

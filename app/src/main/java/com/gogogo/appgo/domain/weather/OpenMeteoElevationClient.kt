@@ -61,7 +61,7 @@ object OpenMeteoElevationClient {
                         connectTimeout = 7000
                         readTimeout = 7000
                         setRequestProperty("Accept", "application/json")
-                        setRequestProperty("User-Agent", "AppGo-Android/0.4")
+                        setRequestProperty("User-Agent", "AppGo/0.6.0 (Android; outdoor-gps)")
                     }
                     try {
                         if (conn.responseCode !in 200..299) return@runCatching emptyList()

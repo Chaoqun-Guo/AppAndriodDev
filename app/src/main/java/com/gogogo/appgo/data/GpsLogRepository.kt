@@ -52,11 +52,13 @@ class GpsLogRepository(
     suspend fun createFile(
         fileNameInput: String,
         dateTime: LocalDateTime,
+        ensureUnique: Boolean = false,
     ): Result<CreateFileResult> = withContext(Dispatchers.IO) {
         fileMutex.withLock {
             runCatching {
                 logsDir.mkdirs()
-                val fileName = normalizeGpxFileName(fileNameInput)
+                val normalized = normalizeGpxFileName(fileNameInput)
+                val fileName = if (ensureUnique) uniqueFileName(normalized) else normalized
                 val target = resolveSafeFile(logsDir, fileName)
                     ?: error("非法文件名: $fileNameInput")
                 if (target.exists()) {

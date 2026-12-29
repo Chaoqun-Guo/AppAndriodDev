@@ -101,7 +101,7 @@ class GpsRecordingService : Service() {
             if (!shouldAccept) return
             latestLocation = location
             latestLocationAcceptedMillis = nowMs
-            // Slowly calibrate baro offset ONLY from reliable GPS vertical fixes (never NETWORK_PROVIDER!)
+            // Slowly calibrate baro offset ONLY from high-confidence GPS vertical fixes (never NETWORK_PROVIDER!)
             val rawBaroAlt = latestPressureHpa?.let {
                 SensorManager.getAltitude(SensorManager.PRESSURE_STANDARD_ATMOSPHERE, it).toDouble()
             }
@@ -113,10 +113,11 @@ class GpsRecordingService : Service() {
                 verticalAccuracyMeters = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && location.hasVerticalAccuracy()) {
                     location.verticalAccuracyMeters
                 } else null,
+                strictForBaroCalibration = true,
             )
             if (trusted && rawBaroAlt != null) {
                 val target = location.altitude - rawBaroAlt
-                baroOffsetMeters = baroOffsetMeters?.let { prev -> prev + (target - prev) * 0.15 } ?: target
+                baroOffsetMeters = AltitudeSmoother.updateBaroOffsetMeters(baroOffsetMeters, target)
             }
             evaluateBackgroundOffRoute(location)
         }
@@ -188,7 +189,7 @@ class GpsRecordingService : Service() {
                 currentFileName = fileName
                 lowBatteryNotified = false
                 lastStormAlertNotifyMillis = 0L
-                val prefs = getSharedPreferences("appgo_prefs", Context.MODE_PRIVATE)
+                val prefs = getSharedPreferences("appgo_settings", Context.MODE_PRIVATE)
                 baroSamples = BarometricTrendAnalyzer.decode(prefs.getString("baro_history_samples", null))
                 val bm = getSystemService(Context.BATTERY_SERVICE) as BatteryManager
                 val startPct = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).takeIf { it in 0..100 }
@@ -344,10 +345,13 @@ class GpsRecordingService : Service() {
                     }
                     val pressureFresh = pressureSensor != null && (now - lastPressureMillis) <= 10_000L
                     val manualQnh = com.gogogo.appgo.data.BarometricCalibrationStore.getCustomQnhOrNull(this@GpsRecordingService)
+                    val settingsPrefs = getSharedPreferences("appgo_settings", Context.MODE_PRIVATE)
+                    val cachedMslTs = settingsPrefs.getLong("last_sea_level_pressure_ts", 0L)
+                    val cachedMslFresh = (now - cachedMslTs) in 0L..MSL_MAX_AGE_MS
                     val msl = GpsRecordingSession.state.value.seaLevelPressureHpa
-                        ?: getSharedPreferences("appgo_settings", Context.MODE_PRIVATE)
-                            .getFloat("last_sea_level_pressure_hpa", -1f)
-                            .takeIf { it in 900f..1100f }
+                        ?.takeIf { it in 900f..1100f }
+                        ?: settingsPrefs.getFloat("last_sea_level_pressure_hpa", -1f)
+                            .takeIf { cachedMslFresh && it in 900f..1100f }
                     val rawBaroAlt = if (pressureFresh) latestPressureHpa?.let {
                         SensorManager.getAltitude(SensorManager.PRESSURE_STANDARD_ATMOSPHERE, it).toDouble()
                     } else null
@@ -365,9 +369,9 @@ class GpsRecordingService : Service() {
                         pressureFresh && latestPressureHpa != null && manualQnh != null ->
                             com.gogogo.appgo.domain.safety.BarometricAltimeterCalibrator
                                 .altitudeFromPressure(latestPressureHpa!!.toDouble(), manualQnh) to "BARO_MANUAL"
-                        rawBaroAlt != null && baroOffsetMeters != null -> (rawBaroAlt + baroOffsetMeters!!) to "BARO_GPS"
                         pressureFresh && latestPressureHpa != null && msl != null && msl in 900f..1100f ->
                             SensorManager.getAltitude(msl, latestPressureHpa!!).toDouble() to "BARO_MSL"
+                        rawBaroAlt != null && baroOffsetMeters != null -> (rawBaroAlt + baroOffsetMeters!!) to "BARO_GPS"
                         trustedGpsAlt != null -> trustedGpsAlt to "GPS"
                         rawBaroAlt != null -> rawBaroAlt to "BARO_RAW"
                         else -> null to lastAltitudeMode
@@ -723,6 +727,7 @@ class GpsRecordingService : Service() {
         private const val STORM_ALERT_NOTIFICATION_ID = 1004
         private const val ALERT_COOLDOWN_MS = 30_000L
         private const val STORM_ALERT_COOLDOWN_MS = 60L * 60L * 1000L
+        private const val MSL_MAX_AGE_MS = 24L * 60L * 60L * 1000L
         private const val LOW_BATTERY_THRESHOLD_PERCENT = 15
 
         const val ACTION_START = "com.gogogo.appgo.action.START_GPS_RECORDING"

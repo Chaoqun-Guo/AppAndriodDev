@@ -345,53 +345,69 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private var baroSamples: List<BaroSample> = emptyList()
     private var barometricAltitudeOffsetMeters: Double? = null
     private var latestSeaLevelPressureHpa: Float? = null
+    private var latestSeaLevelPressureMillis: Long = 0L
     private var lastWeatherUpdateMillis = 0L
     private var lastAddressResolveMillis = 0L
 
     private val locationListener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
-            latestLocation = location
             val now = System.currentTimeMillis()
+            val cur = latestLocation
+            val shouldAccept = cur == null || com.gogogo.appgo.domain.navigation.GpsQualityFilter.shouldAcceptLocationUpdate(
+                candidateIsGps = location.provider == LocationManager.GPS_PROVIDER,
+                candidateAccuracy = if (location.hasAccuracy()) location.accuracy else null,
+                currentIsGps = cur.provider == LocationManager.GPS_PROVIDER,
+                currentAccuracy = if (cur.hasAccuracy()) cur.accuracy else null,
+                currentAgeMillis = (now - lastLocationMillis).coerceAtLeast(0L),
+            )
+            if (!shouldAccept) return
+            latestLocation = location
             lastLocationMillis = now
             updateAzimuthDisplay()
             maybeResolveAddress(location)
             val isGpsProvider = location.provider == LocationManager.GPS_PROVIDER
             val trustedGpsAlt = if (
-                shouldTrustGpsAltitude(
-                    provider = location.provider,
+                AltitudeSmoother.shouldTrustAltitudeFix(
+                    isGpsProvider = isGpsProvider,
                     hasAltitude = location.hasAltitude(),
                     altitudeMeters = location.altitude,
-                    hasAccuracy = location.hasAccuracy(),
-                    accuracyMeters = location.accuracy,
-                    hasVerticalAccuracy = location.hasVerticalAccuracy(),
-                    verticalAccuracyMeters = location.verticalAccuracyMeters,
+                    accuracyMeters = if (location.hasAccuracy()) location.accuracy else null,
+                    verticalAccuracyMeters = if (location.hasVerticalAccuracy()) location.verticalAccuracyMeters else null,
+                    strictForBaroCalibration = true,
                 )
             ) location.altitude else null
             val rawBaroAlt = latestPressureHpa?.let {
                 SensorManager.getAltitude(SensorManager.PRESSURE_STANDARD_ATMOSPHERE, it).toDouble()
             }
             if (trustedGpsAlt != null && rawBaroAlt != null) {
-                // Smoothly calibrate barometric altitude offset ONLY from real GPS vertical fixes.
-                // Never calibrate from NETWORK_PROVIDER (often reports bogus 0.0m indoors!).
+                // Heavily damped offset calibration ONLY from high-confidence GPS vertical fixes.
+                // Never calibrate from NETWORK_PROVIDER or coarse GNSS altitude!
                 val targetOffset = trustedGpsAlt - rawBaroAlt
-                barometricAltitudeOffsetMeters = barometricAltitudeOffsetMeters?.let { prev ->
-                    prev + (targetOffset - prev) * 0.3
-                } ?: targetOffset
+                barometricAltitudeOffsetMeters = AltitudeSmoother.updateBaroOffsetMeters(
+                    barometricAltitudeOffsetMeters,
+                    targetOffset,
+                )
             }
             val manualQnh = com.gogogo.appgo.data.BarometricCalibrationStore.getCustomQnhOrNull(getApplication())
-            val mslPressure = latestSeaLevelPressureHpa
+            val mslFresh = (now - latestSeaLevelPressureMillis) in 0L..MSL_MAX_AGE_MS
+            val mslPressure = latestSeaLevelPressureHpa?.takeIf { mslFresh && it in 900f..1100f }
             val calibratedBaroAlt = when {
                 latestPressureHpa != null && manualQnh != null ->
                     com.gogogo.appgo.domain.safety.BarometricAltimeterCalibrator
                         .altitudeFromPressure(latestPressureHpa!!.toDouble(), manualQnh)
+                latestPressureHpa != null && mslPressure != null ->
+                    SensorManager.getAltitude(mslPressure, latestPressureHpa!!).toDouble()
                 rawBaroAlt != null && barometricAltitudeOffsetMeters != null ->
                     rawBaroAlt + barometricAltitudeOffsetMeters!!
-                latestPressureHpa != null && mslPressure != null && mslPressure in 900f..1100f ->
-                    SensorManager.getAltitude(mslPressure, latestPressureHpa!!).toDouble()
                 else -> null
             }
-            val fallbackGpsAlt = if (isGpsProvider && location.hasAltitude() && location.altitude.isFinite() &&
-                kotlin.math.abs(location.altitude) > 0.05 && location.altitude in -100.0..9000.0
+            val fallbackGpsAlt = if (AltitudeSmoother.shouldTrustAltitudeFix(
+                    isGpsProvider = isGpsProvider,
+                    hasAltitude = location.hasAltitude(),
+                    altitudeMeters = location.altitude,
+                    accuracyMeters = if (location.hasAccuracy()) location.accuracy else null,
+                    verticalAccuracyMeters = if (location.hasVerticalAccuracy()) location.verticalAccuracyMeters else null,
+                )
             ) {
                 location.altitude
             } else null
@@ -399,8 +415,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             val rawResolvedAlt = calibratedBaroAlt ?: fallbackGpsAlt ?: rawBaroAlt
             val resolvedLabel = when {
                 barometerFresh && manualQnh != null -> "气压(手动校准)"
+                barometerFresh && mslPressure != null -> "气压(气象校准)"
                 barometerFresh && barometricAltitudeOffsetMeters != null -> "气压(GPS校准)"
-                barometerFresh && mslPressure != null && mslPressure in 900f..1100f -> "气压(气象校准)"
                 fallbackGpsAlt != null -> "GPS 海拔"
                 barometerFresh -> "气压计(未校准)"
                 else -> _uiState.value.altitudeSourceLabel
@@ -507,20 +523,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
             val rawAlt = SensorManager.getAltitude(SensorManager.PRESSURE_STANDARD_ATMOSPHERE, pressure).toDouble()
             val manualQnh = com.gogogo.appgo.data.BarometricCalibrationStore.getCustomQnhOrNull(getApplication())
-            val mslPressure = latestSeaLevelPressureHpa
+            val mslFresh = (nowMs - latestSeaLevelPressureMillis) in 0L..MSL_MAX_AGE_MS
+            val mslPressure = latestSeaLevelPressureHpa?.takeIf { mslFresh && it in 900f..1100f }
             val offset = barometricAltitudeOffsetMeters
             val rawAltitude = when {
                 manualQnh != null -> com.gogogo.appgo.domain.safety.BarometricAltimeterCalibrator
                     .altitudeFromPressure(pressure.toDouble(), manualQnh) ?: rawAlt
+                mslPressure != null -> SensorManager.getAltitude(mslPressure, pressure).toDouble()
                 offset != null -> rawAlt + offset
-                mslPressure != null && mslPressure in 900f..1100f ->
-                    SensorManager.getAltitude(mslPressure, pressure).toDouble()
                 else -> rawAlt
             }
             val label = when {
                 manualQnh != null -> "气压(手动校准)"
+                mslPressure != null -> "气压(气象校准)"
                 offset != null -> "气压(GPS校准)"
-                mslPressure != null && mslPressure in 900f..1100f -> "气压(气象校准)"
                 else -> "气压计(未校准)"
             }
             if (label != lastAltitudeMode) {
@@ -556,8 +572,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val cachedMsl = prefs.getFloat("last_sea_level_pressure_hpa", Float.NaN)
         val cachedMslTs = prefs.getLong("last_sea_level_pressure_ts", 0L)
         val ageMs = System.currentTimeMillis() - cachedMslTs
-        if (cachedMsl.isFinite() && cachedMsl in 900f..1100f && ageMs in 0L..(48 * 3600_000L)) {
+        if (cachedMsl.isFinite() && cachedMsl in 900f..1100f && ageMs in 0L..MSL_MAX_AGE_MS) {
             latestSeaLevelPressureHpa = cachedMsl
+            latestSeaLevelPressureMillis = cachedMslTs
         }
         val savedPresets = GpxNamePreset.decodePresets(prefs.getString("saved_gpx_presets", null))
         val cachedCurrentWx = weatherCacheStore.loadCurrent()
@@ -1247,6 +1264,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     val msl = result.snapshot.seaLevelPressureHpa
                     if (msl != null && msl in 900f..1100f) {
                         latestSeaLevelPressureHpa = msl
+                        latestSeaLevelPressureMillis = now
                         prefs.edit()
                             .putFloat("last_sea_level_pressure_hpa", msl)
                             .putLong("last_sea_level_pressure_ts", now)
@@ -1255,7 +1273,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     val pressureNow = latestPressureHpa
                     val manualQnhNow = com.gogogo.appgo.data.BarometricCalibrationStore.getCustomQnhOrNull(getApplication())
                     val updatedAlt = if (manualQnhNow == null &&
-                        barometricAltitudeOffsetMeters == null &&
                         msl != null && msl in 900f..1100f && pressureNow != null
                     ) {
                         val rawCal = SensorManager.getAltitude(msl, pressureNow).toDouble()
@@ -1364,10 +1381,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         com.gogogo.appgo.ui.coordinator.PermissionStatusHelper.hasLocationPermission(getApplication())
 
     companion object {
+        private const val MSL_MAX_AGE_MS = 24L * 60L * 60L * 1000L
+
         /**
-         * Returns true only when a location fix is safe to use for calibrating
-         * the barometric altimeter. Rejects NETWORK_PROVIDER fixes (which frequently
-         * report a bogus 0.0m altitude indoors) and poor horizontal/vertical accuracy.
+         * Delegates to [AltitudeSmoother.shouldTrustAltitudeFix] so foreground and
+         * background services share one strict altitude quality contract.
          */
         fun shouldTrustGpsAltitude(
             provider: String?,
@@ -1377,12 +1395,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             accuracyMeters: Float,
             hasVerticalAccuracy: Boolean,
             verticalAccuracyMeters: Float,
-        ): Boolean {
-            if (provider != LocationManager.GPS_PROVIDER) return false
-            if (!hasAltitude || !altitudeMeters.isFinite()) return false
-            if (hasAccuracy && accuracyMeters > 35f) return false
-            if (hasVerticalAccuracy && verticalAccuracyMeters > 25f) return false
-            return true
-        }
+        ): Boolean = AltitudeSmoother.shouldTrustAltitudeFix(
+            isGpsProvider = provider == LocationManager.GPS_PROVIDER,
+            hasAltitude = hasAltitude,
+            altitudeMeters = altitudeMeters,
+            accuracyMeters = if (hasAccuracy) accuracyMeters else null,
+            verticalAccuracyMeters = if (hasVerticalAccuracy) verticalAccuracyMeters else null,
+        )
     }
 }

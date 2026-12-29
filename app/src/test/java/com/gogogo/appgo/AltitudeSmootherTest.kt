@@ -44,5 +44,23 @@ class AltitudeSmootherTest {
         assertFalse(AltitudeSmoother.shouldTrustAltitudeFix(true, true, 100.0, 40f, 10f))
         assertFalse(AltitudeSmoother.shouldTrustAltitudeFix(true, true, 100.0, 12f, 20f))
         assertTrue(AltitudeSmoother.shouldTrustAltitudeFix(true, true, 100.0, 8f, 6f))
+        // Strict barometer calibration mode rejects ±12m / ±18m vertical/horizontal noise
+        assertFalse(AltitudeSmoother.shouldTrustAltitudeFix(true, true, 100.0, 18f, 6f, strictForBaroCalibration = true))
+        assertFalse(AltitudeSmoother.shouldTrustAltitudeFix(true, true, 100.0, 10f, 12f, strictForBaroCalibration = true))
+        assertTrue(AltitudeSmoother.shouldTrustAltitudeFix(true, true, 100.0, 10f, 6f, strictForBaroCalibration = true))
+    }
+
+    @Test
+    fun updateBaroOffsetMeters_dampsDriftAndRejectsSuddenGpsOutliers() {
+        val initial = AltitudeSmoother.updateBaroOffsetMeters(null, 120.0)
+        assertTrue(abs(initial - 120.0) < 1e-6)
+
+        // Sudden -19m GPS plunge (like real 20261229_1616 track pt76->pt78) is ignored completely
+        val afterOutlier = AltitudeSmoother.updateBaroOffsetMeters(initial, 101.0)
+        assertTrue("Expected outlier rejected (120.0), got $afterOutlier", abs(afterOutlier - 120.0) < 1e-6)
+
+        // Small +5m drift moves offset gently by 3% (+0.15m)
+        val afterGentle = AltitudeSmoother.updateBaroOffsetMeters(initial, 125.0)
+        assertTrue("Expected ~120.15, got $afterGentle", abs(afterGentle - 120.15) < 1e-6)
     }
 }

@@ -264,7 +264,11 @@ class RecordingControlCoordinator(
 
     private suspend fun ensureActiveGpsFileCreated(): String? {
         val state = uiState.value
-        val result = gpsLogRepository.createFile(state.gpsLogFileName, state.gpsLogDateTime)
+        val result = gpsLogRepository.createFile(
+            fileNameInput = state.gpsLogFileName,
+            dateTime = state.gpsLogDateTime,
+            ensureUnique = true,
+        )
         return result.fold(
             onSuccess = { created ->
                 val existingDetail = if (created.alreadyExisted) {

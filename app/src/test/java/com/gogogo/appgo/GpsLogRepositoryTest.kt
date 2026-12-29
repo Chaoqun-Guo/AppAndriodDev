@@ -147,4 +147,17 @@ class GpsLogRepositoryTest {
         assertEquals(4, repo.countTrackPoints("gap_split.gpx"))
         assertTrue(xml.trimEnd().endsWith("</gpx>"))
     }
+
+    @Test
+    fun createFile_withEnsureUniqueNeverOverwritesExistingSameDayTrack() = runBlocking {
+        val (repo, _) = createRepo()
+        val first = repo.createFile("20261229_徒步", LocalDateTime.of(2026, 12, 29, 8, 15, 0), ensureUnique = true).getOrThrow()
+        repo.appendTrackPoint(first.fileItem.name, GpsTrackPoint(39.95, 116.30, 50.0, 1_798_500_000_000L, 1.0)).getOrThrow()
+
+        val second = repo.createFile("20261229_徒步", LocalDateTime.of(2026, 12, 29, 10, 20, 0), ensureUnique = true).getOrThrow()
+        assertFalse(second.alreadyExisted)
+        assertEquals("20261229_徒步_1.gpx", second.fileItem.name)
+        assertEquals(0, second.pointCount)
+        assertEquals(1, repo.countTrackPoints(first.fileItem.name))
+    }
 }
