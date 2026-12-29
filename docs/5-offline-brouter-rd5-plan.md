@@ -1,6 +1,6 @@
 # 离线 BRouter `.rd5` 动态算路技术方案
 
-> 状态：Phase 1 基础工具已落地（`BRouterSegmentTileHelper.kt`）；本文档定义将当前「在线 BRouter + 本地 `OfflineRouteCache`」演进为「完全断网动态算路与偏航重算」的实施方案。
+> 状态：Phase 1–3 已落地（`BRouterSegmentTileHelper.kt`、`BRouterSegmentManager.kt`、`LocalBRouterEngine.kt` + `app/libs/brouter-1.7.10-ro.jar`）；后续可按需扩展多切片一键批量下载。
 
 ## 1. 架构目标
 - **零商业 SDK / 完全本地**：复用开源 BRouter（`brouter-core`）及其开放的 OSM 5°×5° 路网切片（`.rd5`）。
@@ -29,9 +29,9 @@ flowchart TD
 
 ## 3. 分阶段实施计划
 1. **Phase 1（已完成）**：`BRouterSegmentTileHelper` 提供坐标→切片映射、包围盒切片列表及下载 URL 生成，并附带单元测试。
-2. **Phase 2**：在「离线地图」管理页增加「离线算路包（.rd5）」卡片：显示当前定位所在切片、一键下载/删除、磁盘占用统计与断点续传。
-3. **Phase 3**：引入 `brouter-core`（Maven Central 或 JitPack 本地校验 jar）与对应 `.brf` 配置文件（`hiking-mountain.brf` / `fastbike.brf` / `car-fast.brf`），封装 `LocalBRouterEngine` 并在 `OfflineRouteCache.fetchCandidatesWithCache` 中挂载为离线 fallback。
-4. **Phase 4**：偏航自动重算（`TrackNavigationCoordinator`）在离线模式下直接调用 `LocalBRouterEngine` 实现真·断网动态纠偏。
+2. **Phase 2（已完成）**：在「离线地图」管理页增加 `OfflineRoutingSegmentsCard`（`BRouterSegmentManager`），支持当前定位 `.rd5` 切片流式下载（`.part` + 原子重命名）、取消、删除与磁盘占用统计。
+3. **Phase 3（已完成）**：从官方 Release `brouter-1.7.10.zip`（SHA-256 `023fec3ba997758e8cd7ab9e1bae52e962af3f00b57683e3de86b84ffad01532`）提取纯 Java 引擎 `brouter-1.7.10-ro.jar`（338 KB）及 `lookups.dat` / `.brf` 配置文件，封装 `LocalBRouterEngine` 并接入 `OfflineRouteCache` 离线降级链路（在线 → 本地缓存 → 本地 `.rd5` 动态算路）。
+4. **Phase 4（已具备基础，待真机 `.rd5` 实测）**：偏航自动重算（`TrackNavigationCoordinator`）已复用 `OfflineRouteCache.fetchWithCache`，下载对应切片后即可支持断网动态纠偏。
 
 ## 4. 风险与约束
 - **内存占用**：`brouter-core` 单次算路峰值约 `40–90 MB` Heap，需在 `Dispatchers.Default` 串行队列执行，并设置 `timeoutMs = 15_000`。

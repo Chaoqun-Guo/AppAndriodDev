@@ -103,10 +103,11 @@ object OfflineRouteCache {
         val isOnline = MapLibreStyleRegistry.isOnlineForMaps(context)
         if (!isOnline) {
             val cached = get(context, waypoints, profile)
-            return@withContext if (cached != null) {
-                Result.success(RouteFetchResult(cached, fromCache = true))
-            } else {
-                Result.failure(IllegalStateException("当前离线且无匹配缓存路线"))
+            if (cached != null) return@withContext Result.success(RouteFetchResult(cached, fromCache = true))
+            val local = LocalBRouterEngine.computeRoute(context, waypoints, profile)
+            return@withContext local.map { pts ->
+                put(context, waypoints, profile, pts)
+                RouteFetchResult(pts, fromCache = true)
             }
         }
         val remote = BRouterClient.fetchRoute(waypoints = waypoints, profile = profile)
@@ -117,11 +118,15 @@ object OfflineRouteCache {
             },
             onFailure = { err ->
                 val cached = get(context, waypoints, profile)
-                if (cached != null) {
-                    Result.success(RouteFetchResult(cached, fromCache = true))
-                } else {
-                    Result.failure(err)
-                }
+                if (cached != null) return@fold Result.success(RouteFetchResult(cached, fromCache = true))
+                val local = LocalBRouterEngine.computeRoute(context, waypoints, profile)
+                local.fold(
+                    onSuccess = { pts ->
+                        put(context, waypoints, profile, pts)
+                        Result.success(RouteFetchResult(pts, fromCache = true))
+                    },
+                    onFailure = { Result.failure(err) },
+                )
             },
         )
     }
@@ -154,10 +159,11 @@ object OfflineRouteCache {
         val isOnline = MapLibreStyleRegistry.isOnlineForMaps(context)
         if (!isOnline) {
             val cached = get(context, waypoints, profile)
-            return@withContext if (cached != null) {
-                Result.success(listOf(toCandidate(0, cached, fromCache = true)))
-            } else {
-                Result.failure(IllegalStateException("当前离线且无匹配缓存路线"))
+            if (cached != null) return@withContext Result.success(listOf(toCandidate(0, cached, fromCache = true)))
+            val local = LocalBRouterEngine.computeRoute(context, waypoints, profile)
+            return@withContext local.map { pts ->
+                put(context, waypoints, profile, pts)
+                listOf(toCandidate(0, pts, fromCache = true))
             }
         }
 
@@ -169,11 +175,15 @@ object OfflineRouteCache {
             },
             onFailure = { err ->
                 val cached = get(context, waypoints, profile)
-                if (cached != null) {
-                    Result.success(listOf(toCandidate(0, cached, fromCache = true)))
-                } else {
-                    Result.failure(err)
-                }
+                if (cached != null) return@fold Result.success(listOf(toCandidate(0, cached, fromCache = true)))
+                val local = LocalBRouterEngine.computeRoute(context, waypoints, profile)
+                local.fold(
+                    onSuccess = { pts ->
+                        put(context, waypoints, profile, pts)
+                        Result.success(listOf(toCandidate(0, pts, fromCache = true)))
+                    },
+                    onFailure = { Result.failure(err) },
+                )
             },
         )
     }

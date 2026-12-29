@@ -16,3 +16,7 @@
 
 # Keep Gson/org.json if referenced indirectly
 -keep class org.json.** { *; }
+
+# BRouter pure-Java offline routing engine
+-keep class btools.** { *; }
+-dontwarn btools.**
