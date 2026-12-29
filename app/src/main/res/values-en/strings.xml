@@ -495,6 +495,9 @@
     <string name="nav_hud_arrived">Destination reached</string>
     <string name="nav_hud_continue">Continue on route</string>
     <string name="nav_hud_bearing">Target bearing %1$d° (%2$s)</string>
+    <string name="map_snap_trail">Snap Trail</string>
+    <string name="map_snap_trail_loading">Routing…</string>
+    <string name="map_snap_trail_ok">Snapped to trail (%1$d pts)</string>
     <string name="om_start_concurrent">Download (%1$d/%2$d active)</string>
     <string name="om_start_btn">Download Offline Region</string>
     <string name="om_status_done">Ready</string>

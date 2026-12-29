@@ -138,6 +138,8 @@ private const val OFFLINE_CONTOUR_MINOR_SOURCE_ID = "appgo-offline-contour-minor
 private const val OFFLINE_CONTOUR_MINOR_LAYER_ID = "appgo-offline-contour-minor-layer"
 private const val OFFLINE_CONTOUR_MAJOR_SOURCE_ID = "appgo-offline-contour-major-source"
 private const val OFFLINE_CONTOUR_MAJOR_LAYER_ID = "appgo-offline-contour-major-layer"
+private const val REJOIN_LINE_SOURCE_ID = "appgo-gpx-rejoin-line-source"
+private const val REJOIN_LINE_LAYER_ID = "appgo-gpx-rejoin-line-layer"
 
 @SuppressLint("ClickableViewAccessibility")
 @Composable
@@ -155,6 +157,7 @@ fun MapLibreTrackView(
     showOfflineContours: Boolean = false,
     offlineRegionsKey: List<Long> = emptyList(),
     segmentBreakIndices: Set<Int> = emptySet(),
+    rejoinPoint: Pair<Double, Double>? = null,
 ) {
     val context = LocalContext.current
     var contoursVisible by remember(showOfflineContours) { mutableStateOf(showOfflineContours) }
@@ -221,6 +224,7 @@ fun MapLibreTrackView(
     var elevationLoading by remember { mutableStateOf(false) }
     var drawnProfile by remember { mutableStateOf<List<ElevationProfilePoint>>(emptyList()) }
     var drawnProfileLoading by remember { mutableStateOf(false) }
+    var snappingTrail by remember { mutableStateOf(false) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
 
     val mapView = rememberManagedMapView()
@@ -378,10 +382,10 @@ fun MapLibreTrackView(
     }
 
     // Update GeoJSON sources smoothly in-place whenever track points or current location change.
-    LaunchedEffect(loadedStyle, points, referencePoints, waypoints, highlightPoint, currentLocation, segmentBreakIndices) {
+    LaunchedEffect(loadedStyle, points, referencePoints, waypoints, highlightPoint, currentLocation, segmentBreakIndices, rejoinPoint) {
         val style = loadedStyle ?: return@LaunchedEffect
         val map = mapInstance ?: return@LaunchedEffect
-        updateOverlayData(style, points, referencePoints, waypoints, highlightPoint, currentLocation, segmentBreakIndices)
+        updateOverlayData(style, points, referencePoints, waypoints, highlightPoint, currentLocation, segmentBreakIndices, rejoinPoint)
         if (!hasFittedInitialCamera && (points.isNotEmpty() || referencePoints.isNotEmpty() || waypoints.isNotEmpty() || currentLocation != null)) {
             fitCamera(map, points, referencePoints, currentLocation)
             hasFittedInitialCamera = true
@@ -568,6 +572,43 @@ fun MapLibreTrackView(
                                 )
                             }
                             if (drawnPoints.size >= 2) {
+                                Text(
+                                    androidx.compose.ui.res.stringResource(
+                                        if (snappingTrail) com.gogogo.appgo.R.string.map_snap_trail_loading
+                                        else com.gogogo.appgo.R.string.map_snap_trail
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.secondary,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable(enabled = !snappingTrail) {
+                                            val snapshotPts = drawnPoints.toList()
+                                            snappingTrail = true
+                                            scope.launch {
+                                                val res = com.gogogo.appgo.data.BRouterClient.fetchRoute(
+                                                    waypoints = snapshotPts,
+                                                    profile = com.gogogo.appgo.data.BRouterProfile.HIKING_MOUNTAIN,
+                                                )
+                                                snappingTrail = false
+                                                res.onSuccess { routePts ->
+                                                    drawnPoints = routePts.map { it.latitude to it.longitude }
+                                                    android.widget.Toast.makeText(
+                                                        context,
+                                                        context.getString(com.gogogo.appgo.R.string.map_snap_trail_ok, routePts.size),
+                                                        android.widget.Toast.LENGTH_SHORT,
+                                                    ).show()
+                                                }.onFailure { err ->
+                                                    android.widget.Toast.makeText(
+                                                        context,
+                                                        err.message ?: "BRouter failed",
+                                                        android.widget.Toast.LENGTH_SHORT,
+                                                    ).show()
+                                                }
+                                            }
+                                        }
+                                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                                )
                                 Text(
                                     androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.map_save_planned_gpx),
                                     style = MaterialTheme.typography.labelSmall,
@@ -794,6 +835,21 @@ private fun ensureOverlayLayers(style: Style) {
             )
         )
     }
+
+    if (style.getSource(REJOIN_LINE_SOURCE_ID) == null) {
+        style.addSource(GeoJsonSource(REJOIN_LINE_SOURCE_ID, FeatureCollection.fromFeatures(emptyArray())))
+    }
+    if (style.getLayer(REJOIN_LINE_LAYER_ID) == null) {
+        style.addLayer(
+            LineLayer(REJOIN_LINE_LAYER_ID, REJOIN_LINE_SOURCE_ID).withProperties(
+                lineColor("#EF5350"),
+                lineWidth(3.5f),
+                lineDasharray(arrayOf(2.0f, 1.5f)),
+                lineCap(Property.LINE_CAP_ROUND),
+                lineJoin(Property.LINE_JOIN_ROUND),
+            )
+        )
+    }
 }
 
 private fun updateOverlayData(
@@ -804,7 +860,24 @@ private fun updateOverlayData(
     highlightPoint: GpsTrackPoint?,
     currentLocation: Pair<Double, Double>?,
     segmentBreakIndices: Set<Int> = emptySet(),
+    rejoinPoint: Pair<Double, Double>? = null,
 ) {
+    style.getSourceAs<GeoJsonSource>(REJOIN_LINE_SOURCE_ID)?.setGeoJson(
+        if (currentLocation != null && rejoinPoint != null) {
+            FeatureCollection.fromFeature(
+                Feature.fromGeometry(
+                    LineString.fromLngLats(
+                        listOf(
+                            Point.fromLngLat(currentLocation.second, currentLocation.first),
+                            Point.fromLngLat(rejoinPoint.second, rejoinPoint.first),
+                        )
+                    )
+                )
+            )
+        } else {
+            FeatureCollection.fromFeatures(emptyArray())
+        }
+    )
     style.getSourceAs<GeoJsonSource>(HIGHLIGHT_SOURCE_ID)?.setGeoJson(
         if (highlightPoint != null) {
             FeatureCollection.fromFeature(

@@ -175,6 +175,7 @@ class TrackNavigationCoordinator(
                 offRouteAlertEnabled = state.offRouteAlertEnabled,
                 offRouteDistanceMeters = if (state.referenceRoutePoints.isEmpty()) null else it.offRouteDistanceMeters,
                 isOffRoute = if (state.referenceRoutePoints.isEmpty()) false else it.isOffRoute,
+                navSummary = if (state.referenceRoutePoints.isEmpty()) null else it.navSummary,
                 voiceMilestonesEnabled = state.settings.voiceMilestonesEnabled,
             )
         }
@@ -208,6 +209,21 @@ class TrackNavigationCoordinator(
             estimatedRemainingSeconds = snap.etaSeconds,
         ).takeIf { totalDist > 0.0 }
         val isOff = snap.status == com.gogogo.appgo.domain.navigation.NavSessionStatus.OFF_ROUTE
+        val navCue = when (snap.status) {
+            com.gogogo.appgo.domain.navigation.NavSessionStatus.OFF_ROUTE ->
+                "偏航 ${(snap.offRouteDistanceMeters ?: 0.0).roundToInt()}m"
+            com.gogogo.appgo.domain.navigation.NavSessionStatus.ARRIVED -> "已到达终点"
+            com.gogogo.appgo.domain.navigation.NavSessionStatus.FOLLOWING ->
+                snap.nextManeuver?.let { m ->
+                    val d = (snap.distanceToNextManeuverMeters ?: 0.0).roundToInt()
+                    val rem = if (snap.remainingMeters >= 1000.0) {
+                        "%.1fkm".format(snap.remainingMeters / 1000.0)
+                    } else "${snap.remainingMeters.roundToInt()}m"
+                    "${d}m后${m.instruction} · 剩$rem"
+                }
+            com.gogogo.appgo.domain.navigation.NavSessionStatus.IDLE -> null
+        }
+        GpsRecordingSession.update { it.copy(navSummary = navCue, isOffRoute = isOff, offRouteDistanceMeters = snap.offRouteDistanceMeters) }
 
         uiState.update {
             it.copy(

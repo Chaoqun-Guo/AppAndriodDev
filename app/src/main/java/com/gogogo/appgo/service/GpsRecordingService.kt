@@ -494,7 +494,9 @@ class GpsRecordingService : Service() {
                                             lastRecordedPoint = point,
                                         )
                                     }
-                                    updateOngoingNotification(fileName, count, "已记录 $count 点")
+                                    val navCue = GpsRecordingSession.state.value.navSummary
+                                    val notifLine = if (!navCue.isNullOrBlank()) "已记 $count 点 · $navCue" else "已记录 $count 点"
+                                    updateOngoingNotification(fileName, count, notifLine)
                                     AppGoWidgetProvider.refreshAll(this@GpsRecordingService)
                                     RecordTileService.requestRefresh(this@GpsRecordingService)
                                 }

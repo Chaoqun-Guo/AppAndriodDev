@@ -26,6 +26,7 @@ data class GpsRecordingSessionState(
     val offRouteAlertEnabled: Boolean = true,
     val offRouteDistanceMeters: Double? = null,
     val isOffRoute: Boolean = false,
+    val navSummary: String? = null,
     val batteryPercent: Int? = null,
     val lowBatteryWarning: Boolean = false,
     val recordingStartMillis: Long? = null,

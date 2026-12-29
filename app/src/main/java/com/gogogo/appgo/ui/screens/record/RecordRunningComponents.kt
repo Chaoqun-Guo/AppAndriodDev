@@ -627,6 +627,7 @@ internal fun RecordRunningLayout(
                 showControls = true,
                 showOfflineContours = true,
                 offlineRegionsKey = uiState.offlineRegions.map { it.id },
+                rejoinPoint = uiState.navSnapshot?.rejoinPoint,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(280.dp)
