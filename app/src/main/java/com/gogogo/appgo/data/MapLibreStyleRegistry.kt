@@ -22,7 +22,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 object MapLibreStyleRegistry {
     const val LOCAL_STYLE_HOST = "appgo-styles.local"
-    const val TILE_USER_AGENT = "AppGo/0.6.1 (Android; outdoor-gps)"
+    const val TILE_USER_AGENT = "AppGo/0.7.0 (Android; outdoor-gps)"
     const val MAX_RETRY_ATTEMPTS = 3
     private const val MAX_REQUESTS = 12
     private const val MAX_REQUESTS_PER_HOST = 4
