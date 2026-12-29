@@ -162,20 +162,57 @@ fun MapLibreTrackView(
     val cachedDemGrids = remember(showOfflineContours, recenterTrigger, offlineRegionsKey) {
         if (showOfflineContours) OfflineElevationCache.loadAllGrids(context) else emptyList()
     }
-    val cachedContourPayload = remember(cachedDemGrids) {
-        val minor = ArrayList<ContourSegment>()
-        val major = ArrayList<ContourSegment>()
-        val labels = ArrayList<ContourLabelPoint>()
-        cachedDemGrids.forEach { grid ->
+    var mapInstance by remember { mutableStateOf<MapLibreMap?>(null) }
+    var liveContourPayload by remember {
+        mutableStateOf<Triple<List<ContourSegment>, List<ContourSegment>, List<ContourLabelPoint>>?>(null)
+    }
+    // Debounced high-res vector contour generation from locally cached Terrarium Z12 DEM tiles
+    LaunchedEffect(contoursVisible, mapInstance, cameraTick) {
+        if (!contoursVisible) {
+            liveContourPayload = null
+            return@LaunchedEffect
+        }
+        val map = mapInstance ?: return@LaunchedEffect
+        kotlinx.coroutines.delay(250L)
+        val vis = map.projection.visibleRegion.latLngBounds
+        val bounds = com.gogogo.appgo.data.OfflineMapEstimator.normalizeBounds(
+            vis.latitudeNorth, vis.longitudeEast, vis.latitudeSouth, vis.longitudeWest,
+        )
+        // Skip generating dense local contours when zoomed way out
+        if (map.cameraPosition.zoom < 11.0) {
+            liveContourPayload = null
+            return@LaunchedEffect
+        }
+        val computed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val grid = TerrariumElevationTileCache.sampleLocalGridForBounds(context, bounds, rows = 25, cols = 25)
+                ?: return@withContext null
             val interval = grid.autoContourIntervalMeters()
             val majorStep = (interval * 2).coerceAtLeast(1)
             val segs = grid.generateContourSegments(interval)
-            segs.forEach { s ->
-                if (s.levelMeters % majorStep == 0) major.add(s) else minor.add(s)
-            }
-            labels.addAll(grid.generateContourLabelPoints(segs, interval))
+            val minor = ArrayList<ContourSegment>()
+            val major = ArrayList<ContourSegment>()
+            segs.forEach { s -> if (s.levelMeters % majorStep == 0) major.add(s) else minor.add(s) }
+            val labels = grid.generateContourLabelPoints(segs, interval)
+            Triple(minor, major, labels)
         }
-        Triple(minor, major, labels)
+        if (computed != null) liveContourPayload = computed
+    }
+    val cachedContourPayload = remember(cachedDemGrids, liveContourPayload) {
+        liveContourPayload ?: run {
+            val minor = ArrayList<ContourSegment>()
+            val major = ArrayList<ContourSegment>()
+            val labels = ArrayList<ContourLabelPoint>()
+            cachedDemGrids.forEach { grid ->
+                val interval = grid.autoContourIntervalMeters()
+                val majorStep = (interval * 2).coerceAtLeast(1)
+                val segs = grid.generateContourSegments(interval)
+                segs.forEach { s ->
+                    if (s.levelMeters % majorStep == 0) major.add(s) else minor.add(s)
+                }
+                labels.addAll(grid.generateContourLabelPoints(segs, interval))
+            }
+            Triple(minor, major, labels)
+        }
     }
     var drawMode by remember { mutableStateOf(false) }
     var drawnPoints by remember { mutableStateOf<List<Pair<Double, Double>>>(emptyList()) }
@@ -187,7 +224,6 @@ fun MapLibreTrackView(
     val scope = androidx.compose.runtime.rememberCoroutineScope()
 
     val mapView = rememberManagedMapView()
-    var mapInstance by remember { mutableStateOf<MapLibreMap?>(null) }
     var loadedStyle by remember { mutableStateOf<Style?>(null) }
     var hasFittedInitialCamera by remember { mutableStateOf(false) }
 

@@ -155,6 +155,46 @@ object TerrariumElevationTileCache {
         rootDir(context).walkTopDown().count { it.isFile && it.name.endsWith(".png") }
 
     /**
+     * Samples a local-only [OfflineDemGrid] from already-cached Z12 Terrarium PNG tiles
+     * for [bounds] (zero network calls). Returns null if no local pixels cover [bounds].
+     */
+    fun sampleLocalGridForBounds(
+        context: Context,
+        bounds: OfflineBounds,
+        rows: Int = 29,
+        cols: Int = 29,
+        zoom: Int = DEFAULT_ZOOM,
+    ): OfflineDemGrid? {
+        val safeRows = rows.coerceIn(5, 49)
+        val safeCols = cols.coerceIn(5, 49)
+        val values = ArrayList<Double?>(safeRows * safeCols)
+        var hitCount = 0
+        for (r in 0 until safeRows) {
+            val tLat = r.toDouble() / (safeRows - 1).toDouble()
+            val lat = bounds.north + (bounds.south - bounds.north) * tLat
+            for (c in 0 until safeCols) {
+                val tLon = c.toDouble() / (safeCols - 1).toDouble()
+                val lon = bounds.west + (bounds.east - bounds.west) * tLon
+                val ele = lookupCachedOnly(context, lat, lon, zoom = zoom)
+                if (ele != null) hitCount++
+                values.add(ele)
+            }
+        }
+        if (hitCount < 4) return null
+        return OfflineDemGrid(
+            regionId = -2L,
+            north = bounds.north,
+            south = bounds.south,
+            east = bounds.east,
+            west = bounds.west,
+            rows = safeRows,
+            cols = safeCols,
+            values = values,
+            updatedAtMillis = System.currentTimeMillis(),
+        )
+    }
+
+    /**
      * Computes the Z[zoom] Terrarium tile coordinates covering [bounds] (capped at [maxTiles]).
      */
     fun tilesForBounds(
