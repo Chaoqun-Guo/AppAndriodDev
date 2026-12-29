@@ -13,6 +13,7 @@ import com.gogogo.appgo.domain.navigation.OffRouteDetector
 import com.gogogo.appgo.domain.navigation.RouteProgress
 import com.gogogo.appgo.domain.navigation.WaypointProximityDetector
 import com.gogogo.appgo.domain.safety.SosHelper
+import com.gogogo.appgo.model.GpsTrackPoint
 import com.gogogo.appgo.service.GpsRecordingSession
 import com.gogogo.appgo.service.VoiceMilestoneAnnouncer
 import com.gogogo.appgo.ui.AppUiState
@@ -81,6 +82,26 @@ class TrackNavigationCoordinator(
             pointCount = state.referenceRoutePoints.size,
         )
         uiState.update { it.copy(trackBackGuidance = guidance) }
+    }
+
+    fun startAdHocNavigation(routeName: String, points: List<GpsTrackPoint>) {
+        if (points.size < 2) return
+        alertedWaypointKeys = emptySet()
+        navEngine.start(routeName = routeName, points = points)
+        uiState.update {
+            it.copy(
+                referenceRouteFileName = routeName,
+                referenceRoutePoints = points,
+                referenceRouteWaypoints = emptyList(),
+                nearbyWaypointHint = "",
+                trackBackActive = false,
+                trackBackGuidance = null,
+                gpsLogStatus = "已开始步道导航：$routeName（${points.size} 点）",
+                gpsLogStatusIsError = false,
+            )
+        }
+        syncOffRouteSettingsToSession()
+        latestLocationProvider()?.let { evaluateOffRoute(it) }
     }
 
     fun setReferenceRoute(fileName: String) {

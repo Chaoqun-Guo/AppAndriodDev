@@ -935,6 +935,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun closeGpsLogDetail() = trackHistoryCoordinator.closeDetail()
 
     fun setReferenceRoute(fileName: String) = trackNavigationCoordinator.setReferenceRoute(fileName)
+    fun startAdHocNavigation(routeName: String, points: List<GpsTrackPoint>) =
+        trackNavigationCoordinator.startAdHocNavigation(routeName, points)
 
     fun clearReferenceRoute() = trackNavigationCoordinator.clearReferenceRoute()
 

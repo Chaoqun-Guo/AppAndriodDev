@@ -58,12 +58,15 @@ import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.CircleLayer
+import org.maplibre.android.style.layers.FillLayer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory.circleColor
 import org.maplibre.android.style.layers.PropertyFactory.circleRadius
 import org.maplibre.android.style.layers.PropertyFactory.circleStrokeColor
 import org.maplibre.android.style.layers.PropertyFactory.circleStrokeWidth
+import org.maplibre.android.style.layers.PropertyFactory.fillColor
+import org.maplibre.android.style.layers.PropertyFactory.fillOpacity
 import org.maplibre.android.style.layers.PropertyFactory.lineCap
 import org.maplibre.android.style.layers.PropertyFactory.lineColor
 import org.maplibre.android.style.layers.PropertyFactory.lineDasharray
@@ -76,6 +79,7 @@ import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
 import org.maplibre.geojson.MultiLineString
 import org.maplibre.geojson.Point
+import org.maplibre.geojson.Polygon
 
 enum class TrackMapBasemap(val label: String, val attribution: String) {
     OPENTOPO_HIKING(
@@ -140,6 +144,12 @@ private const val OFFLINE_CONTOUR_MAJOR_SOURCE_ID = "appgo-offline-contour-major
 private const val OFFLINE_CONTOUR_MAJOR_LAYER_ID = "appgo-offline-contour-major-layer"
 private const val REJOIN_LINE_SOURCE_ID = "appgo-gpx-rejoin-line-source"
 private const val REJOIN_LINE_LAYER_ID = "appgo-gpx-rejoin-line-layer"
+private const val HEADING_CONE_SOURCE_ID = "appgo-gpx-heading-cone-source"
+private const val HEADING_CONE_LAYER_ID = "appgo-gpx-heading-cone-layer"
+private const val TARGET_LINE_SOURCE_ID = "appgo-gpx-target-line-source"
+private const val TARGET_LINE_LAYER_ID = "appgo-gpx-target-line-layer"
+private const val TARGET_PIN_SOURCE_ID = "appgo-gpx-target-pin-source"
+private const val TARGET_PIN_LAYER_ID = "appgo-gpx-target-pin-layer"
 
 @SuppressLint("ClickableViewAccessibility")
 @Composable
@@ -160,6 +170,9 @@ fun MapLibreTrackView(
     rejoinPoint: Pair<Double, Double>? = null,
     headingDegrees: Float? = null,
     headingUpEnabled: Boolean = false,
+    targetPoint: Pair<Double, Double>? = null,
+    targetPickEnabled: Boolean = false,
+    onMapPickTarget: ((Double, Double) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     var contoursVisible by remember(showOfflineContours) { mutableStateOf(showOfflineContours) }
@@ -183,8 +196,8 @@ fun MapLibreTrackView(
         val bounds = com.gogogo.appgo.data.OfflineMapEstimator.normalizeBounds(
             vis.latitudeNorth, vis.longitudeEast, vis.latitudeSouth, vis.longitudeWest,
         )
-        // Skip generating dense local contours when zoomed way out
-        if (map.cameraPosition.zoom < 11.0) {
+        // Skip generating dense local contours when zoomed way out (raster contours cover Z10-Z12 cleanly)
+        if (map.cameraPosition.zoom < 13.0) {
             liveContourPayload = null
             return@LaunchedEffect
         }
@@ -271,11 +284,15 @@ fun MapLibreTrackView(
         }
     }
 
-    // Listen for map taps: draw/measure mode adds vertices AND fetches Copernicus DEM ground elevation;
+    // Listen for map taps: target-pick mode sets navigation destination; draw/measure adds vertices;
     // normal tap when showControls=true also fetches ground elevation at that spot!
-    DisposableEffect(mapInstance, drawMode, showControls) {
+    DisposableEffect(mapInstance, drawMode, showControls, targetPickEnabled, onMapPickTarget) {
         val map = mapInstance ?: return@DisposableEffect onDispose {}
         val clickListener = MapLibreMap.OnMapClickListener { latLng ->
+            if (targetPickEnabled && onMapPickTarget != null) {
+                onMapPickTarget(latLng.latitude, latLng.longitude)
+                return@OnMapClickListener true
+            }
             if (drawMode) {
                 drawnPoints = drawnPoints + (latLng.latitude to latLng.longitude)
             }
@@ -384,10 +401,23 @@ fun MapLibreTrackView(
     }
 
     // Update GeoJSON sources smoothly in-place whenever track points or current location change.
-    LaunchedEffect(loadedStyle, points, referencePoints, waypoints, highlightPoint, currentLocation, segmentBreakIndices, rejoinPoint) {
+    LaunchedEffect(loadedStyle, points, referencePoints, waypoints, highlightPoint, currentLocation, segmentBreakIndices, rejoinPoint, targetPoint, headingDegrees, cameraTick) {
         val style = loadedStyle ?: return@LaunchedEffect
         val map = mapInstance ?: return@LaunchedEffect
-        updateOverlayData(style, points, referencePoints, waypoints, highlightPoint, currentLocation, segmentBreakIndices, rejoinPoint)
+        val curZoom = map.cameraPosition.zoom
+        updateOverlayData(
+            style = style,
+            points = points,
+            referencePoints = referencePoints,
+            waypoints = waypoints,
+            highlightPoint = highlightPoint,
+            currentLocation = currentLocation,
+            segmentBreakIndices = segmentBreakIndices,
+            rejoinPoint = rejoinPoint,
+            targetPoint = targetPoint,
+            headingDegrees = headingDegrees,
+            zoomLevel = curZoom,
+        )
         if (!hasFittedInitialCamera && (points.isNotEmpty() || referencePoints.isNotEmpty() || waypoints.isNotEmpty() || currentLocation != null)) {
             fitCamera(map, points, referencePoints, currentLocation)
             hasFittedInitialCamera = true
@@ -882,6 +912,72 @@ private fun ensureOverlayLayers(style: Style) {
             )
         )
     }
+
+    if (style.getSource(TARGET_LINE_SOURCE_ID) == null) {
+        style.addSource(GeoJsonSource(TARGET_LINE_SOURCE_ID, FeatureCollection.fromFeatures(emptyArray())))
+    }
+    if (style.getLayer(TARGET_LINE_LAYER_ID) == null) {
+        style.addLayer(
+            LineLayer(TARGET_LINE_LAYER_ID, TARGET_LINE_SOURCE_ID).withProperties(
+                lineColor("#00897B"),
+                lineWidth(3.0f),
+                lineDasharray(arrayOf(2.2f, 1.5f)),
+                lineCap(Property.LINE_CAP_ROUND),
+                lineJoin(Property.LINE_JOIN_ROUND),
+            )
+        )
+    }
+
+    if (style.getSource(HEADING_CONE_SOURCE_ID) == null) {
+        style.addSource(GeoJsonSource(HEADING_CONE_SOURCE_ID, FeatureCollection.fromFeatures(emptyArray())))
+    }
+    if (style.getLayer(HEADING_CONE_LAYER_ID) == null) {
+        val layer = FillLayer(HEADING_CONE_LAYER_ID, HEADING_CONE_SOURCE_ID).withProperties(
+            fillColor("#2563EB"),
+            fillOpacity(0.28f),
+        )
+        if (style.getLayer(CURRENT_LAYER_ID) != null) {
+            style.addLayerBelow(layer, CURRENT_LAYER_ID)
+        } else {
+            style.addLayer(layer)
+        }
+    }
+
+    if (style.getSource(TARGET_PIN_SOURCE_ID) == null) {
+        style.addSource(GeoJsonSource(TARGET_PIN_SOURCE_ID, FeatureCollection.fromFeatures(emptyArray())))
+    }
+    if (style.getLayer(TARGET_PIN_LAYER_ID) == null) {
+        style.addLayer(
+            CircleLayer(TARGET_PIN_LAYER_ID, TARGET_PIN_SOURCE_ID).withProperties(
+                circleRadius(8.0f),
+                circleColor("#FF5722"),
+                circleStrokeColor("#FFFFFF"),
+                circleStrokeWidth(2.5f),
+            )
+        )
+    }
+}
+
+private fun buildHeadingConeFeature(
+    lat: Double,
+    lon: Double,
+    headingDeg: Float,
+    radiusMeters: Double,
+    halfAngleDeg: Double = 28.0,
+): Feature {
+    val cosLat = kotlin.math.cos(Math.toRadians(lat)).coerceAtLeast(0.15)
+    val ring = mutableListOf<Point>()
+    ring += Point.fromLngLat(lon, lat)
+    val steps = 8
+    for (s in 0..steps) {
+        val angleDeg = headingDeg.toDouble() - halfAngleDeg + (2.0 * halfAngleDeg * s / steps)
+        val rad = Math.toRadians(angleDeg)
+        val dLat = (radiusMeters * kotlin.math.cos(rad)) / 110_574.0
+        val dLon = (radiusMeters * kotlin.math.sin(rad)) / (111_320.0 * cosLat)
+        ring += Point.fromLngLat(lon + dLon, lat + dLat)
+    }
+    ring += Point.fromLngLat(lon, lat)
+    return Feature.fromGeometry(Polygon.fromLngLats(listOf(ring)))
 }
 
 private fun updateOverlayData(
@@ -893,7 +989,45 @@ private fun updateOverlayData(
     currentLocation: Pair<Double, Double>?,
     segmentBreakIndices: Set<Int> = emptySet(),
     rejoinPoint: Pair<Double, Double>? = null,
+    targetPoint: Pair<Double, Double>? = null,
+    headingDegrees: Float? = null,
+    zoomLevel: Double = 14.0,
 ) {
+    style.getSourceAs<GeoJsonSource>(HEADING_CONE_SOURCE_ID)?.setGeoJson(
+        if (currentLocation != null && headingDegrees != null && headingDegrees.isFinite()) {
+            val coneMeters = (60.0 * Math.pow(2.0, (15.0 - zoomLevel).coerceIn(-3.0, 7.0))).coerceIn(25.0, 6000.0)
+            FeatureCollection.fromFeature(
+                buildHeadingConeFeature(currentLocation.first, currentLocation.second, headingDegrees, coneMeters)
+            )
+        } else {
+            FeatureCollection.fromFeatures(emptyArray())
+        }
+    )
+    style.getSourceAs<GeoJsonSource>(TARGET_PIN_SOURCE_ID)?.setGeoJson(
+        if (targetPoint != null) {
+            FeatureCollection.fromFeature(
+                Feature.fromGeometry(Point.fromLngLat(targetPoint.second, targetPoint.first))
+            )
+        } else {
+            FeatureCollection.fromFeatures(emptyArray())
+        }
+    )
+    style.getSourceAs<GeoJsonSource>(TARGET_LINE_SOURCE_ID)?.setGeoJson(
+        if (currentLocation != null && targetPoint != null) {
+            FeatureCollection.fromFeature(
+                Feature.fromGeometry(
+                    LineString.fromLngLats(
+                        listOf(
+                            Point.fromLngLat(currentLocation.second, currentLocation.first),
+                            Point.fromLngLat(targetPoint.second, targetPoint.first),
+                        )
+                    )
+                )
+            )
+        } else {
+            FeatureCollection.fromFeatures(emptyArray())
+        }
+    )
     style.getSourceAs<GeoJsonSource>(REJOIN_LINE_SOURCE_ID)?.setGeoJson(
         if (currentLocation != null && rejoinPoint != null) {
             FeatureCollection.fromFeature(

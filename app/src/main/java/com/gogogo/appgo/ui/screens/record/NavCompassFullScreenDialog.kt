@@ -23,6 +23,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -85,9 +86,22 @@ fun NavCompassFullScreenDialog(
         else -> stringResource(R.string.nav_compass_status_following)
     }
 
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val savedTarget by com.gogogo.appgo.data.TargetGuidanceStore.targetFlow.collectAsState()
+    val targetGuidance = if (uiState.referenceRouteFileName == null && savedTarget != null &&
+        uiState.currentLatitude != null && uiState.currentLongitude != null
+    ) {
+        com.gogogo.appgo.domain.navigation.TargetGuidanceCalculator.compute(
+            currentLat = uiState.currentLatitude,
+            currentLon = uiState.currentLongitude,
+            target = savedTarget!!,
+            speedMps = uiState.currentSpeedMps,
+        )
+    } else null
     val deviceHeading = uiState.azimuthDegree
     val targetBearing = nav?.bearingToTargetDeg
         ?: uiState.trackBackGuidance?.bearingToStartDegrees
+        ?: targetGuidance?.bearingDeg
     val relativeDelta = if (targetBearing != null) {
         RouteManeuverExtractor.normalizeSignedAngle(targetBearing - deviceHeading)
     } else 0f
@@ -105,6 +119,7 @@ fun NavCompassFullScreenDialog(
     val distMeters = when {
         isOff -> nav?.offRouteDistanceMeters
         nav != null -> nav.distanceToNextManeuverMeters
+        targetGuidance != null -> targetGuidance.distanceMeters
         else -> uiState.trackBackGuidance?.distanceToStartMeters
     }
     val primaryInstruction = when {
@@ -114,6 +129,7 @@ fun NavCompassFullScreenDialog(
         )
         isArr -> stringResource(R.string.nav_hud_arrived)
         nav?.nextManeuver != null -> nav.nextManeuver.instruction
+        targetGuidance != null -> targetGuidance.target.name.ifBlank { stringResource(R.string.nav_target_pin_default) }
         else -> stringResource(R.string.nav_hud_continue)
     }
     val deltaText = if (targetBearing != null && !isArr) {
@@ -317,7 +333,11 @@ fun NavCompassFullScreenDialog(
                             .height(48.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = sem.danger),
                         onClick = {
-                            onClearReferenceRoute()
+                            if (uiState.referenceRouteFileName != null) {
+                                onClearReferenceRoute()
+                            } else {
+                                com.gogogo.appgo.data.TargetGuidanceStore.clear(context)
+                            }
                             onDismiss()
                         },
                     ) {

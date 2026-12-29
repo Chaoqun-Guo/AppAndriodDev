@@ -362,6 +362,7 @@ fun AppGoApp(
                     modifier = Modifier.padding(innerPadding),
                     uiState = uiState,
                     onSelectReferenceRoute = viewModel::setReferenceRoute,
+                    onStartAdHocNavigation = viewModel::startAdHocNavigation,
                     onClearReferenceRoute = viewModel::clearReferenceRoute,
                     onStartTrackBack = viewModel::startTrackBackFromCurrent,
                     onToggleOffRouteAlert = viewModel::setOffRouteAlertEnabled,

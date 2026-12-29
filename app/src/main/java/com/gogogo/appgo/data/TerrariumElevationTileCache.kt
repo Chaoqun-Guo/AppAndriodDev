@@ -181,6 +181,8 @@ object TerrariumElevationTileCache {
             }
         }
         if (hitCount < 4) return null
+        // Apply light 3x3 Gaussian-like smoothing (2 passes) to suppress 1m SRTM quantization diamonds
+        val smoothed = smoothElevationGrid(values, safeRows, safeCols, passes = 2)
         return OfflineDemGrid(
             regionId = -2L,
             north = bounds.north,
@@ -189,9 +191,51 @@ object TerrariumElevationTileCache {
             west = bounds.west,
             rows = safeRows,
             cols = safeCols,
-            values = values,
+            values = smoothed,
             updatedAtMillis = System.currentTimeMillis(),
         )
+    }
+
+    private fun smoothElevationGrid(
+        src: List<Double?>,
+        rows: Int,
+        cols: Int,
+        passes: Int,
+    ): List<Double?> {
+        var cur = src.toMutableList()
+        repeat(passes) {
+            val next = ArrayList<Double?>(rows * cols)
+            for (r in 0 until rows) {
+                for (c in 0 until cols) {
+                    val center = cur[r * cols + c]
+                    if (center == null) {
+                        next.add(null)
+                        continue
+                    }
+                    var sum = 0.0
+                    var wSum = 0.0
+                    for (dr in -1..1) {
+                        val nr = r + dr
+                        if (nr !in 0 until rows) continue
+                        for (dc in -1..1) {
+                            val nc = c + dc
+                            if (nc !in 0 until cols) continue
+                            val v = cur[nr * cols + nc] ?: continue
+                            val w = when {
+                                dr == 0 && dc == 0 -> 4.0
+                                dr == 0 || dc == 0 -> 2.0
+                                else -> 1.0
+                            }
+                            sum += v * w
+                            wSum += w
+                        }
+                    }
+                    next.add(if (wSum > 0.0) sum / wSum else center)
+                }
+            }
+            cur = next
+        }
+        return cur
     }
 
     /**
