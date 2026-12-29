@@ -122,8 +122,10 @@ fun HomeScreen(
     var setupMapExpanded by rememberSaveable { mutableStateOf(false) }
     var setupBasemap by rememberSaveable { mutableStateOf(TrackMapBasemap.OPENTOPO_HIKING) }
     var setupRecenterTrigger by remember { mutableIntStateOf(0) }
+    var setupHeadingUp by rememberSaveable { mutableStateOf(false) }
     var customSamplingExpanded by rememberSaveable { mutableStateOf(false) }
     var refDrawerExpanded by rememberSaveable { mutableStateOf(false) }
+    var preTripCompassNavVisible by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val settingsPrefs = remember(context) {
         context.applicationContext.getSharedPreferences("appgo_settings", android.content.Context.MODE_PRIVATE)
@@ -783,7 +785,15 @@ fun HomeScreen(
                         onToggleAlert = onToggleOffRouteAlert,
                         onClear = onClearReferenceRoute,
                         onDownloadCorridor = onDownloadRouteCorridor,
+                        onOpenCompassNav = { preTripCompassNavVisible = true },
                     )
+                    if (preTripCompassNavVisible) {
+                        com.gogogo.appgo.ui.screens.record.NavCompassFullScreenDialog(
+                            uiState = uiState,
+                            onClearReferenceRoute = onClearReferenceRoute,
+                            onDismiss = { preTripCompassNavVisible = false },
+                        )
+                    }
                 }
 
                 // Pre-trip interactive contour map & route-drawing/measure drawer
@@ -810,6 +820,26 @@ fun HomeScreen(
                                     } else AssistChipDefaults.assistChipBorder(enabled = true),
                                 )
                             }
+                        AssistChip(
+                            onClick = { setupHeadingUp = !setupHeadingUp },
+                            label = {
+                                Text(
+                                    stringResource(
+                                        if (setupHeadingUp) R.string.rec_map_heading_up else R.string.rec_map_north_up
+                                    )
+                                )
+                            },
+                            border = if (setupHeadingUp) {
+                                BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                            } else AssistChipDefaults.assistChipBorder(enabled = true),
+                        )
+                        if (uiState.referenceRouteFileName != null) {
+                            AssistChip(
+                                onClick = { preTripCompassNavVisible = true },
+                                label = { Text(stringResource(R.string.nav_compass_open_chip)) },
+                                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
+                            )
+                        }
                     }
                     val curLatLon = if (uiState.currentLatitude != null && uiState.currentLongitude != null) {
                         uiState.currentLatitude to uiState.currentLongitude
@@ -825,6 +855,9 @@ fun HomeScreen(
                         showControls = true,
                         showOfflineContours = true,
                         offlineRegionsKey = uiState.offlineRegions.map { it.id },
+                        rejoinPoint = uiState.navSnapshot?.rejoinPoint,
+                        headingDegrees = uiState.azimuthDegree,
+                        headingUpEnabled = setupHeadingUp,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(270.dp)

@@ -158,6 +158,8 @@ fun MapLibreTrackView(
     offlineRegionsKey: List<Long> = emptyList(),
     segmentBreakIndices: Set<Int> = emptySet(),
     rejoinPoint: Pair<Double, Double>? = null,
+    headingDegrees: Float? = null,
+    headingUpEnabled: Boolean = false,
 ) {
     val context = LocalContext.current
     var contoursVisible by remember(showOfflineContours) { mutableStateOf(showOfflineContours) }
@@ -399,6 +401,36 @@ fun MapLibreTrackView(
             val map = mapInstance ?: return@LaunchedEffect
             fitCamera(map, points, referencePoints, currentLocation)
         }
+    }
+
+    var lastAppliedBearing by remember { mutableStateOf<Float?>(null) }
+    LaunchedEffect(mapInstance, headingUpEnabled, headingDegrees) {
+        val map = mapInstance ?: return@LaunchedEffect
+        if (!headingUpEnabled) {
+            if (lastAppliedBearing != null && lastAppliedBearing != 0f) {
+                lastAppliedBearing = 0f
+                val target = org.maplibre.android.camera.CameraPosition.Builder(map.cameraPosition)
+                    .bearing(0.0)
+                    .build()
+                map.animateCamera(CameraUpdateFactory.newCameraPosition(target), 220)
+            }
+            return@LaunchedEffect
+        }
+        val heading = headingDegrees ?: return@LaunchedEffect
+        val prev = lastAppliedBearing
+        if (prev != null) {
+            var diff = (heading - prev) % 360f
+            if (diff > 180f) diff -= 360f
+            if (diff < -180f) diff += 360f
+            if (kotlin.math.abs(diff) < 4f) return@LaunchedEffect
+        }
+        lastAppliedBearing = heading
+        val builder = org.maplibre.android.camera.CameraPosition.Builder(map.cameraPosition)
+            .bearing(heading.toDouble())
+        currentLocation?.let { (lat, lon) ->
+            builder.target(LatLng(lat, lon))
+        }
+        map.animateCamera(CameraUpdateFactory.newCameraPosition(builder.build()), 200)
     }
 
     val drawnDistanceMeters = remember(drawnPoints) {

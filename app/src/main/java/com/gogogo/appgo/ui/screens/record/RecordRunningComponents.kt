@@ -122,6 +122,7 @@ internal fun ReferenceRouteDrawer(
     onToggleAlert: (Boolean) -> Unit,
     onClear: () -> Unit,
     onDownloadCorridor: () -> Unit = {},
+    onOpenCompassNav: (() -> Unit)? = null,
 ) {
     val dist = uiState.offRouteDistanceMeters
     val tb = uiState.trackBackGuidance
@@ -206,7 +207,9 @@ internal fun ReferenceRouteDrawer(
                     )
                 }
                 Surface(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (onOpenCompassNav != null) Modifier.clickable { onOpenCompassNav() } else Modifier),
                     shape = RoundedCornerShape(10.dp),
                     color = bg,
                 ) {
@@ -227,6 +230,14 @@ internal fun ReferenceRouteDrawer(
                                     color = fg.copy(alpha = 0.85f),
                                 )
                             }
+                        }
+                        if (onOpenCompassNav != null) {
+                            Text(
+                                androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.nav_compass_open_chip),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = fg,
+                            )
                         }
                     }
                 }
@@ -357,6 +368,8 @@ internal fun RecordRunningLayout(
     var touchLocked by rememberSaveable { mutableStateOf(false) }
     var selectedBasemap by rememberSaveable { mutableStateOf(TrackMapBasemap.OPENTOPO_HIKING) }
     var recenterTrigger by remember { mutableIntStateOf(0) }
+    var headingUpEnabled by rememberSaveable { mutableStateOf(false) }
+    var compassNavVisible by remember { mutableStateOf(false) }
 
     val view = LocalView.current
     DisposableEffect(view, keepScreenOn) {
@@ -583,6 +596,7 @@ internal fun RecordRunningLayout(
                 onToggleAlert = onToggleOffRouteAlert,
                 onClear = onClearReferenceRoute,
                 onDownloadCorridor = onDownloadRouteCorridor,
+                onOpenCompassNav = { compassNavVisible = true },
             )
         }
 
@@ -615,6 +629,27 @@ internal fun RecordRunningLayout(
                         )
                     }
                 AssistChip(onClick = { recenterTrigger += 1 }, label = { Text(androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.rec_map_recenter)) })
+                AssistChip(
+                    onClick = { headingUpEnabled = !headingUpEnabled },
+                    label = {
+                        Text(
+                            androidx.compose.ui.res.stringResource(
+                                if (headingUpEnabled) com.gogogo.appgo.R.string.rec_map_heading_up
+                                else com.gogogo.appgo.R.string.rec_map_north_up
+                            )
+                        )
+                    },
+                    border = if (headingUpEnabled) {
+                        BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                    } else AssistChipDefaults.assistChipBorder(enabled = true),
+                )
+                if (uiState.referenceRouteFileName != null) {
+                    AssistChip(
+                        onClick = { compassNavVisible = true },
+                        label = { Text(androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.nav_compass_open_chip)) },
+                        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
+                    )
+                }
             }
             MapLibreTrackView(
                 points = uiState.gpsLogLivePoints,
@@ -628,6 +663,8 @@ internal fun RecordRunningLayout(
                 showOfflineContours = true,
                 offlineRegionsKey = uiState.offlineRegions.map { it.id },
                 rejoinPoint = uiState.navSnapshot?.rejoinPoint,
+                headingDegrees = uiState.azimuthDegree,
+                headingUpEnabled = headingUpEnabled,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(280.dp)
@@ -746,6 +783,14 @@ internal fun RecordRunningLayout(
                 onAddWaypoint(category, name, note, photoFileName)
                 addWaypointVisible = false
             },
+        )
+    }
+
+    if (compassNavVisible) {
+        com.gogogo.appgo.ui.screens.record.NavCompassFullScreenDialog(
+            uiState = uiState,
+            onClearReferenceRoute = onClearReferenceRoute,
+            onDismiss = { compassNavVisible = false },
         )
     }
 }
