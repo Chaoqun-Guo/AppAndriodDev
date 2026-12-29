@@ -538,6 +538,8 @@
     <string name="nav_pick_map">Pick on Map</string>
     <string name="nav_pick_map_on">Tap Map Now</string>
     <string name="nav_pick_map_hint">Tap anywhere on the map to set your navigation destination</string>
+    <string name="map_source_online">Online</string>
+    <string name="map_source_offline">Offline Cache</string>
     <string name="om_start_concurrent">Download (%1$d/%2$d active)</string>
     <string name="om_start_btn">Download Offline Region</string>
     <string name="om_status_done">Ready</string>

@@ -240,7 +240,34 @@ fun MapLibreTrackView(
     var drawnProfile by remember { mutableStateOf<List<ElevationProfilePoint>>(emptyList()) }
     var drawnProfileLoading by remember { mutableStateOf(false) }
     var snappingTrail by remember { mutableStateOf(false) }
+    var isOnlineMap by remember { mutableStateOf(MapLibreStyleRegistry.isOnlineForMaps(context)) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
+
+    // Track real-time network state so MapLibre prefers online tiles and falls back cleanly when offline
+    DisposableEffect(context) {
+        val cm = context.applicationContext.getSystemService(android.content.Context.CONNECTIVITY_SERVICE)
+            as? android.net.ConnectivityManager
+        val callback = object : android.net.ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: android.net.Network) {
+                isOnlineMap = MapLibreStyleRegistry.isOnlineForMaps(context)
+            }
+            override fun onLost(network: android.net.Network) {
+                isOnlineMap = MapLibreStyleRegistry.isOnlineForMaps(context)
+            }
+            override fun onCapabilitiesChanged(
+                network: android.net.Network,
+                caps: android.net.NetworkCapabilities,
+            ) {
+                isOnlineMap = caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                    caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            }
+        }
+        runCatching { cm?.registerDefaultNetworkCallback(callback) }
+        onDispose { runCatching { cm?.unregisterNetworkCallback(callback) } }
+    }
+    LaunchedEffect(isOnlineMap) {
+        runCatching { MapLibre.setConnected(isOnlineMap) }
+    }
 
     val mapView = rememberManagedMapView()
     var loadedStyle by remember { mutableStateOf<Style?>(null) }
@@ -248,7 +275,7 @@ fun MapLibreTrackView(
 
     LaunchedEffect(mapView) {
         mapView.getMapAsync { map ->
-            map.uiSettings.isCompassEnabled = true
+            map.uiSettings.isCompassEnabled = !(showControls && headingDegrees != null)
             map.uiSettings.isAttributionEnabled = true
             map.uiSettings.attributionGravity = android.view.Gravity.BOTTOM or android.view.Gravity.START
             map.uiSettings.setAttributionMargins(16, 0, 0, 16)
@@ -493,6 +520,39 @@ fun MapLibreTrackView(
             )
         }
         if (showControls) {
+            // Top-left live mini compass + online/offline tile source badge
+            val mapBearing = mapInstance?.cameraPosition?.bearing?.toFloat() ?: 0f
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = 8.dp, top = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (headingDegrees != null && headingDegrees.isFinite()) {
+                    MiniMapCompassBadge(
+                        headingDegrees = headingDegrees,
+                        mapBearingDegrees = mapBearing,
+                    )
+                }
+                val sem = com.gogogo.appgo.ui.theme.appSemanticColors()
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                    shadowElevation = 2.dp,
+                ) {
+                    Text(
+                        text = androidx.compose.ui.res.stringResource(
+                            if (isOnlineMap) com.gogogo.appgo.R.string.map_source_online
+                            else com.gogogo.appgo.R.string.map_source_offline
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isOnlineMap) sem.safe else sem.warn,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
+            }
             Column(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
@@ -978,6 +1038,65 @@ private fun buildHeadingConeFeature(
     }
     ring += Point.fromLngLat(lon, lat)
     return Feature.fromGeometry(Polygon.fromLngLats(listOf(ring)))
+}
+
+@Composable
+private fun MiniMapCompassBadge(
+    headingDegrees: Float,
+    mapBearingDegrees: Float,
+) {
+    val normHeading = ((headingDegrees % 360f) + 360f) % 360f
+    val northAngle = -mapBearingDegrees
+    val headingArrowAngle = normHeading - mapBearingDegrees
+    val sem = com.gogogo.appgo.ui.theme.appSemanticColors()
+    val ringColor = MaterialTheme.colorScheme.outlineVariant
+    val primaryColor = MaterialTheme.colorScheme.primary
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
+        shadowElevation = 3.dp,
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 4.dp, end = 9.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            androidx.compose.foundation.Canvas(modifier = Modifier.size(28.dp)) {
+                val c = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f)
+                val r = size.minDimension / 2f - 1.5f
+                drawCircle(
+                    color = ringColor,
+                    radius = r,
+                    center = c,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5f),
+                )
+                val nRad = Math.toRadians((northAngle - 90f).toDouble())
+                val nTip = androidx.compose.ui.geometry.Offset(
+                    c.x + (r * 0.78f * kotlin.math.cos(nRad)).toFloat(),
+                    c.y + (r * 0.78f * kotlin.math.sin(nRad)).toFloat(),
+                )
+                val sTip = androidx.compose.ui.geometry.Offset(
+                    c.x - (r * 0.48f * kotlin.math.cos(nRad)).toFloat(),
+                    c.y - (r * 0.48f * kotlin.math.sin(nRad)).toFloat(),
+                )
+                drawLine(color = sem.danger, start = c, end = nTip, strokeWidth = 3f)
+                drawLine(color = ringColor, start = c, end = sTip, strokeWidth = 2f)
+                val hRad = Math.toRadians((headingArrowAngle - 90f).toDouble())
+                val hDot = androidx.compose.ui.geometry.Offset(
+                    c.x + (r * 0.85f * kotlin.math.cos(hRad)).toFloat(),
+                    c.y + (r * 0.85f * kotlin.math.sin(hRad)).toFloat(),
+                )
+                drawCircle(color = primaryColor, radius = 3.2f, center = hDot)
+                drawCircle(color = primaryColor, radius = 2.0f, center = c)
+            }
+            Text(
+                text = "${normHeading.roundToInt()}° ${azimuthDirection(normHeading)}",
+                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
 }
 
 private fun updateOverlayData(

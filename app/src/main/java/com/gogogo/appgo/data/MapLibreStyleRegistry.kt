@@ -1,6 +1,8 @@
 package com.gogogo.appgo.data
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import okhttp3.Dispatcher
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
@@ -9,6 +11,7 @@ import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.maplibre.android.module.http.HttpRequestUtil
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -53,6 +56,18 @@ object MapLibreStyleRegistry {
             else -> 3_500L
         }.coerceAtMost(MAX_RETRY_DELAY_MS)
     }
+
+    /**
+     * Returns true when the device has a validated internet connection suitable
+     * for fetching live online map tiles before falling back to local offline cache.
+     */
+    fun isOnlineForMaps(context: Context): Boolean = runCatching {
+        val cm = context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val network = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(network) ?: return false
+        caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    }.getOrDefault(false)
 
     fun installOfflineStyleInterceptor(context: Context) {
         if (!interceptorInstalled.compareAndSet(false, true)) return
@@ -104,6 +119,8 @@ object MapLibreStyleRegistry {
             maxRequestsPerHost = MAX_REQUESTS_PER_HOST
         }
         val client = OkHttpClient.Builder()
+            .connectTimeout(5, TimeUnit.SECONDS)
+            .readTimeout(8, TimeUnit.SECONDS)
             .dispatcher(dispatcher)
             .addInterceptor(localStyleInterceptor)
             .addInterceptor(tilePolicyInterceptor)
