@@ -271,3 +271,59 @@ fun ManeuverLabelOverlay(
         }
     }
 }
+
+enum class PlannerPinRole { START, VIA, END }
+
+data class PlannerPin(
+    val label: String,
+    val latitude: Double,
+    val longitude: Double,
+    val role: PlannerPinRole,
+)
+
+/**
+ * Projected multi-stop planner pins (Start / Via 1..N / End) rendered offline over any basemap.
+ */
+@Composable
+fun PlannerPinOverlay(
+    map: MapLibreMap,
+    mapView: MapView,
+    pins: List<PlannerPin>,
+    cameraTick: Int,
+) {
+    if (cameraTick < 0 || pins.isEmpty() || mapView.width <= 0 || mapView.height <= 0) return
+    val density = LocalDensity.current
+    val sem = appSemanticColors()
+    val halfW = with(density) { 14.dp.toPx() }
+    val chipH = with(density) { 26.dp.toPx() }
+
+    for (pin in pins) {
+        val pt = runCatching {
+            map.projection.toScreenLocation(LatLng(pin.latitude, pin.longitude))
+        }.getOrNull() ?: continue
+        if (pt.x > 10 && pt.y > 10 && pt.x < mapView.width - 10 && pt.y < mapView.height - 10) {
+            val bg = when (pin.role) {
+                PlannerPinRole.START -> sem.safe
+                PlannerPinRole.VIA -> sem.warn
+                PlannerPinRole.END -> sem.danger
+            }
+            Surface(
+                modifier = Modifier.offset {
+                    IntOffset((pt.x - halfW).roundToInt(), (pt.y - chipH).roundToInt())
+                },
+                shape = RoundedCornerShape(999.dp),
+                color = bg,
+                shadowElevation = 4.dp,
+                border = androidx.compose.foundation.BorderStroke(1.5.dp, Color.White),
+            ) {
+                Text(
+                    text = pin.label,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                )
+            }
+        }
+    }
+}

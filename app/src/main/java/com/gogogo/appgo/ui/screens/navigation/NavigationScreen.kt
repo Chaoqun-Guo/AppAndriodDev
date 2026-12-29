@@ -48,10 +48,13 @@ import androidx.compose.ui.unit.dp
 import com.gogogo.appgo.R
 import com.gogogo.appgo.data.BRouterClient
 import com.gogogo.appgo.data.BRouterProfile
+import com.gogogo.appgo.data.FavoritePlacesStore
+import com.gogogo.appgo.data.GpsLogRepositoryProvider
 import com.gogogo.appgo.data.GpxAnalytics
 import com.gogogo.appgo.data.OfflineBasemapOption
 import com.gogogo.appgo.data.OfflineMapEstimator
 import com.gogogo.appgo.data.OfflineMapManager
+import com.gogogo.appgo.data.OfflineRouteCache
 import com.gogogo.appgo.data.TargetGuidanceStore
 import com.gogogo.appgo.domain.navigation.NavSessionStatus
 import com.gogogo.appgo.domain.navigation.NavTarget
@@ -64,6 +67,8 @@ import com.gogogo.appgo.domain.weather.WeatherLocationResult
 import com.gogogo.appgo.model.GpsTrackPoint
 import com.gogogo.appgo.ui.AppUiState
 import com.gogogo.appgo.ui.common.MapLibreTrackView
+import com.gogogo.appgo.ui.common.PlannerPin
+import com.gogogo.appgo.ui.common.PlannerPinRole
 import com.gogogo.appgo.ui.common.TrackMapBasemap
 import com.gogogo.appgo.ui.common.azimuthDirection
 import com.gogogo.appgo.ui.common.formatAltitude
@@ -99,8 +104,16 @@ fun NavigationScreen(
     val sem = appSemanticColors()
     val unitSystem = uiState.settings.unitSystem
     val savedTarget by TargetGuidanceStore.targetFlow.collectAsState()
+    val favorites by FavoritePlacesStore.placesFlow.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(context) { FavoritePlacesStore.load(context) }
+    var cachedRouteCount by remember { mutableIntStateOf(OfflineRouteCache.countCached(context)) }
     var selectedBasemap by rememberSaveable { mutableStateOf(TrackMapBasemap.OPENTOPO_HIKING) }
     var selectedProfile by rememberSaveable { mutableStateOf(BRouterProfile.HIKING_MOUNTAIN) }
+    var plannerMode by rememberSaveable { mutableStateOf(false) }
+    var plannerStart by remember { mutableStateOf<NavTarget?>(null) }
+    var plannerVias by remember { mutableStateOf<List<NavTarget?>>(emptyList()) }
+    var plannerEnd by remember { mutableStateOf<NavTarget?>(null) }
+    var activePlannerPickSlot by remember { mutableStateOf<PlannerSlot?>(null) }
     var headingUpEnabled by rememberSaveable { mutableStateOf(false) }
     var autoZoomEnabled by rememberSaveable { mutableStateOf(true) }
     var targetPickEnabled by rememberSaveable { mutableStateOf(false) }
@@ -158,13 +171,11 @@ fun NavigationScreen(
         )
     }
 
-    fun routeToTarget(target: NavTarget) {
-        val origin = currentLatLon
-        if (origin == null) {
-            destStatus = context.getString(R.string.nav_dest_no_gps)
-            destStatusIsError = true
-            return
-        }
+    fun routeWaypoints(
+        routeName: String,
+        waypoints: List<Pair<Double, Double>>,
+        fallbackTarget: NavTarget? = null,
+    ) {
         val activeProfile = selectedProfile
         val modeText = when (activeProfile) {
             BRouterProfile.CAR_FAST -> context.getString(R.string.nav_mode_drive)
@@ -175,26 +186,101 @@ fun NavigationScreen(
         destStatus = context.getString(R.string.map_snap_trail_loading)
         destStatusIsError = false
         scope.launch {
-            val res = BRouterClient.fetchRoute(
-                waypoints = listOf(origin, target.latitude to target.longitude),
+            val res = OfflineRouteCache.fetchWithCache(
+                context = context,
+                waypoints = waypoints,
                 profile = activeProfile,
             )
             routingBusy = false
-            res.onSuccess { pts ->
-                val name = target.name.ifBlank { context.getString(R.string.nav_target_pin_default) }
+            cachedRouteCount = OfflineRouteCache.countCached(context)
+            res.onSuccess { fetch ->
+                val pts = fetch.points
                 val travelMode = when (activeProfile) {
                     BRouterProfile.CAR_FAST -> NavTravelMode.DRIVE
                     BRouterProfile.FASTBIKE -> NavTravelMode.BIKE
                     else -> NavTravelMode.HIKE
                 }
-                onStartAdHocNavigation(name, pts, travelMode)
+                fallbackTarget?.let { TargetGuidanceStore.save(context, it) }
+                onStartAdHocNavigation(routeName, pts, travelMode)
                 searchResults = emptyList()
-                destStatus = context.getString(R.string.nav_dest_routed_mode_ok, modeText, name, pts.size)
+                destStatus = if (fetch.fromCache) {
+                    context.getString(R.string.nav_dest_routed_cache_ok, modeText, routeName, pts.size)
+                } else {
+                    context.getString(R.string.nav_dest_routed_mode_ok, modeText, routeName, pts.size)
+                }
                 destStatusIsError = false
                 fullScreenNavVisible = true
             }.onFailure { err ->
-                TargetGuidanceStore.save(context, target)
+                fallbackTarget?.let { TargetGuidanceStore.save(context, it) }
                 destStatus = context.getString(R.string.nav_dest_route_fallback, err.message ?: "")
+                destStatusIsError = true
+            }
+        }
+    }
+
+    fun routeToTarget(target: NavTarget) {
+        val origin = currentLatLon
+        if (origin == null) {
+            destStatus = context.getString(R.string.nav_dest_no_gps)
+            destStatusIsError = true
+            return
+        }
+        val name = target.name.ifBlank { context.getString(R.string.nav_target_pin_default) }
+        routeWaypoints(
+            routeName = name,
+            waypoints = listOf(origin, target.latitude to target.longitude),
+            fallbackTarget = target,
+        )
+    }
+
+    fun runPlannerRoute() {
+        val startCoord = plannerStart?.let { it.latitude to it.longitude } ?: currentLatLon
+        val endStop = plannerEnd
+        if (startCoord == null || endStop == null) {
+            destStatus = context.getString(R.string.nav_dest_no_gps)
+            destStatusIsError = true
+            return
+        }
+        val ordered = buildList {
+            add(startCoord)
+            plannerVias.filterNotNull().forEach { add(it.latitude to it.longitude) }
+            add(endStop.latitude to endStop.longitude)
+        }
+        val label = endStop.name.ifBlank { context.getString(R.string.nav_target_pin_default) }
+        routeWaypoints(routeName = label, waypoints = ordered, fallbackTarget = endStop)
+    }
+
+    val plannerPins = remember(plannerMode, plannerStart, plannerVias, plannerEnd) {
+        if (!plannerMode) emptyList()
+        else buildList {
+            plannerStart?.let { add(PlannerPin("起", it.latitude, it.longitude, PlannerPinRole.START)) }
+            plannerVias.forEachIndexed { idx, v ->
+                if (v != null) add(PlannerPin("经${idx + 1}", v.latitude, v.longitude, PlannerPinRole.VIA))
+            }
+            plannerEnd?.let { add(PlannerPin("终", it.latitude, it.longitude, PlannerPinRole.END)) }
+        }
+    }
+
+    fun saveActiveRouteAsGpx() {
+        val pts = uiState.referenceRoutePoints
+        if (pts.size < 2) return
+        scope.launch {
+            val stamp = java.time.LocalDateTime.now()
+                .format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd_HHmm"))
+            val rawName = uiState.referenceRouteFileName?.removeSuffix(".gpx")?.take(16).orEmpty().ifBlank { "规划路线" }
+            val fileName = "${rawName}_$stamp"
+            val nowMs = System.currentTimeMillis()
+            val stamped = pts.mapIndexed { idx, p -> p.copy(timestampMillis = nowMs + idx * 1000L) }
+            GpsLogRepositoryProvider.get(context).saveTrackAsNewFile(
+                desiredName = fileName,
+                trackName = fileName,
+                points = stamped,
+                waypoints = emptyList(),
+            ).onSuccess { saved ->
+                destStatus = context.getString(R.string.map_saved_planned_gpx, saved)
+                destStatusIsError = false
+            }.onFailure { err ->
+                destStatus = err.message ?: "Save failed"
                 destStatusIsError = true
             }
         }
@@ -319,6 +405,127 @@ fun NavigationScreen(
                         }
                     }
                 }
+                // Quick Nav vs Multi-stop Route Planner toggle + cache counter
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    listOf(false to R.string.nav_tab_quick, true to R.string.nav_tab_planner).forEach { (isPlan, strRes) ->
+                        val active = plannerMode == isPlan
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    plannerMode = isPlan
+                                    if (!isPlan) activePlannerPickSlot = null
+                                },
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (active) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceContainer,
+                        ) {
+                            Text(
+                                text = stringResource(strRes),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                color = if (active) MaterialTheme.colorScheme.onPrimaryContainer
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .padding(vertical = 6.dp)
+                                    .fillMaxWidth(),
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            )
+                        }
+                    }
+                    if (cachedRouteCount > 0) {
+                        Text(
+                            text = stringResource(R.string.nav_cache_count, cachedRouteCount),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+
+                // Favorites quick strip (always visible when user has saved places)
+                if (favorites.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        favorites.forEach { fav ->
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Text(
+                                        text = "★ ${fav.name}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.clickable {
+                                            val tgt = NavTarget(fav.name, fav.latitude, fav.longitude)
+                                            if (plannerMode) {
+                                                if (plannerEnd == null) plannerEnd = tgt
+                                                else if (plannerVias.size < 5) plannerVias = plannerVias + tgt
+                                                else plannerEnd = tgt
+                                            } else {
+                                                TargetGuidanceStore.save(context, tgt)
+                                                destStatus = context.getString(R.string.nav_dest_picked, fav.name)
+                                                destStatusIsError = false
+                                            }
+                                        },
+                                    )
+                                    Text(
+                                        text = "×",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .clickable { FavoritePlacesStore.remove(context, fav.id) }
+                                            .padding(horizontal = 3.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (plannerMode) {
+                    RoutePlannerCard(
+                        start = plannerStart,
+                        vias = plannerVias,
+                        end = plannerEnd,
+                        activePickSlot = activePlannerPickSlot,
+                        currentLatLon = currentLatLon,
+                        selectedModeLabel = selectedModeLabel,
+                        routingBusy = routingBusy,
+                        canSaveGpx = uiState.referenceRoutePoints.size >= 2,
+                        onSelectPickSlot = { slot ->
+                            activePlannerPickSlot = slot
+                            if (slot != null) targetPickEnabled = false
+                        },
+                        onUpdateStart = { plannerStart = it },
+                        onUpdateVia = { idx, t ->
+                            plannerVias = plannerVias.toMutableList().apply { if (idx in indices) set(idx, t) }
+                        },
+                        onAddVia = { if (plannerVias.size < 5) plannerVias = plannerVias + null },
+                        onRemoveVia = { idx ->
+                            plannerVias = plannerVias.toMutableList().apply { if (idx in indices) removeAt(idx) }
+                        },
+                        onGenerateRoute = { runPlannerRoute() },
+                        onSavePlannedGpx = { saveActiveRouteAsGpx() },
+                        onUpdateEnd = { plannerEnd = it },
+                    )
+                } else {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -378,18 +585,48 @@ fun NavigationScreen(
                                 val g = TargetGuidanceCalculator.compute(lat, lon, tgt, uiState.currentSpeedMps)
                                 " · ${formatDistance(g.distanceMeters, unitSystem)} · ${g.bearingDeg.toInt()}°${azimuthDirection(g.bearingDeg)}"
                             } ?: ""
-                            Text(
-                                "◆ $label$distTxt",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Button(
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    "◆ $label$distTxt",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    text = "★ ${stringResource(R.string.nav_fav_save_btn)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = sem.warn,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable {
+                                            FavoritePlacesStore.addOrUpdate(context, label, tgt.latitude, tgt.longitude)
+                                            destStatus = context.getString(R.string.nav_fav_saved, label)
+                                            destStatusIsError = false
+                                        }
+                                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                                )
+                                Text(
+                                    text = stringResource(R.string.nav_dest_btn_clear),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable { TargetGuidanceStore.clear(context) }
+                                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                                )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    modifier = Modifier.weight(1.3f),
                                     enabled = !routingBusy,
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 7.dp),
                                     onClick = { routeToTarget(tgt) },
                                 ) {
                                     Text(
@@ -402,20 +639,15 @@ fun NavigationScreen(
                                 }
                                 OutlinedButton(
                                     modifier = Modifier.weight(1f),
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 7.dp),
                                     onClick = { compassDialogVisible = true },
                                 ) {
                                     Text(stringResource(R.string.nav_dest_btn_compass), maxLines = 1)
                                 }
-                                OutlinedButton(
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                    onClick = { TargetGuidanceStore.clear(context) },
-                                ) {
-                                    Text(stringResource(R.string.nav_dest_btn_clear), maxLines = 1)
-                                }
                             }
                         }
                     }
+                }
                 }
                 if (destStatus.isNotBlank()) {
                     Text(
@@ -618,9 +850,10 @@ fun NavigationScreen(
                     rejoinPoint = nav?.rejoinPoint,
                     headingDegrees = uiState.azimuthDegree,
                     headingUpEnabled = headingUpEnabled,
-                    targetPoint = savedTarget?.let { it.latitude to it.longitude },
-                    targetPickEnabled = targetPickEnabled,
+                    targetPoint = if (plannerMode) null else savedTarget?.let { it.latitude to it.longitude },
+                    targetPickEnabled = targetPickEnabled || activePlannerPickSlot != null,
                     maneuvers = uiState.navManeuvers,
+                    plannerPins = plannerPins,
                     autoZoomEnabled = autoZoomEnabled,
                     desiredZoomLevel = desiredZoomLevel,
                     onMapPickTarget = { lat, lon ->
@@ -629,10 +862,26 @@ fun NavigationScreen(
                             latitude = lat,
                             longitude = lon,
                         )
-                        TargetGuidanceStore.save(context, picked)
-                        targetPickEnabled = false
-                        destStatus = context.getString(R.string.nav_dest_picked, picked.name)
-                        destStatusIsError = false
+                        val slot = activePlannerPickSlot
+                        if (slot != null) {
+                            when (slot) {
+                                PlannerSlot.Start -> plannerStart = picked
+                                is PlannerSlot.Via -> {
+                                    plannerVias = plannerVias.toMutableList().apply {
+                                        if (slot.index in indices) set(slot.index, picked)
+                                    }
+                                }
+                                PlannerSlot.End -> plannerEnd = picked
+                            }
+                            activePlannerPickSlot = null
+                            destStatus = context.getString(R.string.nav_dest_picked, picked.name)
+                            destStatusIsError = false
+                        } else {
+                            TargetGuidanceStore.save(context, picked)
+                            targetPickEnabled = false
+                            destStatus = context.getString(R.string.nav_dest_picked, picked.name)
+                            destStatusIsError = false
+                        }
                     },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -640,9 +889,13 @@ fun NavigationScreen(
                         .clip(RoundedCornerShape(12.dp)),
                 )
                 Text(
-                    stringResource(if (targetPickEnabled) R.string.nav_pick_map_hint else R.string.nav_map_hint),
+                    stringResource(
+                        if (targetPickEnabled || activePlannerPickSlot != null) R.string.nav_pick_map_hint
+                        else R.string.nav_map_hint
+                    ),
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (targetPickEnabled) sem.warn else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (targetPickEnabled || activePlannerPickSlot != null) sem.warn
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }

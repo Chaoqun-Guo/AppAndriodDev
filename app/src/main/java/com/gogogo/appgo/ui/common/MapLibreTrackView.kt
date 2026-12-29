@@ -174,6 +174,7 @@ fun MapLibreTrackView(
     targetPickEnabled: Boolean = false,
     onMapPickTarget: ((Double, Double) -> Unit)? = null,
     maneuvers: List<com.gogogo.appgo.domain.navigation.NavManeuver> = emptyList(),
+    plannerPins: List<PlannerPin> = emptyList(),
     autoZoomEnabled: Boolean = false,
     desiredZoomLevel: Double? = null,
 ) {
@@ -543,6 +544,14 @@ fun MapLibreTrackView(
                 cameraTick = cameraTick,
                 maxLabels = 12,
                 minSpacingDp = 56f,
+            )
+        }
+        if (plannerPins.isNotEmpty() && mapForLabels != null) {
+            PlannerPinOverlay(
+                map = mapForLabels,
+                mapView = mapView,
+                pins = plannerPins,
+                cameraTick = cameraTick,
             )
         }
         if (showControls) {
