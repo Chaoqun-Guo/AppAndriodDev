@@ -55,6 +55,7 @@ import com.gogogo.appgo.data.OfflineMapManager
 import com.gogogo.appgo.data.TargetGuidanceStore
 import com.gogogo.appgo.domain.navigation.NavSessionStatus
 import com.gogogo.appgo.domain.navigation.NavTarget
+import com.gogogo.appgo.domain.navigation.NavigationStateEngine
 import com.gogogo.appgo.domain.navigation.TargetGuidanceCalculator
 import com.gogogo.appgo.domain.navigation.TurnType
 import com.gogogo.appgo.domain.weather.OpenMeteoGeocodingClient
@@ -97,10 +98,22 @@ fun NavigationScreen(
     val unitSystem = uiState.settings.unitSystem
     val savedTarget by TargetGuidanceStore.targetFlow.collectAsState()
     var selectedBasemap by rememberSaveable { mutableStateOf(TrackMapBasemap.OPENTOPO_HIKING) }
+    var selectedProfile by rememberSaveable { mutableStateOf(BRouterProfile.HIKING_MOUNTAIN) }
     var headingUpEnabled by rememberSaveable { mutableStateOf(false) }
+    var autoZoomEnabled by rememberSaveable { mutableStateOf(true) }
     var targetPickEnabled by rememberSaveable { mutableStateOf(false) }
     var recenterTrigger by remember { mutableIntStateOf(0) }
+    var fullScreenNavVisible by remember { mutableStateOf(false) }
     var compassDialogVisible by remember { mutableStateOf(false) }
+
+    val primaryProfiles = remember {
+        listOf(BRouterProfile.HIKING_MOUNTAIN, BRouterProfile.FASTBIKE, BRouterProfile.CAR_FAST)
+    }
+    val selectedModeLabel = when (selectedProfile) {
+        BRouterProfile.CAR_FAST -> stringResource(R.string.nav_mode_drive)
+        BRouterProfile.FASTBIKE -> stringResource(R.string.nav_mode_bike)
+        else -> stringResource(R.string.nav_mode_hike)
+    }
 
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
@@ -134,6 +147,14 @@ fun NavigationScreen(
     val currentLatLon = if (uiState.currentLatitude != null && uiState.currentLongitude != null) {
         uiState.currentLatitude to uiState.currentLongitude
     } else null
+    val desiredZoomLevel = remember(nav?.distanceToNextManeuverMeters, uiState.currentSpeedMps, selectedProfile) {
+        NavigationStateEngine.computeAdaptiveZoom(
+            distanceToNextManeuverMeters = nav?.distanceToNextManeuverMeters,
+            speedMps = uiState.currentSpeedMps,
+            isDriving = selectedProfile == BRouterProfile.CAR_FAST,
+            isCycling = selectedProfile == BRouterProfile.FASTBIKE,
+        )
+    }
 
     fun routeToTarget(target: NavTarget) {
         val origin = currentLatLon
@@ -142,21 +163,28 @@ fun NavigationScreen(
             destStatusIsError = true
             return
         }
+        val activeProfile = selectedProfile
+        val modeText = when (activeProfile) {
+            BRouterProfile.CAR_FAST -> context.getString(R.string.nav_mode_drive)
+            BRouterProfile.FASTBIKE -> context.getString(R.string.nav_mode_bike)
+            else -> context.getString(R.string.nav_mode_hike)
+        }
         routingBusy = true
         destStatus = context.getString(R.string.map_snap_trail_loading)
         destStatusIsError = false
         scope.launch {
             val res = BRouterClient.fetchRoute(
                 waypoints = listOf(origin, target.latitude to target.longitude),
-                profile = BRouterProfile.HIKING_MOUNTAIN,
+                profile = activeProfile,
             )
             routingBusy = false
             res.onSuccess { pts ->
                 val name = target.name.ifBlank { context.getString(R.string.nav_target_pin_default) }
                 onStartAdHocNavigation(name, pts)
                 searchResults = emptyList()
-                destStatus = context.getString(R.string.nav_dest_routed_ok, name, pts.size)
+                destStatus = context.getString(R.string.nav_dest_routed_mode_ok, modeText, name, pts.size)
                 destStatusIsError = false
+                fullScreenNavVisible = true
             }.onFailure { err ->
                 TargetGuidanceStore.save(context, target)
                 destStatus = context.getString(R.string.nav_dest_route_fallback, err.message ?: "")
@@ -249,6 +277,41 @@ fun NavigationScreen(
                 modifier = Modifier.padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                // Transport mode selector (Hike / Bike / Drive)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    primaryProfiles.forEach { profile ->
+                        val active = selectedProfile == profile
+                        val label = when (profile) {
+                            BRouterProfile.CAR_FAST -> stringResource(R.string.nav_mode_drive)
+                            BRouterProfile.FASTBIKE -> stringResource(R.string.nav_mode_bike)
+                            else -> stringResource(R.string.nav_mode_hike)
+                        }
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { selectedProfile = profile },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (active) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.surfaceContainer,
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                color = if (active) MaterialTheme.colorScheme.onPrimary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .padding(vertical = 8.dp)
+                                    .fillMaxWidth(),
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            )
+                        }
+                    }
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -322,7 +385,13 @@ fun NavigationScreen(
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                                     onClick = { routeToTarget(tgt) },
                                 ) {
-                                    Text(stringResource(if (routingBusy) R.string.map_snap_trail_loading else R.string.nav_dest_btn_route), maxLines = 1)
+                                    Text(
+                                        stringResource(
+                                            if (routingBusy) R.string.map_snap_trail_loading else R.string.nav_dest_btn_start_mode,
+                                            selectedModeLabel,
+                                        ),
+                                        maxLines = 1,
+                                    )
                                 }
                                 OutlinedButton(
                                     modifier = Modifier.weight(1f),
@@ -398,7 +467,7 @@ fun NavigationScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
-                    .clickable { compassDialogVisible = true },
+                    .clickable { fullScreenNavVisible = true },
                 shape = RoundedCornerShape(14.dp),
                 color = bannerBg,
             ) {
@@ -421,7 +490,7 @@ fun NavigationScreen(
                         }
                     }
                     Text(
-                        stringResource(R.string.nav_compass_open_chip),
+                        stringResource(R.string.nav_open_fullscreen),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = bannerFg,
@@ -430,17 +499,36 @@ fun NavigationScreen(
             }
         }
 
-        // Quick action row (always visible — 1 tap to compass or track-back)
+        // Quick action row (always visible — 1 tap to full-screen nav, compass, or track-back)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Button(
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
-                onClick = { compassDialogVisible = true },
-            ) {
-                Text(stringResource(R.string.nav_compass_open_chip), maxLines = 1)
+            if (hasRoute) {
+                Button(
+                    modifier = Modifier.weight(1.2f),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                    onClick = { fullScreenNavVisible = true },
+                ) {
+                    Text(stringResource(R.string.nav_open_fullscreen), maxLines = 1)
+                }
+            }
+            if (hasRoute) {
+                OutlinedButton(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                    onClick = { compassDialogVisible = true },
+                ) {
+                    Text(stringResource(R.string.nav_compass_open_chip), maxLines = 1)
+                }
+            } else {
+                Button(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                    onClick = { compassDialogVisible = true },
+                ) {
+                    Text(stringResource(R.string.nav_compass_open_chip), maxLines = 1)
+                }
             }
             OutlinedButton(
                 modifier = Modifier.weight(1f),
@@ -488,6 +576,12 @@ fun NavigationScreen(
                         else AssistChipDefaults.assistChipBorder(enabled = true),
                     )
                     AssistChip(
+                        onClick = { autoZoomEnabled = !autoZoomEnabled },
+                        label = { Text(stringResource(if (autoZoomEnabled) R.string.nav_auto_zoom_on else R.string.nav_auto_zoom_off)) },
+                        border = if (autoZoomEnabled) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                        else AssistChipDefaults.assistChipBorder(enabled = true),
+                    )
+                    AssistChip(
                         onClick = { recenterTrigger += 1 },
                         label = { Text(stringResource(R.string.rec_map_recenter)) },
                     )
@@ -519,6 +613,9 @@ fun NavigationScreen(
                     headingUpEnabled = headingUpEnabled,
                     targetPoint = savedTarget?.let { it.latitude to it.longitude },
                     targetPickEnabled = targetPickEnabled,
+                    maneuvers = uiState.navManeuvers,
+                    autoZoomEnabled = autoZoomEnabled,
+                    desiredZoomLevel = desiredZoomLevel,
                     onMapPickTarget = { lat, lon ->
                         val picked = NavTarget(
                             name = String.format(Locale.US, "%.4f, %.4f", lat, lon),
@@ -532,7 +629,7 @@ fun NavigationScreen(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(320.dp)
+                        .height(390.dp)
                         .clip(RoundedCornerShape(12.dp)),
                 )
                 Text(
@@ -610,72 +707,23 @@ fun NavigationScreen(
             }
         }
 
-        // One-tap local GPX route picker
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-            elevation = CardDefaults.cardElevation(defaultElevation = AppDimensions.TonalCard),
-        ) {
-            Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    stringResource(R.string.nav_picker_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                val files = uiState.gpsLogFiles.take(12)
-                if (files.isEmpty()) {
-                    Text(
-                        stringResource(R.string.nav_picker_empty),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else {
-                    files.forEachIndexed { idx, item ->
-                        val active = uiState.referenceRouteFileName == item.name
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable { onSelectReferenceRoute(item.name) }
-                                .padding(horizontal = 8.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    item.name.removeSuffix(".gpx"),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    "${item.sizeBytes / 1024} KB",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Text(
-                                if (active) stringResource(R.string.nav_picker_active)
-                                else stringResource(R.string.nav_picker_load),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (active) sem.safe else MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                        if (idx < files.lastIndex) {
-                            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
-                        }
-                    }
-                }
-            }
-        }
         Spacer(modifier = Modifier.height(10.dp))
+    }
+
+    if (fullScreenNavVisible) {
+        NavigationFullScreenHud(
+            uiState = uiState,
+            basemap = selectedBasemap,
+            profile = selectedProfile,
+            headingUpEnabled = headingUpEnabled,
+            autoZoomEnabled = autoZoomEnabled,
+            savedTarget = savedTarget,
+            onToggleHeadingUp = { headingUpEnabled = !headingUpEnabled },
+            onToggleAutoZoom = { autoZoomEnabled = !autoZoomEnabled },
+            onOpenCompass = { compassDialogVisible = true },
+            onStopNavigation = onClearReferenceRoute,
+            onDismiss = { fullScreenNavVisible = false },
+        )
     }
 
     if (compassDialogVisible) {

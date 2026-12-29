@@ -513,7 +513,7 @@
     <string name="nav_compass_stop">结束导航</string>
     <string name="nav_navigate">导航</string>
     <string name="nav_screen_title">户外导航</string>
-    <string name="nav_screen_subtitle_idle">选择本地 GPX 路线、划线贴合步道或开启全屏罗盘</string>
+    <string name="nav_screen_subtitle_idle">搜索目的地、地图选点或切换徒步/骑行/驾车全屏导航</string>
     <string name="nav_screen_status_idle">待机</string>
     <string name="nav_action_trackback">原路返航</string>
     <string name="nav_map_hint">提示：右侧可开启划线，点 ≥2 点后支持 BRouter「步道贴合」并存为 GPX 导航</string>
@@ -538,6 +538,15 @@
     <string name="nav_pick_map">选点导航</string>
     <string name="nav_pick_map_on">点选模式中</string>
     <string name="nav_pick_map_hint">请点击地图任意位置作为导航目的地</string>
+    <string name="nav_mode_hike">徒步</string>
+    <string name="nav_mode_bike">骑行</string>
+    <string name="nav_mode_drive">驾车</string>
+    <string name="nav_open_fullscreen">全屏导航</string>
+    <string name="nav_exit_fullscreen">退出全屏</string>
+    <string name="nav_auto_zoom_on">自适应缩放</string>
+    <string name="nav_auto_zoom_off">固定缩放</string>
+    <string name="nav_dest_routed_mode_ok">已规划%1$s路线前往「%2$s」（%3$d 点）</string>
+    <string name="nav_dest_btn_start_mode">开始%1$s导航</string>
     <string name="map_source_online">在线地图</string>
     <string name="map_source_offline">离线缓存</string>
     <string name="om_start_concurrent">开始下载（并发 %1$d/%2$d）</string>

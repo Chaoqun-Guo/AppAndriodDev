@@ -226,5 +226,30 @@ class NavigationStateEngine {
         const val HYSTERESIS_RECOVER_FACTOR = 0.7
         const val STREAK_REQUIRED = 2
         const val OFF_ROUTE_COOLDOWN_MS = 30_000L
+
+        /**
+         * Computes an adaptive MapLibre zoom level based on upcoming turn proximity
+         * and current travel speed / transport mode.
+         */
+        fun computeAdaptiveZoom(
+            distanceToNextManeuverMeters: Double?,
+            speedMps: Double?,
+            isDriving: Boolean = false,
+            isCycling: Boolean = false,
+        ): Double {
+            if (distanceToNextManeuverMeters != null && distanceToNextManeuverMeters.isFinite()) {
+                when {
+                    distanceToNextManeuverMeters <= 80.0 -> return 17.0
+                    distanceToNextManeuverMeters <= 220.0 -> return 16.0
+                }
+            }
+            val spd = speedMps?.takeIf { it.isFinite() && it >= 0.0 } ?: 0.0
+            return when {
+                spd >= 20.0 -> 12.8
+                isDriving || spd >= 10.0 -> 13.6
+                isCycling || spd >= 4.0 -> 14.6
+                else -> 15.5
+            }
+        }
     }
 }

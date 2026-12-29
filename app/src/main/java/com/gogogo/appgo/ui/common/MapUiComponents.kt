@@ -197,3 +197,77 @@ fun ContourLabelOverlay(
         }
     }
 }
+
+/**
+ * Projected Compose text badges anchored at key navigation maneuver nodes (turns, waypoints, arrival).
+ * Uses screen projection instead of remote MapLibre glyph stacks so Chinese labels remain crisp offline
+ * across every raster and vector basemap.
+ */
+@Composable
+fun ManeuverLabelOverlay(
+    map: MapLibreMap,
+    mapView: MapView,
+    maneuvers: List<com.gogogo.appgo.domain.navigation.NavManeuver>,
+    cameraTick: Int,
+    maxLabels: Int = 12,
+    minSpacingDp: Float = 56f,
+) {
+    if (cameraTick < 0 || maneuvers.isEmpty() || mapView.width <= 0 || mapView.height <= 0) return
+    val density = LocalDensity.current
+    val sem = appSemanticColors()
+    val minDistPx = with(density) { minSpacingDp.dp.toPx() }
+    val halfW = with(density) { 28.dp.toPx() }
+    val chipH = with(density) { 22.dp.toPx() }
+    val placedScreen = ArrayList<Pair<Float, Float>>(maxLabels)
+
+    var count = 0
+    for (m in maneuvers) {
+        if (m.type == com.gogogo.appgo.domain.navigation.TurnType.DEPART) continue
+        if (count >= maxLabels) break
+        val pt = runCatching {
+            map.projection.toScreenLocation(LatLng(m.latitude, m.longitude))
+        }.getOrNull() ?: continue
+        if (pt.x > 24 && pt.y > 24 && pt.x < mapView.width - 24 && pt.y < mapView.height - 24) {
+            val collides = placedScreen.any { (px, py) -> hypot(px - pt.x, py - pt.y) < minDistPx }
+            if (!collides) {
+                placedScreen.add(pt.x to pt.y)
+                count++
+                val glyph = when (m.type) {
+                    com.gogogo.appgo.domain.navigation.TurnType.TURN_LEFT -> "↰"
+                    com.gogogo.appgo.domain.navigation.TurnType.SHARP_LEFT -> "↺"
+                    com.gogogo.appgo.domain.navigation.TurnType.SLIGHT_LEFT -> "↖"
+                    com.gogogo.appgo.domain.navigation.TurnType.TURN_RIGHT -> "↱"
+                    com.gogogo.appgo.domain.navigation.TurnType.SHARP_RIGHT -> "↻"
+                    com.gogogo.appgo.domain.navigation.TurnType.SLIGHT_RIGHT -> "↗"
+                    com.gogogo.appgo.domain.navigation.TurnType.U_TURN -> "↷"
+                    com.gogogo.appgo.domain.navigation.TurnType.WAYPOINT -> "◆"
+                    com.gogogo.appgo.domain.navigation.TurnType.ARRIVE -> "⚑"
+                    else -> "↑"
+                }
+                val bgColor = when (m.type) {
+                    com.gogogo.appgo.domain.navigation.TurnType.ARRIVE -> sem.safe.copy(alpha = 0.94f)
+                    com.gogogo.appgo.domain.navigation.TurnType.WAYPOINT -> sem.warn.copy(alpha = 0.94f)
+                    else -> Color(0xFF0F172A).copy(alpha = 0.86f)
+                }
+                val shortLabel = m.instruction.take(8)
+                Surface(
+                    modifier = Modifier.offset {
+                        IntOffset((pt.x - halfW).roundToInt(), (pt.y - chipH - 6f).roundToInt())
+                    },
+                    shape = RoundedCornerShape(999.dp),
+                    color = bgColor,
+                    shadowElevation = 3.dp,
+                ) {
+                    Text(
+                        text = "$glyph $shortLabel",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+            }
+        }
+    }
+}

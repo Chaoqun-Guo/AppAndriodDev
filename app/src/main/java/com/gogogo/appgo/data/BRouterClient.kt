@@ -12,9 +12,11 @@ import java.util.Locale
 import javax.net.ssl.HttpsURLConnection
 
 enum class BRouterProfile(val id: String, val label: String) {
-    HIKING_MOUNTAIN("hiking-mountain", "山地徒步"),
-    TREKKING("trekking", "综合骑行/徒步"),
-    SHORTEST("shortest", "最短距离"),
+    HIKING_MOUNTAIN("hiking-mountain", "徒步"),
+    FASTBIKE("fastbike", "骑行"),
+    CAR_FAST("car-fast", "驾车"),
+    TREKKING("trekking", "郊游"),
+    SHORTEST("shortest", "最短"),
 }
 
 /**

@@ -173,6 +173,9 @@ fun MapLibreTrackView(
     targetPoint: Pair<Double, Double>? = null,
     targetPickEnabled: Boolean = false,
     onMapPickTarget: ((Double, Double) -> Unit)? = null,
+    maneuvers: List<com.gogogo.appgo.domain.navigation.NavManeuver> = emptyList(),
+    autoZoomEnabled: Boolean = false,
+    desiredZoomLevel: Double? = null,
 ) {
     val context = LocalContext.current
     var contoursVisible by remember(showOfflineContours) { mutableStateOf(showOfflineContours) }
@@ -460,6 +463,19 @@ fun MapLibreTrackView(
         }
     }
 
+    LaunchedEffect(mapInstance, autoZoomEnabled, desiredZoomLevel, currentLocation) {
+        val map = mapInstance ?: return@LaunchedEffect
+        val targetZoom = desiredZoomLevel?.takeIf { it.isFinite() } ?: return@LaunchedEffect
+        if (!autoZoomEnabled) return@LaunchedEffect
+        if (kotlin.math.abs(map.cameraPosition.zoom - targetZoom) < 0.45) return@LaunchedEffect
+        val builder = org.maplibre.android.camera.CameraPosition.Builder(map.cameraPosition)
+            .zoom(targetZoom)
+        currentLocation?.let { (lat, lon) ->
+            builder.target(LatLng(lat, lon))
+        }
+        map.animateCamera(CameraUpdateFactory.newCameraPosition(builder.build()), 450)
+    }
+
     var lastAppliedBearing by remember { mutableStateOf<Float?>(null) }
     LaunchedEffect(mapInstance, headingUpEnabled, headingDegrees) {
         val map = mapInstance ?: return@LaunchedEffect
@@ -517,6 +533,16 @@ fun MapLibreTrackView(
                 cameraTick = cameraTick,
                 maxLabels = 24,
                 minSpacingDp = 42f,
+            )
+        }
+        if (maneuvers.isNotEmpty() && mapForLabels != null) {
+            ManeuverLabelOverlay(
+                map = mapForLabels,
+                mapView = mapView,
+                maneuvers = maneuvers,
+                cameraTick = cameraTick,
+                maxLabels = 12,
+                minSpacingDp = 56f,
             )
         }
         if (showControls) {

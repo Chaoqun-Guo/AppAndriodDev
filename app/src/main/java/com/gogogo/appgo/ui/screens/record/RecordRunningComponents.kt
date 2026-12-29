@@ -665,6 +665,7 @@ internal fun RecordRunningLayout(
                 rejoinPoint = uiState.navSnapshot?.rejoinPoint,
                 headingDegrees = uiState.azimuthDegree,
                 headingUpEnabled = headingUpEnabled,
+                maneuvers = uiState.navManeuvers,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(280.dp)

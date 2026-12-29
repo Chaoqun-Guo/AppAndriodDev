@@ -1,0 +1,459 @@
+package com.gogogo.appgo.ui.screens.navigation
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.gogogo.appgo.R
+import com.gogogo.appgo.data.BRouterProfile
+import com.gogogo.appgo.data.GpxAnalytics
+import com.gogogo.appgo.domain.navigation.NavSessionStatus
+import com.gogogo.appgo.domain.navigation.NavTarget
+import com.gogogo.appgo.domain.navigation.NavigationStateEngine
+import com.gogogo.appgo.domain.navigation.TurnType
+import com.gogogo.appgo.ui.AppUiState
+import com.gogogo.appgo.ui.common.MapLibreTrackView
+import com.gogogo.appgo.ui.common.TrackMapBasemap
+import com.gogogo.appgo.ui.common.azimuthDirection
+import com.gogogo.appgo.ui.common.formatAltitude
+import com.gogogo.appgo.ui.common.formatDistance
+import com.gogogo.appgo.ui.theme.appSemanticColors
+import kotlin.math.roundToInt
+
+/**
+ * Edge-to-edge full-screen map navigation HUD with floating turn banner, adaptive auto-zoom,
+ * projected maneuver callout labels, speed/heading badge, quick controls, and bottom telemetry dock.
+ */
+@Composable
+fun NavigationFullScreenHud(
+    uiState: AppUiState,
+    basemap: TrackMapBasemap,
+    profile: BRouterProfile,
+    headingUpEnabled: Boolean,
+    autoZoomEnabled: Boolean,
+    savedTarget: NavTarget?,
+    onToggleHeadingUp: () -> Unit,
+    onToggleAutoZoom: () -> Unit,
+    onOpenCompass: () -> Unit,
+    onStopNavigation: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sem = appSemanticColors()
+    val unitSystem = uiState.settings.unitSystem
+    val nav = uiState.navSnapshot
+    val status = nav?.status ?: NavSessionStatus.IDLE
+    val isOff = status == NavSessionStatus.OFF_ROUTE
+    val isArr = status == NavSessionStatus.ARRIVED
+    var recenterTrigger by remember { mutableIntStateOf(0) }
+
+    val currentLatLon = if (uiState.currentLatitude != null && uiState.currentLongitude != null) {
+        uiState.currentLatitude to uiState.currentLongitude
+    } else null
+
+    val isDriving = profile == BRouterProfile.CAR_FAST
+    val isCycling = profile == BRouterProfile.FASTBIKE
+    val desiredZoom = remember(nav?.distanceToNextManeuverMeters, uiState.currentSpeedMps, profile) {
+        NavigationStateEngine.computeAdaptiveZoom(
+            distanceToNextManeuverMeters = nav?.distanceToNextManeuverMeters,
+            speedMps = uiState.currentSpeedMps,
+            isDriving = isDriving,
+            isCycling = isCycling,
+        )
+    }
+
+    val bannerBg = when {
+        isOff -> sem.danger
+        isArr -> sem.safe
+        else -> Color(0xFF0F172A).copy(alpha = 0.94f)
+    }
+    val turnGlyph = when {
+        isOff -> "↺"
+        isArr -> "⚑"
+        else -> when (nav?.nextManeuver?.type) {
+            TurnType.TURN_LEFT -> "↰"
+            TurnType.SHARP_LEFT -> "↺"
+            TurnType.SLIGHT_LEFT -> "↖"
+            TurnType.TURN_RIGHT -> "↱"
+            TurnType.SHARP_RIGHT -> "↻"
+            TurnType.SLIGHT_RIGHT -> "↗"
+            TurnType.U_TURN -> "↷"
+            TurnType.WAYPOINT -> "◆"
+            TurnType.ARRIVE -> "⚑"
+            else -> "↑"
+        }
+    }
+    val modeLabel = when (profile) {
+        BRouterProfile.CAR_FAST -> stringResource(R.string.nav_mode_drive)
+        BRouterProfile.FASTBIKE -> stringResource(R.string.nav_mode_bike)
+        else -> stringResource(R.string.nav_mode_hike)
+    }
+    val headline = when {
+        isOff -> stringResource(
+            R.string.nav_hud_off_route,
+            formatDistance(nav?.offRouteDistanceMeters ?: 0.0, unitSystem),
+            nav?.bearingToTargetDeg?.let { azimuthDirection(it) } ?: "--",
+        )
+        isArr -> stringResource(R.string.nav_hud_arrived)
+        nav != null && nav.status != NavSessionStatus.IDLE -> stringResource(
+            R.string.nav_hud_next_turn,
+            formatDistance(nav.distanceToNextManeuverMeters ?: 0.0, unitSystem),
+            nav.nextManeuver?.instruction ?: stringResource(R.string.nav_hud_continue),
+        )
+        savedTarget != null -> savedTarget.name.ifBlank { stringResource(R.string.nav_target_pin_default) }
+        else -> stringResource(R.string.nav_screen_title)
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            // Edge-to-edge live MapLibre surface
+            MapLibreTrackView(
+                points = uiState.gpsLogLivePoints,
+                basemap = basemap,
+                referencePoints = uiState.referenceRoutePoints,
+                waypoints = uiState.referenceRouteWaypoints.ifEmpty { uiState.gpsLogLiveWaypoints },
+                currentLocation = currentLatLon,
+                autoFollowCamera = true,
+                recenterTrigger = recenterTrigger,
+                showControls = false,
+                showOfflineContours = true,
+                offlineRegionsKey = uiState.offlineRegions.map { it.id },
+                rejoinPoint = nav?.rejoinPoint,
+                headingDegrees = uiState.azimuthDegree,
+                headingUpEnabled = headingUpEnabled,
+                targetPoint = savedTarget?.let { it.latitude to it.longitude },
+                maneuvers = uiState.navManeuvers,
+                autoZoomEnabled = autoZoomEnabled,
+                desiredZoomLevel = desiredZoom,
+                modifier = Modifier.fillMaxSize(),
+            )
+
+            // Subtle top scrim so system status bar icons remain legible over map tiles
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .height(84.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                                MaterialTheme.colorScheme.surface.copy(alpha = 0.40f),
+                                Color.Transparent,
+                            )
+                        )
+                    )
+            )
+
+            // Floating Top Turn-by-Turn Banner + live heading/speed pill
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    color = bannerBg,
+                    shadowElevation = 6.dp,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = Color.White.copy(alpha = 0.16f),
+                        ) {
+                            Text(
+                                text = turnGlyph,
+                                fontSize = 30.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = Color.White.copy(alpha = 0.20f),
+                                ) {
+                                    Text(
+                                        text = modeLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                    )
+                                }
+                                if (autoZoomEnabled) {
+                                    Text(
+                                        text = "Z${"%.1f".format(desiredZoom)}",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                        color = Color.White.copy(alpha = 0.78f),
+                                    )
+                                }
+                            }
+                            Text(
+                                text = headline,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = Color.White.copy(alpha = 0.18f),
+                            modifier = Modifier.clickable { onDismiss() },
+                        ) {
+                            Text(
+                                text = stringResource(R.string.nav_exit_fullscreen),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            )
+                        }
+                    }
+                }
+
+                // Compact live telemetry pill (heading + speed)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    uiState.azimuthDegree?.takeIf { it.isFinite() }?.let { deg ->
+                        val norm = ((deg % 360f) + 360f) % 360f
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
+                            shadowElevation = 3.dp,
+                        ) {
+                            Text(
+                                text = "${norm.roundToInt()}° ${azimuthDirection(norm)}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            )
+                        }
+                    }
+                    uiState.currentSpeedMps?.takeIf { it.isFinite() && it >= 0.0 }?.let { spd ->
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
+                            shadowElevation = 3.dp,
+                        ) {
+                            Text(
+                                text = "${"%.1f".format(spd * 3.6)} km/h",
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Floating Right Quick Controls
+            Column(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalAlignment = Alignment.End,
+            ) {
+                HudQuickChip(
+                    label = stringResource(if (headingUpEnabled) R.string.rec_map_heading_up else R.string.rec_map_north_up),
+                    active = headingUpEnabled,
+                    onClick = onToggleHeadingUp,
+                )
+                HudQuickChip(
+                    label = stringResource(if (autoZoomEnabled) R.string.nav_auto_zoom_on else R.string.nav_auto_zoom_off),
+                    active = autoZoomEnabled,
+                    onClick = onToggleAutoZoom,
+                )
+                HudQuickChip(
+                    label = stringResource(R.string.rec_map_recenter),
+                    active = false,
+                    onClick = { recenterTrigger += 1 },
+                )
+                HudQuickChip(
+                    label = stringResource(R.string.nav_dest_btn_compass),
+                    active = false,
+                    onClick = onOpenCompass,
+                )
+            }
+
+            // Floating Bottom Glass Telemetry Dock
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                shadowElevation = 8.dp,
+                tonalElevation = 4.dp,
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    val prog = uiState.routeProgress
+                    if (prog != null) {
+                        LinearProgressIndicator(
+                            progress = { prog.progressFraction.coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth(),
+                            gapSize = 0.dp,
+                            drawStopIndicator = {},
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                        ) {
+                            HudMetric(
+                                label = stringResource(R.string.rec_ref_rem_dist),
+                                value = formatDistance(prog.remainingDistanceMeters, unitSystem),
+                            )
+                            if (!isDriving) {
+                                HudMetric(
+                                    label = stringResource(R.string.rec_ref_rem_gain),
+                                    value = formatAltitude(prog.remainingElevationGainMeters, unitSystem),
+                                )
+                            } else {
+                                HudMetric(
+                                    label = stringResource(R.string.rec_ref_progress),
+                                    value = "${(prog.progressFraction * 100f).toInt().coerceIn(0, 100)}%",
+                                )
+                            }
+                            HudMetric(
+                                label = stringResource(R.string.rec_ref_rem_eta),
+                                value = prog.estimatedRemainingSeconds?.let { GpxAnalytics.formatCompactDuration(it) } ?: "--",
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedButton(
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(vertical = 8.dp),
+                            onClick = onDismiss,
+                        ) {
+                            Text(stringResource(R.string.nav_exit_fullscreen), maxLines = 1)
+                        }
+                        Spacer(modifier = Modifier.width(2.dp))
+                        Button(
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(vertical = 8.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = sem.danger),
+                            onClick = {
+                                onStopNavigation()
+                                onDismiss()
+                            },
+                        ) {
+                            Text(stringResource(R.string.nav_compass_stop), color = Color.White, maxLines = 1)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HudQuickChip(
+    label: String,
+    active: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.clickable { onClick() },
+        shape = RoundedCornerShape(999.dp),
+        color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+        border = if (active) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shadowElevation = 4.dp,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+        )
+    }
+}
+
+@Composable
+private fun HudMetric(label: String, value: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}

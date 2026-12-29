@@ -513,7 +513,7 @@
     <string name="nav_compass_stop">Stop Nav</string>
     <string name="nav_navigate">Navigate</string>
     <string name="nav_screen_title">Outdoor Navigation</string>
-    <string name="nav_screen_subtitle_idle">Pick a local GPX route, snap trails, or launch compass mode</string>
+    <string name="nav_screen_subtitle_idle">Search, tap the map, or launch hike / bike / drive navigation</string>
     <string name="nav_screen_status_idle">Idle</string>
     <string name="nav_action_trackback">Track Back</string>
     <string name="nav_map_hint">Tip: Use the draw tool on the right (≥2 pts) to snap trails via BRouter and save as GPX</string>
@@ -538,6 +538,15 @@
     <string name="nav_pick_map">Pick on Map</string>
     <string name="nav_pick_map_on">Tap Map Now</string>
     <string name="nav_pick_map_hint">Tap anywhere on the map to set your navigation destination</string>
+    <string name="nav_mode_hike">Hike</string>
+    <string name="nav_mode_bike">Bike</string>
+    <string name="nav_mode_drive">Drive</string>
+    <string name="nav_open_fullscreen">Full Screen</string>
+    <string name="nav_exit_fullscreen">Exit</string>
+    <string name="nav_auto_zoom_on">Auto Zoom</string>
+    <string name="nav_auto_zoom_off">Manual Zoom</string>
+    <string name="nav_dest_routed_mode_ok">%1$s route ready to %2$s (%3$d pts)</string>
+    <string name="nav_dest_btn_start_mode">Go (%1$s)</string>
     <string name="map_source_online">Online</string>
     <string name="map_source_offline">Offline Cache</string>
     <string name="om_start_concurrent">Download (%1$d/%2$d active)</string>

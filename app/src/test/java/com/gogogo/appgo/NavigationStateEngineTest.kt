@@ -68,4 +68,14 @@ class NavigationStateEngineTest {
         val arr2 = engine.update(39.9510, 116.30158, nowMillis = 6000L)
         assertNull(arr2.voicePromptToSpeak)
     }
+
+    @Test
+    fun computeAdaptiveZoom_scalesByTurnDistanceAndMode() {
+        assertEquals(17.0, NavigationStateEngine.computeAdaptiveZoom(50.0, 12.0, isDriving = true), 1e-6)
+        assertEquals(16.0, NavigationStateEngine.computeAdaptiveZoom(180.0, 12.0, isDriving = true), 1e-6)
+        assertEquals(15.5, NavigationStateEngine.computeAdaptiveZoom(600.0, 1.2), 1e-6)
+        assertEquals(14.6, NavigationStateEngine.computeAdaptiveZoom(600.0, 5.5, isCycling = true), 1e-6)
+        assertEquals(13.6, NavigationStateEngine.computeAdaptiveZoom(900.0, 12.0, isDriving = true), 1e-6)
+        assertEquals(12.8, NavigationStateEngine.computeAdaptiveZoom(2000.0, 25.0, isDriving = true), 1e-6)
+    }
 }
