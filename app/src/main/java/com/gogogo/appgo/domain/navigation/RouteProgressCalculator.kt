@@ -27,19 +27,11 @@ object RouteProgressCalculator {
         currentLat: Double,
         currentLon: Double,
         referencePoints: List<GpsTrackPoint>,
+        lastMatchedIndex: Int? = null,
     ): RouteProgress? {
         if (referencePoints.size < 2) return null
 
-        var closestIdx = 0
-        var bestDist = Double.MAX_VALUE
-        for (i in referencePoints.indices) {
-            val pt = referencePoints[i]
-            val d = ReplayDomain.haversineMeters(currentLat, currentLon, pt.latitude, pt.longitude)
-            if (d < bestDist) {
-                bestDist = d
-                closestIdx = i
-            }
-        }
+        val closestIdx = findMatchedIndex(currentLat, currentLon, referencePoints, lastMatchedIndex)
 
         var completedDist = 0.0
         var remainingDist = 0.0
@@ -84,5 +76,43 @@ object RouteProgressCalculator {
             remainingElevationGainMeters = remainingGain,
             estimatedRemainingSeconds = etaSec,
         )
+    }
+
+    /**
+     * Prefers a local forward search window around [lastMatchedIndex] so out-and-back
+     * or figure-8 trails do not jump backwards across intersecting segments.
+     */
+    private fun findMatchedIndex(
+        currentLat: Double,
+        currentLon: Double,
+        referencePoints: List<GpsTrackPoint>,
+        lastMatchedIndex: Int?,
+    ): Int {
+        if (lastMatchedIndex != null && lastMatchedIndex in referencePoints.indices) {
+            val lo = (lastMatchedIndex - 3).coerceAtLeast(0)
+            val hi = (lastMatchedIndex + 25).coerceAtMost(referencePoints.lastIndex)
+            var winIdx: Int = lastMatchedIndex
+            var winDist = Double.MAX_VALUE
+            for (i in lo..hi) {
+                val pt = referencePoints[i]
+                val d = ReplayDomain.haversineMeters(currentLat, currentLon, pt.latitude, pt.longitude)
+                if (d < winDist) {
+                    winDist = d
+                    winIdx = i
+                }
+            }
+            if (winDist <= 80.0) return winIdx
+        }
+        var bestIdx = 0
+        var bestDist = Double.MAX_VALUE
+        for (i in referencePoints.indices) {
+            val pt = referencePoints[i]
+            val d = ReplayDomain.haversineMeters(currentLat, currentLon, pt.latitude, pt.longitude)
+            if (d < bestDist) {
+                bestDist = d
+                bestIdx = i
+            }
+        }
+        return bestIdx
     }
 }
