@@ -191,6 +191,7 @@ data class AppUiState(
     val offRouteThresholdMeters: Int = 20,
     val offRouteDistanceMeters: Double? = null,
     val routeProgress: RouteProgress? = null,
+    val navSnapshot: com.gogogo.appgo.domain.navigation.NavigationSnapshot? = null,
     val isOffRoute: Boolean = false,
     val offRouteAlertEnabled: Boolean = true,
     val batteryPercent: Int? = null,

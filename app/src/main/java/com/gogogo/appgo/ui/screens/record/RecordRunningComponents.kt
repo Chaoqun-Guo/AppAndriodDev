@@ -161,6 +161,77 @@ internal fun ReferenceRouteDrawer(
         expanded = expanded,
         onToggle = onToggle,
     ) {
+        uiState.navSnapshot?.let { nav ->
+            if (nav.status != com.gogogo.appgo.domain.navigation.NavSessionStatus.IDLE) {
+                val sem = appSemanticColors()
+                val isOff = nav.status == com.gogogo.appgo.domain.navigation.NavSessionStatus.OFF_ROUTE
+                val isArr = nav.status == com.gogogo.appgo.domain.navigation.NavSessionStatus.ARRIVED
+                val bg = when {
+                    isOff -> sem.dangerBg
+                    isArr -> sem.safeBg
+                    else -> MaterialTheme.colorScheme.primaryContainer
+                }
+                val fg = when {
+                    isOff -> sem.danger
+                    isArr -> sem.safe
+                    else -> MaterialTheme.colorScheme.onPrimaryContainer
+                }
+                val turnGlyph = when {
+                    isOff -> "↺"
+                    isArr -> "⚑"
+                    else -> when (nav.nextManeuver?.type) {
+                        com.gogogo.appgo.domain.navigation.TurnType.TURN_LEFT -> "↰"
+                        com.gogogo.appgo.domain.navigation.TurnType.SHARP_LEFT -> "↺"
+                        com.gogogo.appgo.domain.navigation.TurnType.SLIGHT_LEFT -> "↖"
+                        com.gogogo.appgo.domain.navigation.TurnType.TURN_RIGHT -> "↱"
+                        com.gogogo.appgo.domain.navigation.TurnType.SHARP_RIGHT -> "↻"
+                        com.gogogo.appgo.domain.navigation.TurnType.SLIGHT_RIGHT -> "↗"
+                        com.gogogo.appgo.domain.navigation.TurnType.U_TURN -> "↷"
+                        com.gogogo.appgo.domain.navigation.TurnType.WAYPOINT -> "◆"
+                        com.gogogo.appgo.domain.navigation.TurnType.ARRIVE -> "⚑"
+                        else -> "↑"
+                    }
+                }
+                val headline = when {
+                    isOff -> androidx.compose.ui.res.stringResource(
+                        com.gogogo.appgo.R.string.nav_hud_off_route,
+                        formatDistance(nav.offRouteDistanceMeters ?: 0.0, uiState.settings.unitSystem),
+                        nav.bearingToTargetDeg?.let { azimuthDirection(it) } ?: "--",
+                    )
+                    isArr -> androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.nav_hud_arrived)
+                    else -> androidx.compose.ui.res.stringResource(
+                        com.gogogo.appgo.R.string.nav_hud_next_turn,
+                        formatDistance(nav.distanceToNextManeuverMeters ?: 0.0, uiState.settings.unitSystem),
+                        nav.nextManeuver?.instruction ?: androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.nav_hud_continue),
+                    )
+                }
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp),
+                    color = bg,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(turnGlyph, style = MaterialTheme.typography.headlineSmall, color = fg, fontWeight = FontWeight.Bold)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(headline, style = MaterialTheme.typography.titleSmall, color = fg, fontWeight = FontWeight.Bold)
+                            nav.bearingToTargetDeg?.let { brg ->
+                                Text(
+                                    androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.nav_hud_bearing, brg.toInt(), azimuthDirection(brg)),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = fg.copy(alpha = 0.85f),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
         uiState.routeProgress?.let { prog ->
             val pct = (prog.progressFraction * 100f).toInt().coerceIn(0, 100)
             val etaText = prog.estimatedRemainingSeconds?.let { GpxAnalytics.formatCompactDuration(it) } ?: "--"

@@ -8,8 +8,9 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import com.gogogo.appgo.data.GpsLogRepository
+import com.gogogo.appgo.domain.navigation.NavigationStateEngine
 import com.gogogo.appgo.domain.navigation.OffRouteDetector
-import com.gogogo.appgo.domain.navigation.RouteProgressCalculator
+import com.gogogo.appgo.domain.navigation.RouteProgress
 import com.gogogo.appgo.domain.navigation.WaypointProximityDetector
 import com.gogogo.appgo.domain.safety.SosHelper
 import com.gogogo.appgo.service.GpsRecordingSession
@@ -36,6 +37,7 @@ class TrackNavigationCoordinator(
 ) {
     private var alertedWaypointKeys: Set<String> = emptySet()
     private var lastOffRouteVibrateMillis: Long = 0L
+    private val navEngine = NavigationStateEngine()
 
     fun startTrackBackFromCurrent() {
         val points = uiState.value.gpsLogLivePoints
@@ -49,6 +51,7 @@ class TrackNavigationCoordinator(
             return
         }
         val reversed = points.reversed()
+        navEngine.start("原路返航（当前轨迹）", reversed)
         uiState.update {
             it.copy(
                 referenceRouteFileName = "原路返航（当前轨迹）",
@@ -85,6 +88,12 @@ class TrackNavigationCoordinator(
             gpsLogRepository.readFileDetail(fileName)
                 .onSuccess { detail ->
                     alertedWaypointKeys = emptySet()
+                    navEngine.start(
+                        routeName = fileName,
+                        points = detail.points,
+                        waypoints = detail.waypoints,
+                        segmentBreakIndices = detail.segmentBreakIndices,
+                    )
                     uiState.update {
                         it.copy(
                             referenceRouteFileName = fileName,
@@ -112,6 +121,7 @@ class TrackNavigationCoordinator(
 
     fun clearReferenceRoute() {
         alertedWaypointKeys = emptySet()
+        navEngine.stop()
         uiState.update {
             it.copy(
                 referenceRouteFileName = null,
@@ -120,6 +130,7 @@ class TrackNavigationCoordinator(
                 nearbyWaypointHint = "",
                 offRouteDistanceMeters = null,
                 routeProgress = null,
+                navSnapshot = null,
                 isOffRoute = false,
                 trackBackActive = false,
                 trackBackGuidance = null,
@@ -173,31 +184,47 @@ class TrackNavigationCoordinator(
         val state = uiState.value
         val refPoints = state.referenceRoutePoints
         if (refPoints.isEmpty()) return
-        val evaluation = OffRouteDetector.evaluate(
+        if (navEngine.currentStatus() == com.gogogo.appgo.domain.navigation.NavSessionStatus.IDLE && refPoints.size >= 2) {
+            navEngine.start(
+                routeName = state.referenceRouteFileName.orEmpty(),
+                points = refPoints,
+                waypoints = state.referenceRouteWaypoints,
+            )
+        }
+        val now = System.currentTimeMillis()
+        val snap = navEngine.update(
             latitude = location.latitude,
             longitude = location.longitude,
-            referencePoints = refPoints,
             thresholdMeters = state.offRouteThresholdMeters.toDouble(),
-        ) ?: return
-
-        val progress = RouteProgressCalculator.compute(
-            currentLat = location.latitude,
-            currentLon = location.longitude,
-            referencePoints = refPoints,
+            nowMillis = now,
         )
+        val totalDist = snap.routeTotalMeters
+        val progress = RouteProgress(
+            closestIndex = snap.matchedIndex,
+            progressFraction = snap.progressFraction,
+            completedDistanceMeters = snap.completedMeters,
+            remainingDistanceMeters = snap.remainingMeters,
+            remainingElevationGainMeters = snap.remainingGainMeters,
+            estimatedRemainingSeconds = snap.etaSeconds,
+        ).takeIf { totalDist > 0.0 }
+        val isOff = snap.status == com.gogogo.appgo.domain.navigation.NavSessionStatus.OFF_ROUTE
 
         uiState.update {
             it.copy(
-                offRouteDistanceMeters = evaluation.distanceMeters,
+                offRouteDistanceMeters = snap.offRouteDistanceMeters,
                 routeProgress = progress,
-                isOffRoute = evaluation.isOffRoute,
+                navSnapshot = snap,
+                isOffRoute = isOff,
             )
         }
 
-        val now = System.currentTimeMillis()
-        if (evaluation.isOffRoute && state.offRouteAlertEnabled && (now - lastOffRouteVibrateMillis) >= 30_000L) {
+        if (snap.shouldVibrate && state.offRouteAlertEnabled && (now - lastOffRouteVibrateMillis) >= 20_000L) {
             lastOffRouteVibrateMillis = now
             triggerOffRouteVibration()
+        }
+        val prompt = snap.voicePromptToSpeak
+        if (!prompt.isNullOrBlank() && state.offRouteAlertEnabled && state.settings.voiceMilestonesEnabled) {
+            runCatching { voiceAnnouncerProvider().speak(prompt) }
         }
     }
 

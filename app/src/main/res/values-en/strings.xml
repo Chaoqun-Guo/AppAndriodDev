@@ -490,6 +490,11 @@
     <string name="om_est_large"> (large area, consider reducing)</string>
     <string name="om_est_very_large"> (over 6,000 tiles — consider smaller area)</string>
     <string name="om_hillshade_z15_note">Hillshade DEM source caps at Z15; downloads automatically use max available zoom</string>
+    <string name="nav_hud_next_turn">In %1$s · %2$s</string>
+    <string name="nav_hud_off_route">Off route %1$s · rejoin %2$s</string>
+    <string name="nav_hud_arrived">Destination reached</string>
+    <string name="nav_hud_continue">Continue on route</string>
+    <string name="nav_hud_bearing">Target bearing %1$d° (%2$s)</string>
     <string name="om_start_concurrent">Download (%1$d/%2$d active)</string>
     <string name="om_start_btn">Download Offline Region</string>
     <string name="om_status_done">Ready</string>
