@@ -590,6 +590,15 @@
     <string name="nav_cand_confirm_go">确认并开始导航</string>
     <string name="nav_cand_cancel">取消</string>
     <string name="nav_cand_ready_hint">已生成 %1$d 条备选%2$s路线，请在下方对比确认后点击「确认并开始导航」</string>
+    <string name="om_rd5_title">离线算路包（BRouter .rd5）</string>
+    <string name="om_rd5_summary">%1$d 切片 · %2$s</string>
+    <string name="om_rd5_desc">按 5°×5° 网格下载开源 OSM 路网切片，供无信号山区本地算路引擎使用，不增加安装包体积。</string>
+    <string name="om_rd5_current_tile">当前位置切片：%1$s</string>
+    <string name="om_rd5_not_downloaded">未下载</string>
+    <string name="om_rd5_download">下载切片</string>
+    <string name="om_rd5_downloading">正在下载 %1$s…</string>
+    <string name="om_rd5_dl_ok">已下载 %1$s（%2$s）</string>
+    <string name="om_rd5_deleted">已删除切片 %1$s</string>
     <string name="map_source_online">在线地图</string>
     <string name="map_source_offline">离线缓存</string>
     <string name="om_start_concurrent">开始下载（并发 %1$d/%2$d）</string>

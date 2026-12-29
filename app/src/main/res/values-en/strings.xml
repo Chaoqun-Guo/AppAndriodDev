@@ -590,6 +590,15 @@
     <string name="nav_cand_confirm_go">Start Navigation</string>
     <string name="nav_cand_cancel">Cancel</string>
     <string name="nav_cand_ready_hint">Found %1$d %2$s route option(s) — compare on map then tap Start Navigation</string>
+    <string name="om_rd5_title">Offline Routing Graphs (.rd5)</string>
+    <string name="om_rd5_summary">%1$d tile(s) · %2$s</string>
+    <string name="om_rd5_desc">Download 5°×5° open OSM graph tiles for local offline routing without bloating the APK.</string>
+    <string name="om_rd5_current_tile">Current tile: %1$s</string>
+    <string name="om_rd5_not_downloaded">Not downloaded</string>
+    <string name="om_rd5_download">Download</string>
+    <string name="om_rd5_downloading">Downloading %1$s…</string>
+    <string name="om_rd5_dl_ok">Downloaded %1$s (%2$s)</string>
+    <string name="om_rd5_deleted">Deleted tile %1$s</string>
     <string name="map_source_online">Online</string>
     <string name="map_source_offline">Offline Cache</string>
     <string name="om_start_concurrent">Download (%1$d/%2$d active)</string>

@@ -742,6 +742,10 @@ internal fun OfflineMapSection(
                     }
                 }
             }
+            OfflineRoutingSegmentsCard(
+                currentLatitude = uiState.currentLatitude,
+                currentLongitude = uiState.currentLongitude,
+            )
         }
 
     renamingRegion?.let { region ->
