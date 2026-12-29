@@ -1,6 +1,6 @@
 # AppGo 户外运动与 GPS 轨迹记录 App
 
-Android 端户外定位、离线等高线地图、气象与 GPX 轨迹记录应用（Kotlin + Jetpack Compose，最新已发布 **`v0.6.0`**）。  
+Android 端户外定位、离线等高线地图、气象与 GPX 轨迹记录应用（Kotlin + Jetpack Compose，最新已发布 **`v0.6.1`**）。  
 所有核心组件均采用 **开源与 Android 系统原生方案**，零广告、零埋点追踪，数据完全保存在设备本地。
 
 ## 核心文档
@@ -38,7 +38,7 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17
 ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease
 ```
 
-- 单元测试：**61 个测试类 / 156 项测试**（全部通过）
-- 多语言词条：`zh=896 / en=896`（100% 对齐）
+- 单元测试：**61 个测试类 / 158 项测试**（全部通过）
+- 多语言词条：`zh=897 / en=897`（100% 对齐）
 - `app-release.apk`（已启用 `R8` 代码混淆与 `isShrinkResources = true`）：约 `23 MB`
 - 正式签名打包：复制 `keystore.properties.example` 为 `keystore.properties`（已被 `.gitignore` 忽略）后执行 `:app:assembleRelease`。
