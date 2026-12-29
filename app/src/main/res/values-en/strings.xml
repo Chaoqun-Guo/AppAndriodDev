@@ -599,6 +599,11 @@
     <string name="om_rd5_downloading">Downloading %1$s…</string>
     <string name="om_rd5_dl_ok">Downloaded %1$s (%2$s)</string>
     <string name="om_rd5_deleted">Deleted tile %1$s</string>
+    <string name="nav_cand_local_engine">Offline Engine</string>
+    <string name="nav_dest_routed_local_ok">Offline .rd5 %1$s route ready to %2$s (%3$d pts)</string>
+    <string name="nav_rd5_ready">Offline routing graphs ready (auto-reroute enabled)</string>
+    <string name="nav_rd5_missing">Missing offline routing tile(s): %1$s</string>
+    <string name="nav_rd5_dl_btn">Download</string>
     <string name="map_source_online">Online</string>
     <string name="map_source_offline">Offline Cache</string>
     <string name="om_start_concurrent">Download (%1$d/%2$d active)</string>

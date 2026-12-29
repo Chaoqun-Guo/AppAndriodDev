@@ -50,11 +50,13 @@ import androidx.compose.ui.unit.dp
 import com.gogogo.appgo.R
 import com.gogogo.appgo.data.BRouterClient
 import com.gogogo.appgo.data.BRouterProfile
+import com.gogogo.appgo.data.BRouterSegmentManager
 import com.gogogo.appgo.data.FavoritePlace
 import com.gogogo.appgo.data.FavoritePlaceCategory
 import com.gogogo.appgo.data.FavoritePlacesStore
 import com.gogogo.appgo.data.GpsLogRepositoryProvider
 import com.gogogo.appgo.data.GpxAnalytics
+import com.gogogo.appgo.data.LocalBRouterEngine
 import com.gogogo.appgo.data.OfflineBasemapOption
 import com.gogogo.appgo.data.OfflineMapEstimator
 import com.gogogo.appgo.data.OfflineMapManager
@@ -199,10 +201,10 @@ fun NavigationScreen(
         }
         val rName = pendingRouteName.ifBlank { context.getString(R.string.nav_target_pin_default) }
         onStartAdHocNavigation(rName, chosen.points, travelMode, prof)
-        destStatus = if (chosen.fromCache) {
-            context.getString(R.string.nav_dest_routed_cache_ok, modeText, rName, chosen.points.size)
-        } else {
-            context.getString(R.string.nav_dest_routed_mode_ok, modeText, rName, chosen.points.size)
+        destStatus = when {
+            chosen.fromLocalEngine -> context.getString(R.string.nav_dest_routed_local_ok, modeText, rName, chosen.points.size)
+            chosen.fromCache -> context.getString(R.string.nav_dest_routed_cache_ok, modeText, rName, chosen.points.size)
+            else -> context.getString(R.string.nav_dest_routed_mode_ok, modeText, rName, chosen.points.size)
         }
         destStatusIsError = false
         candidateRoutes = emptyList()
@@ -893,7 +895,11 @@ fun NavigationScreen(
                                     verticalArrangement = Arrangement.spacedBy(2.dp),
                                 ) {
                                     Text(
-                                        text = if (cand.fromCache) "$label · ${stringResource(R.string.nav_cand_cached)}" else label,
+                                        text = when {
+                                            cand.fromLocalEngine -> "$label · ${stringResource(R.string.nav_cand_local_engine)}"
+                                            cand.fromCache -> "$label · ${stringResource(R.string.nav_cand_cached)}"
+                                            else -> label
+                                        },
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold,
                                         color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
@@ -1145,6 +1151,80 @@ fun NavigationScreen(
                         }
                         OutlinedButton(onClick = onClearReferenceRoute) {
                             Text(stringResource(R.string.nav_compass_stop), maxLines = 1)
+                        }
+                    }
+                    // Active route offline .rd5 graph coverage indicator + one-tap missing-tile fetch
+                    var rd5Tick by remember { mutableIntStateOf(0) }
+                    var rd5Downloading by remember { mutableStateOf(false) }
+                    val missingRd5 = remember(uiState.referenceRoutePoints, rd5Tick) {
+                        val pts = uiState.referenceRoutePoints
+                        if (pts.size < 2) emptyList()
+                        else LocalBRouterEngine.missingSegmentFiles(
+                            context,
+                            listOf(
+                                pts.minOf { it.latitude } to pts.minOf { it.longitude },
+                                pts.maxOf { it.latitude } to pts.maxOf { it.longitude },
+                            ),
+                        )
+                    }
+                    if (uiState.referenceRoutePoints.size >= 2) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (missingRd5.isEmpty()) sem.safeBg else MaterialTheme.colorScheme.surfaceContainer,
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = if (missingRd5.isEmpty()) stringResource(R.string.nav_rd5_ready)
+                                    else stringResource(R.string.nav_rd5_missing, missingRd5.joinToString(", ")),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (missingRd5.isEmpty()) sem.safe else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (missingRd5.isNotEmpty()) {
+                                    Text(
+                                        text = if (rd5Downloading) "…" else stringResource(R.string.nav_rd5_dl_btn),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .clickable(enabled = !rd5Downloading) {
+                                                rd5Downloading = true
+                                                scope.launch {
+                                                    val pts = uiState.referenceRoutePoints
+                                                    val tiles = com.gogogo.appgo.domain.navigation.BRouterSegmentTileHelper
+                                                        .tilesForBounds(
+                                                            pts.minOf { it.latitude }, pts.minOf { it.longitude },
+                                                            pts.maxOf { it.latitude }, pts.maxOf { it.longitude },
+                                                        )
+                                                        .filter { it.fileName in missingRd5 }
+                                                    val cancel = java.util.concurrent.atomic.AtomicBoolean(false)
+                                                    var okCount = 0
+                                                    tiles.forEach { t ->
+                                                        val r = BRouterSegmentManager.downloadTile(context, t, cancel) { _, _ -> }
+                                                        if (r.isSuccess) okCount++
+                                                    }
+                                                    rd5Downloading = false
+                                                    rd5Tick++
+                                                    destStatus = if (okCount == tiles.size) {
+                                                        context.getString(R.string.nav_rd5_ready)
+                                                    } else {
+                                                        context.getString(R.string.nav_rd5_missing, missingRd5.joinToString(", "))
+                                                    }
+                                                    destStatusIsError = okCount != tiles.size
+                                                }
+                                            }
+                                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                                    )
+                                }
+                            }
                         }
                     }
                 }

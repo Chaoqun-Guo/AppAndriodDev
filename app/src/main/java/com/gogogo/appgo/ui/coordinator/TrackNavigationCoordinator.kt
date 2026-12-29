@@ -286,21 +286,25 @@ class TrackNavigationCoordinator(
             runCatching { voiceAnnouncerProvider().speak(prompt) }
         }
 
-        // Silent background auto-reroute after sustained off-route (>15s, 60s cooldown) when online
+        // Silent background auto-reroute after sustained off-route (>15s, 60s cooldown)
+        // Works online via BRouter OR 100% offline via local .rd5 segments + LocalBRouterEngine
         if (isOff) {
             if (offRouteSinceMillis == 0L) offRouteSinceMillis = now
             val prof = activeProfile
             val dest = refPoints.lastOrNull()
-            if (prof != null && dest != null && !reroutingInFlight &&
+            val origin = location.latitude to location.longitude
+            val target = dest?.let { it.latitude to it.longitude }
+            val canRerouteNow = target != null && (
+                com.gogogo.appgo.data.MapLibreStyleRegistry.isOnlineForMaps(app) ||
+                    com.gogogo.appgo.data.LocalBRouterEngine.hasCoveringSegments(app, listOf(origin, target))
+                )
+            if (prof != null && target != null && canRerouteNow && !reroutingInFlight &&
                 state.offRouteAlertEnabled &&
                 (now - offRouteSinceMillis) >= 15_000L &&
-                (now - lastAutoRerouteMillis) >= 60_000L &&
-                com.gogogo.appgo.data.MapLibreStyleRegistry.isOnlineForMaps(app)
+                (now - lastAutoRerouteMillis) >= 60_000L
             ) {
                 reroutingInFlight = true
                 lastAutoRerouteMillis = now
-                val origin = location.latitude to location.longitude
-                val target = dest.latitude to dest.longitude
                 val routeName = state.referenceRouteFileName.orEmpty()
                 scope.launch {
                     val res = com.gogogo.appgo.data.OfflineRouteCache.fetchWithCache(app, listOf(origin, target), prof)
@@ -309,17 +313,18 @@ class TrackNavigationCoordinator(
                         if (uiState.value.referenceRouteFileName == routeName && fetched.points.size >= 2) {
                             offRouteSinceMillis = 0L
                             navEngine.start(routeName, fetched.points, travelMode = activeTravelMode)
+                            val msg = if (fetched.fromLocalEngine) "已离线重新规划路线（本地 .rd5）" else "已自动为您重新规划路线"
                             uiState.update { cur ->
                                 cur.copy(
                                     referenceRoutePoints = fetched.points,
                                     navManeuvers = navEngine.activeManeuvers(),
                                     isOffRoute = false,
-                                    gpsLogStatus = "已自动为您重新规划路线",
+                                    gpsLogStatus = msg,
                                     gpsLogStatusIsError = false,
                                 )
                             }
                             if (uiState.value.settings.voiceMilestonesEnabled) {
-                                runCatching { voiceAnnouncerProvider().speak("已为您重新规划路线") }
+                                runCatching { voiceAnnouncerProvider().speak(msg) }
                             }
                         }
                     }

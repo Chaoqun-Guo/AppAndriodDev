@@ -13,6 +13,7 @@ import java.util.Locale
 data class RouteFetchResult(
     val points: List<GpsTrackPoint>,
     val fromCache: Boolean,
+    val fromLocalEngine: Boolean = false,
 )
 
 /**
@@ -107,7 +108,7 @@ object OfflineRouteCache {
             val local = LocalBRouterEngine.computeRoute(context, waypoints, profile)
             return@withContext local.map { pts ->
                 put(context, waypoints, profile, pts)
-                RouteFetchResult(pts, fromCache = true)
+                RouteFetchResult(pts, fromCache = false, fromLocalEngine = true)
             }
         }
         val remote = BRouterClient.fetchRoute(waypoints = waypoints, profile = profile)
@@ -123,7 +124,7 @@ object OfflineRouteCache {
                 local.fold(
                     onSuccess = { pts ->
                         put(context, waypoints, profile, pts)
-                        Result.success(RouteFetchResult(pts, fromCache = true))
+                        Result.success(RouteFetchResult(pts, fromCache = false, fromLocalEngine = true))
                     },
                     onFailure = { Result.failure(err) },
                 )
@@ -145,7 +146,7 @@ object OfflineRouteCache {
         if (waypoints.size < 2) {
             return@withContext Result.failure(IllegalArgumentException("至少需要起点和终点两个位置"))
         }
-        fun toCandidate(idx: Int, pts: List<GpsTrackPoint>, fromCache: Boolean): RouteCandidate {
+        fun toCandidate(idx: Int, pts: List<GpsTrackPoint>, fromCache: Boolean, fromLocalEngine: Boolean = false): RouteCandidate {
             val dist = BRouterClient.computePathDistanceMeters(pts)
             val gain = BRouterClient.computePathElevationGainMeters(pts)
             val eta = com.gogogo.appgo.domain.navigation.RouteProgressCalculator.estimateRemainingSeconds(
@@ -153,7 +154,7 @@ object OfflineRouteCache {
                 remainingElevationGainMeters = gain,
                 travelMode = travelMode,
             )
-            return RouteCandidate(idx, pts, dist, gain, eta, fromCache)
+            return RouteCandidate(idx, pts, dist, gain, eta, fromCache, fromLocalEngine)
         }
 
         val isOnline = MapLibreStyleRegistry.isOnlineForMaps(context)
@@ -163,7 +164,7 @@ object OfflineRouteCache {
             val local = LocalBRouterEngine.computeRoute(context, waypoints, profile)
             return@withContext local.map { pts ->
                 put(context, waypoints, profile, pts)
-                listOf(toCandidate(0, pts, fromCache = true))
+                listOf(toCandidate(0, pts, fromCache = false, fromLocalEngine = true))
             }
         }
 
@@ -180,7 +181,7 @@ object OfflineRouteCache {
                 local.fold(
                     onSuccess = { pts ->
                         put(context, waypoints, profile, pts)
-                        Result.success(listOf(toCandidate(0, pts, fromCache = true)))
+                        Result.success(listOf(toCandidate(0, pts, fromCache = false, fromLocalEngine = true)))
                     },
                     onFailure = { Result.failure(err) },
                 )

@@ -31,6 +31,7 @@ data class RouteCandidate(
     val elevationGainMeters: Double,
     val etaSeconds: Long?,
     val fromCache: Boolean = false,
+    val fromLocalEngine: Boolean = false,
 )
 
 /**
