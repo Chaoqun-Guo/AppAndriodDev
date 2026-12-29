@@ -547,6 +547,9 @@
     <string name="nav_auto_zoom_off">Manual Zoom</string>
     <string name="nav_dest_routed_mode_ok">%1$s route ready to %2$s (%3$d pts)</string>
     <string name="nav_dest_btn_start_mode">Go (%1$s)</string>
+    <string name="nav_hud_then_turn">Then %1$s · %2$s</string>
+    <string name="nav_voice_on">Voice On</string>
+    <string name="nav_voice_off">Muted</string>
     <string name="map_source_online">Online</string>
     <string name="map_source_offline">Offline Cache</string>
     <string name="om_start_concurrent">Download (%1$d/%2$d active)</string>

@@ -5,6 +5,12 @@ import com.gogogo.appgo.domain.replay.ReplayDomain
 import com.gogogo.appgo.model.GpsTrackPoint
 import kotlin.math.abs
 
+enum class NavTravelMode {
+    HIKE,
+    BIKE,
+    DRIVE,
+}
+
 data class RouteProgress(
     val closestIndex: Int,
     val progressFraction: Float,
@@ -17,17 +23,54 @@ data class RouteProgress(
 /**
  * Pure Kotlin route progress estimator along an active reference GPX track.
  * Computes remaining distance, remaining elevation gain (with 2.0m hysteresis),
- * and Naismith's Rule remaining hiking ETA.
+ * and transport-mode-aware ETA (Naismith's Rule for hiking, cycling/driving baselines
+ * blending live speed when moving).
  */
 object RouteProgressCalculator {
 
     private const val ELEVATION_HYSTERESIS_M = 2.0
+    private const val BIKE_DEFAULT_SPEED_MPS = 4.44 // ~16 km/h
+    private const val DRIVE_DEFAULT_SPEED_MPS = 9.72 // ~35 km/h
+
+    fun estimateRemainingSeconds(
+        remainingDistanceMeters: Double,
+        remainingElevationGainMeters: Double,
+        travelMode: NavTravelMode = NavTravelMode.HIKE,
+        currentSpeedMps: Double? = null,
+    ): Long? {
+        if (!remainingDistanceMeters.isFinite() || remainingDistanceMeters <= 0.0) return null
+        val live = currentSpeedMps?.takeIf { it.isFinite() && it > 0.0 }
+        val gain = remainingElevationGainMeters.takeIf { it.isFinite() && it > 0.0 } ?: 0.0
+        return when (travelMode) {
+            NavTravelMode.HIKE -> {
+                if (live != null && live in 0.6..3.5) {
+                    val baseSec = remainingDistanceMeters / live
+                    val climbSec = (gain / 600.0) * 3600.0 * 0.5
+                    (baseSec + climbSec).toLong().coerceAtLeast(1L)
+                } else {
+                    GpxAnalytics.estimateNaismithSeconds(remainingDistanceMeters, gain)
+                }
+            }
+            NavTravelMode.BIKE -> {
+                val speed = if (live != null && live in 2.0..18.0) live else BIKE_DEFAULT_SPEED_MPS
+                val flatSec = remainingDistanceMeters / speed
+                val climbSec = (gain / 350.0) * 3600.0 * 0.6
+                (flatSec + climbSec).toLong().coerceAtLeast(1L)
+            }
+            NavTravelMode.DRIVE -> {
+                val speed = if (live != null && live in 3.0..40.0) live else DRIVE_DEFAULT_SPEED_MPS
+                (remainingDistanceMeters / speed).toLong().coerceAtLeast(1L)
+            }
+        }
+    }
 
     fun compute(
         currentLat: Double,
         currentLon: Double,
         referencePoints: List<GpsTrackPoint>,
         lastMatchedIndex: Int? = null,
+        travelMode: NavTravelMode = NavTravelMode.HIKE,
+        currentSpeedMps: Double? = null,
     ): RouteProgress? {
         if (referencePoints.size < 2) return null
 
@@ -66,7 +109,12 @@ object RouteProgressCalculator {
             }
         }
 
-        val etaSec = GpxAnalytics.estimateNaismithSeconds(remainingDist, remainingGain)
+        val etaSec = estimateRemainingSeconds(
+            remainingDistanceMeters = remainingDist,
+            remainingElevationGainMeters = remainingGain,
+            travelMode = travelMode,
+            currentSpeedMps = currentSpeedMps,
+        )
 
         return RouteProgress(
             closestIndex = closestIdx,

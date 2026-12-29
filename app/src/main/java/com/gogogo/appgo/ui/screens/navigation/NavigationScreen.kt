@@ -55,6 +55,7 @@ import com.gogogo.appgo.data.OfflineMapManager
 import com.gogogo.appgo.data.TargetGuidanceStore
 import com.gogogo.appgo.domain.navigation.NavSessionStatus
 import com.gogogo.appgo.domain.navigation.NavTarget
+import com.gogogo.appgo.domain.navigation.NavTravelMode
 import com.gogogo.appgo.domain.navigation.NavigationStateEngine
 import com.gogogo.appgo.domain.navigation.TargetGuidanceCalculator
 import com.gogogo.appgo.domain.navigation.TurnType
@@ -86,10 +87,11 @@ fun NavigationScreen(
     modifier: Modifier = Modifier,
     uiState: AppUiState,
     onSelectReferenceRoute: (String) -> Unit,
-    onStartAdHocNavigation: (String, List<GpsTrackPoint>) -> Unit,
+    onStartAdHocNavigation: (String, List<GpsTrackPoint>, NavTravelMode) -> Unit,
     onClearReferenceRoute: () -> Unit,
     onStartTrackBack: () -> Unit,
     onToggleOffRouteAlert: (Boolean) -> Unit,
+    onToggleVoiceMilestones: (Boolean) -> Unit,
     onDownloadRouteCorridor: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -180,7 +182,12 @@ fun NavigationScreen(
             routingBusy = false
             res.onSuccess { pts ->
                 val name = target.name.ifBlank { context.getString(R.string.nav_target_pin_default) }
-                onStartAdHocNavigation(name, pts)
+                val travelMode = when (activeProfile) {
+                    BRouterProfile.CAR_FAST -> NavTravelMode.DRIVE
+                    BRouterProfile.FASTBIKE -> NavTravelMode.BIKE
+                    else -> NavTravelMode.HIKE
+                }
+                onStartAdHocNavigation(name, pts, travelMode)
                 searchResults = emptyList()
                 destStatus = context.getString(R.string.nav_dest_routed_mode_ok, modeText, name, pts.size)
                 destStatusIsError = false
@@ -720,6 +727,7 @@ fun NavigationScreen(
             savedTarget = savedTarget,
             onToggleHeadingUp = { headingUpEnabled = !headingUpEnabled },
             onToggleAutoZoom = { autoZoomEnabled = !autoZoomEnabled },
+            onToggleVoiceMilestones = onToggleVoiceMilestones,
             onOpenCompass = { compassDialogVisible = true },
             onStopNavigation = onClearReferenceRoute,
             onDismiss = { fullScreenNavVisible = false },

@@ -25,6 +25,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +34,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -70,6 +75,7 @@ fun NavigationFullScreenHud(
     savedTarget: NavTarget?,
     onToggleHeadingUp: () -> Unit,
     onToggleAutoZoom: () -> Unit,
+    onToggleVoiceMilestones: (Boolean) -> Unit,
     onOpenCompass: () -> Unit,
     onStopNavigation: () -> Unit,
     onDismiss: () -> Unit,
@@ -146,6 +152,14 @@ fun NavigationFullScreenHud(
             decorFitsSystemWindows = false,
         ),
     ) {
+        val view = LocalView.current
+        val useLightBars = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+        SideEffect {
+            val win = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
+            val ctrl = WindowCompat.getInsetsController(win, view)
+            ctrl.isAppearanceLightStatusBars = useLightBars
+            ctrl.isAppearanceLightNavigationBars = useLightBars
+        }
         Box(modifier = Modifier.fillMaxSize()) {
             // Edge-to-edge live MapLibre surface
             MapLibreTrackView(
@@ -256,6 +270,21 @@ fun NavigationFullScreenHud(
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                            val following = nav?.followingManeuver
+                            val followDist = nav?.distanceToFollowingManeuverMeters
+                            if (status == NavSessionStatus.FOLLOWING && following != null && followDist != null) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.nav_hud_then_turn,
+                                        formatDistance(followDist, unitSystem),
+                                        following.instruction,
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White.copy(alpha = 0.80f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                         Surface(
                             shape = RoundedCornerShape(10.dp),
@@ -326,6 +355,14 @@ fun NavigationFullScreenHud(
                     label = stringResource(if (autoZoomEnabled) R.string.nav_auto_zoom_on else R.string.nav_auto_zoom_off),
                     active = autoZoomEnabled,
                     onClick = onToggleAutoZoom,
+                )
+                HudQuickChip(
+                    label = stringResource(
+                        if (uiState.settings.voiceMilestonesEnabled) R.string.nav_voice_on
+                        else R.string.nav_voice_off
+                    ),
+                    active = uiState.settings.voiceMilestonesEnabled,
+                    onClick = { onToggleVoiceMilestones(!uiState.settings.voiceMilestonesEnabled) },
                 )
                 HudQuickChip(
                     label = stringResource(R.string.rec_map_recenter),

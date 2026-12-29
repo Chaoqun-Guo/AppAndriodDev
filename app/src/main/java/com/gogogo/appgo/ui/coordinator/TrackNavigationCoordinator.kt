@@ -85,10 +85,14 @@ class TrackNavigationCoordinator(
         uiState.update { it.copy(trackBackGuidance = guidance) }
     }
 
-    fun startAdHocNavigation(routeName: String, points: List<GpsTrackPoint>) {
+    fun startAdHocNavigation(
+        routeName: String,
+        points: List<GpsTrackPoint>,
+        travelMode: com.gogogo.appgo.domain.navigation.NavTravelMode = com.gogogo.appgo.domain.navigation.NavTravelMode.HIKE,
+    ) {
         if (points.size < 2) return
         alertedWaypointKeys = emptySet()
-        navEngine.start(routeName = routeName, points = points)
+        navEngine.start(routeName = routeName, points = points, travelMode = travelMode)
         uiState.update {
             it.copy(
                 referenceRouteFileName = routeName,
@@ -223,6 +227,7 @@ class TrackNavigationCoordinator(
             longitude = location.longitude,
             thresholdMeters = state.offRouteThresholdMeters.toDouble(),
             nowMillis = now,
+            currentSpeedMps = if (location.hasSpeed()) location.speed.toDouble() else null,
         )
         val totalDist = snap.routeTotalMeters
         val progress = RouteProgress(

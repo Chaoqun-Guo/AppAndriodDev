@@ -19,6 +19,8 @@ data class NavigationSnapshot(
     val etaSeconds: Long? = null,
     val nextManeuver: NavManeuver? = null,
     val distanceToNextManeuverMeters: Double? = null,
+    val followingManeuver: NavManeuver? = null,
+    val distanceToFollowingManeuverMeters: Double? = null,
     val bearingToTargetDeg: Float? = null,
     val offRouteDistanceMeters: Double? = null,
     val rejoinPoint: Pair<Double, Double>? = null,
@@ -36,6 +38,7 @@ data class NavigationSnapshot(
  */
 class NavigationStateEngine {
     private var status: NavSessionStatus = NavSessionStatus.IDLE
+    private var travelMode: NavTravelMode = NavTravelMode.HIKE
     private var routeName: String = ""
     private var routePoints: List<GpsTrackPoint> = emptyList()
     private var maneuvers: List<NavManeuver> = emptyList()
@@ -54,8 +57,10 @@ class NavigationStateEngine {
         points: List<GpsTrackPoint>,
         waypoints: List<GpsWaypoint> = emptyList(),
         segmentBreakIndices: Set<Int> = emptySet(),
+        travelMode: NavTravelMode = NavTravelMode.HIKE,
     ) {
         this.routeName = routeName
+        this.travelMode = travelMode
         this.routePoints = points
         this.maneuvers = RouteManeuverExtractor.extract(points, waypoints, segmentBreakIndices)
         this.routeTotalMeters = computeTotalMeters(points, segmentBreakIndices)
@@ -88,6 +93,7 @@ class NavigationStateEngine {
         longitude: Double,
         thresholdMeters: Double = 30.0,
         nowMillis: Long = System.currentTimeMillis(),
+        currentSpeedMps: Double? = null,
     ): NavigationSnapshot {
         if (routePoints.size < 2 || status == NavSessionStatus.IDLE) {
             return NavigationSnapshot(status = NavSessionStatus.IDLE)
@@ -105,6 +111,8 @@ class NavigationStateEngine {
             currentLon = longitude,
             referencePoints = routePoints,
             lastMatchedIndex = lastMatchedIndex,
+            travelMode = travelMode,
+            currentSpeedMps = currentSpeedMps,
         )
         val matchedIdx = progress?.closestIndex ?: offEval.nearestSegmentIndex
         lastMatchedIndex = matchedIdx
@@ -145,14 +153,21 @@ class NavigationStateEngine {
         }
 
         val rejoinPt = routePoints.getOrNull(offEval.nearestSegmentIndex)?.let { it.latitude to it.longitude }
-        val nextManeuver = maneuvers.firstOrNull { m ->
+        val nextManeuverIdx = maneuvers.indexOfFirst { m ->
             m.type != TurnType.DEPART && (
                 m.pointIndex > matchedIdx ||
                     (m.pointIndex == matchedIdx && m.type != TurnType.ARRIVE && m.pointIndex !in imminentAnnounced)
                 )
-        } ?: maneuvers.lastOrNull()
+        }
+        val nextManeuver = if (nextManeuverIdx >= 0) maneuvers[nextManeuverIdx] else maneuvers.lastOrNull()
+        val followingManeuver = if (nextManeuverIdx >= 0) maneuvers.getOrNull(nextManeuverIdx + 1) else null
         val distToNext = nextManeuver?.let {
             ReplayDomain.haversineMeters(latitude, longitude, it.latitude, it.longitude)
+        }
+        val distToFollowing = followingManeuver?.let { f ->
+            if (nextManeuver != null) {
+                (f.distanceFromStartMeters - nextManeuver.distanceFromStartMeters).coerceAtLeast(0.0)
+            } else null
         }
 
         val bearingToTarget = when {
@@ -198,6 +213,8 @@ class NavigationStateEngine {
             etaSeconds = progress?.estimatedRemainingSeconds,
             nextManeuver = nextManeuver,
             distanceToNextManeuverMeters = distToNext,
+            followingManeuver = followingManeuver,
+            distanceToFollowingManeuverMeters = distToFollowing,
             bearingToTargetDeg = bearingToTarget,
             offRouteDistanceMeters = offEval.distanceMeters,
             rejoinPoint = if (status == NavSessionStatus.OFF_ROUTE) rejoinPt else null,

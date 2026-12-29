@@ -547,6 +547,9 @@
     <string name="nav_auto_zoom_off">固定缩放</string>
     <string name="nav_dest_routed_mode_ok">已规划%1$s路线前往「%2$s」（%3$d 点）</string>
     <string name="nav_dest_btn_start_mode">开始%1$s导航</string>
+    <string name="nav_hud_then_turn">随后 %1$s · %2$s</string>
+    <string name="nav_voice_on">语音开</string>
+    <string name="nav_voice_off">已静音</string>
     <string name="map_source_online">在线地图</string>
     <string name="map_source_offline">离线缓存</string>
     <string name="om_start_concurrent">开始下载（并发 %1$d/%2$d）</string>

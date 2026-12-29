@@ -26,8 +26,8 @@ enum class BRouterProfile(val id: String, val label: String) {
  */
 object BRouterClient {
     private const val BASE_URL = "https://brouter.de/brouter"
-    private const val CONNECT_TIMEOUT_MS = 7_000
-    private const val READ_TIMEOUT_MS = 10_000
+    private const val CONNECT_TIMEOUT_MS = 6_000
+    private const val READ_TIMEOUT_MS = 14_000
 
     fun buildRequestUrl(
         waypoints: List<Pair<Double, Double>>,

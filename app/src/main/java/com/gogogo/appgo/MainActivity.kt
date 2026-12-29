@@ -366,6 +366,7 @@ fun AppGoApp(
                     onClearReferenceRoute = viewModel::clearReferenceRoute,
                     onStartTrackBack = viewModel::startTrackBackFromCurrent,
                     onToggleOffRouteAlert = viewModel::setOffRouteAlertEnabled,
+                    onToggleVoiceMilestones = viewModel::setVoiceMilestonesEnabled,
                     onDownloadRouteCorridor = viewModel::downloadCorridorForReferenceRoute,
                 )
 

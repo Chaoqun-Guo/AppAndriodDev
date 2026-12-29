@@ -78,4 +78,31 @@ class NavigationStateEngineTest {
         assertEquals(13.6, NavigationStateEngine.computeAdaptiveZoom(900.0, 12.0, isDriving = true), 1e-6)
         assertEquals(12.8, NavigationStateEngine.computeAdaptiveZoom(2000.0, 25.0, isDriving = true), 1e-6)
     }
+
+    @Test
+    fun modeAwareEta_differentiatesHikeBikeDriveAndExposesFollowingManeuver() {
+        val hikeEta = com.gogogo.appgo.domain.navigation.RouteProgressCalculator.estimateRemainingSeconds(
+            remainingDistanceMeters = 1000.0,
+            remainingElevationGainMeters = 10.0,
+            travelMode = com.gogogo.appgo.domain.navigation.NavTravelMode.HIKE,
+        )!!
+        val bikeEta = com.gogogo.appgo.domain.navigation.RouteProgressCalculator.estimateRemainingSeconds(
+            remainingDistanceMeters = 1000.0,
+            remainingElevationGainMeters = 10.0,
+            travelMode = com.gogogo.appgo.domain.navigation.NavTravelMode.BIKE,
+        )!!
+        val driveEta = com.gogogo.appgo.domain.navigation.RouteProgressCalculator.estimateRemainingSeconds(
+            remainingDistanceMeters = 1000.0,
+            remainingElevationGainMeters = 10.0,
+            travelMode = com.gogogo.appgo.domain.navigation.NavTravelMode.DRIVE,
+        )!!
+        assertTrue("Expected hike > bike > drive ETA: $hikeEta / $bikeEta / $driveEta", hikeEta > bikeEta && bikeEta > driveEta)
+
+        val engine = NavigationStateEngine()
+        engine.start("预览测试", rightTurnRoute(), travelMode = com.gogogo.appgo.domain.navigation.NavTravelMode.BIKE)
+        val snap = engine.update(39.9502, 116.3000, nowMillis = 1000L)
+        assertNotNull(snap.nextManeuver)
+        assertNotNull(snap.followingManeuver)
+        assertTrue((snap.distanceToFollowingManeuverMeters ?: 0.0) > 0.0)
+    }
 }

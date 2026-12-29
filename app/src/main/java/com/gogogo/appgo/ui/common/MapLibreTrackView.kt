@@ -1158,7 +1158,8 @@ private fun updateOverlayData(
         }
     )
     style.getSourceAs<GeoJsonSource>(TARGET_LINE_SOURCE_ID)?.setGeoJson(
-        if (currentLocation != null && targetPoint != null) {
+        // Hide the straight cross-block dashed line once a real street/trail route is active
+        if (currentLocation != null && targetPoint != null && referencePoints.size < 2) {
             FeatureCollection.fromFeature(
                 Feature.fromGeometry(
                     LineString.fromLngLats(
