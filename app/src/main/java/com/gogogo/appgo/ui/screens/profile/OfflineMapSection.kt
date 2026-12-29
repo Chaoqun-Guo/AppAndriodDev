@@ -501,10 +501,25 @@ internal fun OfflineMapSection(
                             }
                         }
 
+                        if (offlineBasemap == OfflineBasemapOption.OPENTOPO_HILLSHADE) {
+                            Text(
+                                stringResource(R.string.om_hillshade_z15_note),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         if (estimate != null) {
+                            val layerSuffix = if (estimate.sourceCount > 1) {
+                                stringResource(R.string.om_est_sources, estimate.sourceCount)
+                            } else ""
                             Text(
                                 stringResource(R.string.om_est_tiles, estimate.tileCount, "%.1f".format(estimate.estimatedMb)) +
-                                    if (estimate.tileCount > 2500) stringResource(R.string.om_est_large) else "",
+                                    layerSuffix +
+                                    when {
+                                        estimate.tileCount > 6000 -> stringResource(R.string.om_est_very_large)
+                                        estimate.tileCount > 2500 -> stringResource(R.string.om_est_large)
+                                        else -> ""
+                                    },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (estimate.tileCount > 2500) sem.warn else MaterialTheme.colorScheme.onSurfaceVariant,
                             )

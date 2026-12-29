@@ -59,4 +59,25 @@ class OfflineMapEstimatorTest {
         assertTrue(b.north > 39.95 && b.south < 39.90)
         assertTrue(b.east > 116.35 && b.west < 116.30)
     }
+
+    @Test
+    fun estimate_accountsForStackedOverlaySources() {
+        val single = OfflineMapEstimator.estimate(
+            centerLat = 39.95, centerLon = 116.33, radiusKm = 5,
+            minZoom = 13, maxZoom = 17, basemap = OfflineBasemapOption.OPENTOPO_RASTER,
+        )
+        val hiking = OfflineMapEstimator.estimate(
+            centerLat = 39.95, centerLon = 116.33, radiusKm = 5,
+            minZoom = 13, maxZoom = 17, basemap = OfflineBasemapOption.OPENTOPO_HIKING,
+        )
+        val hillshade = OfflineMapEstimator.estimate(
+            centerLat = 39.95, centerLon = 116.33, radiusKm = 5,
+            minZoom = 13, maxZoom = 15, basemap = OfflineBasemapOption.OPENTOPO_HILLSHADE,
+        )
+        assertEquals(1, single.sourceCount)
+        assertEquals(2, hiking.sourceCount)
+        assertEquals(single.tileCount * 2L, hiking.tileCount)
+        assertEquals(3, hillshade.sourceCount)
+        assertTrue(hillshade.tileCount > 0)
+    }
 }

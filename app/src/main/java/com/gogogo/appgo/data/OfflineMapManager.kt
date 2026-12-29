@@ -29,26 +29,31 @@ import kotlin.math.tan
 enum class OfflineBasemapOption(
     val id: String,
     val label: String,
+    // Average KB per individual tile resource (multiplied by actual per-source tile count).
     val approxKbPerTile: Double,
     val maxSupportedZoom: Int,
     val hasContours: Boolean = false,
     val hasHikingTrails: Boolean = false,
+    // Per-source maxzoom matching bundled assets/map_styles/*.json so multi-source estimates are accurate.
+    val sourceMaxZooms: List<Int>,
 ) {
     OPENTOPO_HIKING(
         id = "opentopo_hiking",
         label = "等高线+徒步路线",
-        approxKbPerTile = 58.0,
+        approxKbPerTile = 32.0,
         maxSupportedZoom = 17,
         hasContours = true,
         hasHikingTrails = true,
+        sourceMaxZooms = listOf(17, 17),
     ),
     OPENTOPO_HILLSHADE(
         id = "opentopo_hillshade",
         label = "地形山体阴影",
-        approxKbPerTile = 78.0,
+        approxKbPerTile = 36.0,
         maxSupportedZoom = 15,
         hasContours = true,
         hasHikingTrails = true,
+        sourceMaxZooms = listOf(17, 15, 17),
     ),
     OPENTOPO_RASTER(
         id = "opentopo",
@@ -56,18 +61,21 @@ enum class OfflineBasemapOption(
         approxKbPerTile = 45.0,
         maxSupportedZoom = 17,
         hasContours = true,
+        sourceMaxZooms = listOf(17),
     ),
     OPENFREEMAP_VECTOR(
         id = "openfreemap",
         label = "OpenFreeMap 矢量",
         approxKbPerTile = 28.0,
         maxSupportedZoom = 16,
+        sourceMaxZooms = listOf(16),
     ),
     OSM_RASTER(
         id = "osm",
         label = "OSM 标准",
         approxKbPerTile = 32.0,
         maxSupportedZoom = 18,
+        sourceMaxZooms = listOf(18),
     ),
 }
 
@@ -116,6 +124,7 @@ data class OfflineTileEstimate(
     val tileCount: Long,
     val estimatedMb: Double,
     val bounds: OfflineBounds,
+    val sourceCount: Int = 1,
 )
 
 data class OfflineMapRegionItem(
@@ -217,21 +226,27 @@ object OfflineMapEstimator {
 
         val norm = normalizeBounds(bounds.north, bounds.east, bounds.south, bounds.west)
         var totalTiles = 0L
-        for (z in clampedMin..clampedMax) {
-            val n = 2.0.pow(z)
-            val xMin = floor((norm.west + 180.0) / 360.0 * n).toLong()
-            val xMax = floor((norm.east + 180.0) / 360.0 * n).toLong()
-            val yMin = floor(latToTileY(norm.north, n)).toLong()
-            val yMax = floor(latToTileY(norm.south, n)).toLong()
-            val w = (xMax - xMin + 1).coerceAtLeast(1L)
-            val h = (yMax - yMin + 1).coerceAtLeast(1L)
-            totalTiles += w * h
+        val sources = basemap.sourceMaxZooms.ifEmpty { listOf(basemap.maxSupportedZoom) }
+        for (srcMax in sources) {
+            val effMax = min(clampedMax, srcMax)
+            if (effMax < clampedMin) continue
+            for (z in clampedMin..effMax) {
+                val n = 2.0.pow(z)
+                val xMin = floor((norm.west + 180.0) / 360.0 * n).toLong()
+                val xMax = floor((norm.east + 180.0) / 360.0 * n).toLong()
+                val yMin = floor(latToTileY(norm.north, n)).toLong()
+                val yMax = floor(latToTileY(norm.south, n)).toLong()
+                val w = (xMax - xMin + 1).coerceAtLeast(1L)
+                val h = (yMax - yMin + 1).coerceAtLeast(1L)
+                totalTiles += w * h
+            }
         }
         val estimatedMb = ceil((totalTiles * basemap.approxKbPerTile) / 1024.0 * 10.0) / 10.0
         return OfflineTileEstimate(
             tileCount = totalTiles,
             estimatedMb = estimatedMb,
             bounds = norm,
+            sourceCount = sources.size,
         )
     }
 
@@ -251,7 +266,9 @@ class OfflineMapManager(private val context: Context) {
     private fun manager(): OfflineManager {
         MapLibre.getInstance(context.applicationContext)
         MapLibreStyleRegistry.installOfflineStyleInterceptor(context)
-        return OfflineManager.getInstance(context.applicationContext)
+        return OfflineManager.getInstance(context.applicationContext).apply {
+            setOfflineMapboxTileCountLimit(OFFLINE_TILE_COUNT_LIMIT)
+        }
     }
 
     fun resolveStyleUrl(basemap: OfflineBasemapOption): String = MapLibreStyleRegistry.styleUriFor(basemap)
@@ -711,6 +728,7 @@ class OfflineMapManager(private val context: Context) {
     companion object {
         const val OFFLINE_VECTOR_STYLE_URL = "https://tiles.openfreemap.org/styles/liberty"
         const val MAX_CONCURRENT_DOWNLOADS = 3
+        const val OFFLINE_TILE_COUNT_LIMIT = 50_000L
         private const val KEY_NAME = "region_name"
         private const val KEY_STYLE_ID = "style_id"
         private const val KEY_STYLE = "style_label"

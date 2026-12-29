@@ -47,4 +47,17 @@ class MapLibreStyleRegistryTest {
             MapLibreStyleRegistry.normalizeLegacyStyleUri(null, OfflineBasemapOption.OSM_RASTER.id),
         )
     }
+
+    @Test
+    fun retryPolicy_retriesTransientErrorsAndCapsBackoff() {
+        assertTrue(MapLibreStyleRegistry.shouldRetryStatus(429))
+        assertTrue(MapLibreStyleRegistry.shouldRetryStatus(503))
+        assertFalse(MapLibreStyleRegistry.shouldRetryStatus(404))
+        assertFalse(MapLibreStyleRegistry.shouldRetryStatus(403))
+        assertEquals(500L, MapLibreStyleRegistry.computeRetryDelayMs(0, null))
+        assertEquals(1_500L, MapLibreStyleRegistry.computeRetryDelayMs(1, null))
+        assertEquals(3_500L, MapLibreStyleRegistry.computeRetryDelayMs(2, null))
+        assertEquals(2_000L, MapLibreStyleRegistry.computeRetryDelayMs(0, "2"))
+        assertEquals(5_000L, MapLibreStyleRegistry.computeRetryDelayMs(0, "60"))
+    }
 }

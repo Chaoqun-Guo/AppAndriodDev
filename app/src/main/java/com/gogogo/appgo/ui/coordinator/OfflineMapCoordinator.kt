@@ -53,6 +53,10 @@ object OfflineMapErrorClassifier {
                 "公共瓦片源限流（HTTP 429），建议减少并发任务并稍后点击「续传」"
             lower.contains("403") || lower.contains("forbidden") ->
                 "瓦片源拒绝访问（HTTP 403），可切换其他底图源或稍后重试"
+            lower.contains("404") || lower.contains("not found") ->
+                "部分高缩放瓦片在公共源缺失（HTTP 404），可调低最大缩放级别或开启本地 DEM 矢量等高线"
+            lower.contains("tile count limit") || lower.contains("瓦片数量上限") ->
+                "超出单区域瓦片数量上限，建议缩小范围、改用沿轨迹走廊下载或降低最大缩放级别"
             lower.contains("enospc") || lower.contains("no space left") || lower.contains("disk full") ->
                 "设备存储空间不足，请清理空间或删除旧区域后再续传"
             lower.contains("unknownhost") || lower.contains("unable to resolve host") || lower.contains("no address") ->

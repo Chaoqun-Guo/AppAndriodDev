@@ -1,6 +1,7 @@
 package com.gogogo.appgo.data
 
 import android.content.Context
+import okhttp3.Dispatcher
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -21,6 +22,11 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 object MapLibreStyleRegistry {
     const val LOCAL_STYLE_HOST = "appgo-styles.local"
+    const val TILE_USER_AGENT = "AppGo/0.6.1 (Android; outdoor-gps)"
+    const val MAX_RETRY_ATTEMPTS = 3
+    private const val MAX_REQUESTS = 12
+    private const val MAX_REQUESTS_PER_HOST = 4
+    private const val MAX_RETRY_DELAY_MS = 5_000L
     const val OPENFREEMAP_VECTOR_URL = "https://tiles.openfreemap.org/styles/liberty"
     const val OPENTOPO_HIKING_URL = "https://$LOCAL_STYLE_HOST/map_styles/opentopo_hiking.json"
     const val OPENTOPO_HILLSHADE_URL = "https://$LOCAL_STYLE_HOST/map_styles/opentopo_hillshade.json"
@@ -34,13 +40,27 @@ object MapLibreStyleRegistry {
 
     private val interceptorInstalled = AtomicBoolean(false)
 
+    fun shouldRetryStatus(code: Int): Boolean = code == 429 || code == 502 || code == 503 || code == 504
+
+    fun computeRetryDelayMs(attempt: Int, retryAfterHeader: String?): Long {
+        val headerSec = retryAfterHeader?.trim()?.toLongOrNull()
+        if (headerSec != null && headerSec > 0L) {
+            return (headerSec * 1000L).coerceAtMost(MAX_RETRY_DELAY_MS)
+        }
+        return when (attempt) {
+            0 -> 500L
+            1 -> 1_500L
+            else -> 3_500L
+        }.coerceAtMost(MAX_RETRY_DELAY_MS)
+    }
+
     fun installOfflineStyleInterceptor(context: Context) {
         if (!interceptorInstalled.compareAndSet(false, true)) return
         val appContext = context.applicationContext
         // MapLibre must be initialized before touching HttpRequestUtil/HttpRequestImpl
         org.maplibre.android.MapLibre.getInstance(appContext)
         val jsonMediaType = "application/json; charset=utf-8".toMediaType()
-        val interceptor = Interceptor { chain ->
+        val localStyleInterceptor = Interceptor { chain ->
             val req = chain.request()
             if (req.url.host == LOCAL_STYLE_HOST && req.url.encodedPath.startsWith("/map_styles/")) {
                 val fileName = req.url.encodedPath.substringAfterLast("/map_styles/")
@@ -59,8 +79,34 @@ object MapLibreStyleRegistry {
             }
             chain.proceed(req)
         }
+        val tilePolicyInterceptor = Interceptor { chain ->
+            val req = chain.request().newBuilder()
+                .header("User-Agent", TILE_USER_AGENT)
+                .build()
+            var response = chain.proceed(req)
+            var attempt = 0
+            while (attempt < MAX_RETRY_ATTEMPTS && shouldRetryStatus(response.code)) {
+                val delayMs = computeRetryDelayMs(attempt, response.header("Retry-After"))
+                response.close()
+                try {
+                    Thread.sleep(delayMs)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    break
+                }
+                response = chain.proceed(req)
+                attempt += 1
+            }
+            response
+        }
+        val dispatcher = Dispatcher().apply {
+            maxRequests = MAX_REQUESTS
+            maxRequestsPerHost = MAX_REQUESTS_PER_HOST
+        }
         val client = OkHttpClient.Builder()
-            .addInterceptor(interceptor)
+            .dispatcher(dispatcher)
+            .addInterceptor(localStyleInterceptor)
+            .addInterceptor(tilePolicyInterceptor)
             .build()
         HttpRequestUtil.setOkHttpClient(client)
     }
