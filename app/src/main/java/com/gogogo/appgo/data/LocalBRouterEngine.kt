@@ -2,6 +2,7 @@ package com.gogogo.appgo.data
 
 import android.content.Context
 import btools.router.OsmNodeNamed
+import btools.router.ProfileCache
 import btools.router.RoutingContext
 import btools.router.RoutingEngine
 import com.gogogo.appgo.domain.navigation.BRouterSegmentTileHelper
@@ -94,10 +95,11 @@ object LocalBRouterEngine {
 
                 val rc = RoutingContext().apply {
                     localFunction = brfFile.absolutePath
+                    profileTimestamp = brfFile.lastModified()
                     this.alternativeIdx = alternativeIdx.coerceIn(0, 3)
                     memoryclass = 64
-                    readGlobalConfig()
                 }
+                ProfileCache.parseProfile(rc)
                 val osmWaypoints = waypoints.mapIndexed { idx, (lat, lon) ->
                     OsmNodeNamed().apply {
                         name = when (idx) {
@@ -112,7 +114,11 @@ object LocalBRouterEngine {
                 val segDir = BRouterSegmentManager.segmentsDir(context)
                 val engine = RoutingEngine(null, null, segDir, osmWaypoints, rc)
                 engine.quite = true
-                engine.doRun(ROUTING_TIMEOUT_MS)
+                try {
+                    engine.doRun(ROUTING_TIMEOUT_MS)
+                } finally {
+                    ProfileCache.releaseProfile(rc)
+                }
 
                 val err = engine.errorMessage
                 val track = engine.foundTrack
