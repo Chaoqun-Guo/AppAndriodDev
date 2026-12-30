@@ -392,6 +392,7 @@ fun NavigationScreen(
             autoZoomEnabled = autoZoomEnabled,
             desiredZoomLevel = desiredZoomLevel,
             topOverlayInsetDp = 92,
+            onOpenCompass = { compassDialogVisible = true },
             onMapPickTarget = { lat, lon ->
                 val picked = NavTarget(String.format(Locale.US, "%.4f, %.4f", lat, lon), lat, lon)
                 val slot = activePlannerPickSlot
@@ -585,7 +586,7 @@ fun NavigationScreen(
             }
         }
 
-        // 3. Expandable floating bottom sheet (collapsed = thin dock leaving ~75% live map!)
+        // 3. Clean Plan-1 Bottom Sheet (uniform 44dp controls, zero duplicate buttons)
         Surface(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -604,90 +605,111 @@ fun NavigationScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable {
-                            if (candidateRoutes.isNotEmpty()) {
-                                sheetExpanded = !sheetExpanded
-                            } else {
-                                sheetExpanded = !sheetExpanded
-                            }
-                        }
-                        .padding(vertical = 2.dp),
+                        .clickable { sheetExpanded = !sheetExpanded }
+                        .padding(vertical = 4.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(
                         modifier = Modifier
-                            .width(40.dp)
+                            .width(38.dp)
                             .height(4.dp)
                             .clip(RoundedCornerShape(999.dp))
                             .background(MaterialTheme.colorScheme.outlineVariant)
                     )
                 }
 
-                // Always-visible compact bottom action dock
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    OutlinedButton(
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                        onClick = { favoritesSheetVisible = true },
+                // Collapsed state: single uniform 44dp row (Search pill OR Active Nav + ★ Favorites/Detail)
+                if (!sheetIsOpen) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("★ ${favorites.size}", maxLines = 1)
-                    }
-                    OutlinedButton(
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                        onClick = {
-                            if (sheetExpanded && plannerMode) {
-                                sheetExpanded = false
-                            } else {
-                                plannerMode = true
-                                sheetExpanded = true
+                        if (hasRoute) {
+                            val remLabel = uiState.routeProgress?.let {
+                                " · ${formatDistance(it.remainingDistanceMeters, unitSystem)}"
+                            }.orEmpty()
+                            Button(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(44.dp),
+                                shape = RoundedCornerShape(14.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                onClick = { fullScreenNavVisible = true },
+                            ) {
+                                Text(
+                                    stringResource(R.string.nav_active_cta, remLabel),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
-                        },
-                    ) {
-                        Text(stringResource(R.string.nav_tab_planner), maxLines = 1)
-                    }
-                    if (hasRoute) {
-                        Button(
-                            modifier = Modifier.weight(1f),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                            onClick = { fullScreenNavVisible = true },
-                        ) {
-                            Text(stringResource(R.string.nav_open_fullscreen), maxLines = 1)
+                            OutlinedButton(
+                                modifier = Modifier
+                                    .width(88.dp)
+                                    .height(44.dp),
+                                shape = RoundedCornerShape(14.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                onClick = { sheetExpanded = true },
+                            ) {
+                                Text(stringResource(R.string.nav_detail_cta), maxLines = 1)
+                            }
+                        } else {
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(44.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable { sheetExpanded = true },
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text(
+                                        text = if (candidateRoutes.isNotEmpty()) {
+                                            stringResource(R.string.nav_cand_title, candidateRoutes.size)
+                                        } else {
+                                            stringResource(R.string.nav_search_bar_cta)
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = if (candidateRoutes.isNotEmpty()) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                            OutlinedButton(
+                                modifier = Modifier
+                                    .width(88.dp)
+                                    .height(44.dp),
+                                shape = RoundedCornerShape(14.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                onClick = { favoritesSheetVisible = true },
+                            ) {
+                                Text(
+                                    if (favorites.isNotEmpty()) "★ ${favorites.size}" else "★",
+                                    maxLines = 1,
+                                )
+                            }
                         }
-                    } else {
-                        Button(
-                            modifier = Modifier.weight(1f),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                            onClick = { sheetExpanded = !sheetExpanded },
-                        ) {
-                            Text(
-                                stringResource(if (sheetIsOpen) R.string.nav_sheet_collapse else R.string.nav_sheet_expand),
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                    OutlinedButton(
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                        onClick = { compassDialogVisible = true },
-                    ) {
-                        Text(stringResource(R.string.nav_dest_btn_compass), maxLines = 1)
                     }
                 }
 
-                // Expandable body (capped so upper ~45% map remains visible!)
+                // Expanded body (single clean switcher, zero redundant top pills!)
                 AnimatedVisibility(visible = sheetIsOpen) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 380.dp)
+                            .heightIn(max = 390.dp)
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Weather6hTripStrip(hourly = uiState.weatherHourly24h)
-
                         if (candidateRoutes.isNotEmpty()) {
+                            Weather6hTripStrip(hourly = uiState.weatherHourly24h)
                             CandidateRoutePickerCard(
                                 candidates = candidateRoutes,
                                 selectedIdx = selectedCandidateIdx,
@@ -700,37 +722,57 @@ fun NavigationScreen(
                                 onConfirmStart = { confirmCandidateAndStart() },
                             )
                         } else {
-                            // Quick vs Multi-stop switch
+                            // Single uniform 50/50 Quick vs Multi-stop segmented bar + ★ icon
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 listOf(false to R.string.nav_tab_quick, true to R.string.nav_tab_planner).forEach { (isPlan, strRes) ->
                                     val active = plannerMode == isPlan
                                     Surface(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .clip(RoundedCornerShape(8.dp))
+                                            .height(38.dp)
+                                            .clip(RoundedCornerShape(11.dp))
                                             .clickable {
                                                 plannerMode = isPlan
                                                 if (!isPlan) activePlannerPickSlot = null
                                             },
-                                        shape = RoundedCornerShape(8.dp),
+                                        shape = RoundedCornerShape(11.dp),
                                         color = if (active) MaterialTheme.colorScheme.primaryContainer
                                         else MaterialTheme.colorScheme.surfaceContainer,
                                     ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(
+                                                text = stringResource(strRes),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                                color = if (active) MaterialTheme.colorScheme.onPrimaryContainer
+                                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                }
+                                Surface(
+                                    modifier = Modifier
+                                        .width(56.dp)
+                                        .height(38.dp)
+                                        .clip(RoundedCornerShape(11.dp))
+                                        .clickable { favoritesSheetVisible = true },
+                                    shape = RoundedCornerShape(11.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainer,
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
                                         Text(
-                                            text = stringResource(strRes),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (active) MaterialTheme.colorScheme.onPrimaryContainer
-                                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.padding(vertical = 6.dp),
-                                            textAlign = TextAlign.Center,
+                                            text = if (favorites.isNotEmpty()) "★${favorites.size}" else "★",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
                                 }
                             }
+                            Weather6hTripStrip(hourly = uiState.weatherHourly24h)
 
                             if (plannerMode) {
                                 RoutePlannerCard(
@@ -885,9 +927,12 @@ fun NavigationScreen(
                                             }
                                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                                 Button(
-                                                    modifier = Modifier.weight(1.3f),
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .height(44.dp),
+                                                    shape = RoundedCornerShape(12.dp),
                                                     enabled = !routingBusy,
-                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 7.dp),
+                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                                                     onClick = { routeToTarget(tgt) },
                                                 ) {
                                                     Text(
@@ -900,8 +945,11 @@ fun NavigationScreen(
                                                 }
                                                 if (uiState.gpsLogLivePoints.size >= 2) {
                                                     OutlinedButton(
-                                                        modifier = Modifier.weight(1f),
-                                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 7.dp),
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .height(44.dp),
+                                                        shape = RoundedCornerShape(12.dp),
+                                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                                                         onClick = onStartTrackBack,
                                                     ) {
                                                         Text(stringResource(R.string.nav_action_trackback), maxLines = 1)
@@ -1021,6 +1069,7 @@ private fun FloatingMapChip(
     val fg = if (active) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurface
     Surface(
         modifier = Modifier
+            .height(32.dp)
             .clip(RoundedCornerShape(999.dp))
             .clickable { onClick() },
         shape = RoundedCornerShape(999.dp),
@@ -1028,12 +1077,14 @@ private fun FloatingMapChip(
         shadowElevation = 3.dp,
         border = if (active) null else BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-            color = fg,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-        )
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                color = fg,
+                maxLines = 1,
+            )
+        }
     }
 }

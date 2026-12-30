@@ -181,6 +181,7 @@ fun MapLibreTrackView(
     autoZoomEnabled: Boolean = false,
     desiredZoomLevel: Double? = null,
     topOverlayInsetDp: Int = 0,
+    onOpenCompass: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     var contoursVisible by remember(showOfflineContours) { mutableStateOf(showOfflineContours) }
@@ -627,6 +628,40 @@ fun MapLibreTrackView(
                         active = contoursVisible,
                     ) {
                         contoursVisible = !contoursVisible
+                    }
+                }
+                if (onOpenCompass != null) {
+                    val needleDanger = com.gogogo.appgo.ui.theme.appSemanticColors().danger
+                    val needleMuted = MaterialTheme.colorScheme.onSurfaceVariant
+                    Surface(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .clickable { onOpenCompass() },
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
+                        shadowElevation = 3.dp,
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            androidx.compose.foundation.Canvas(modifier = Modifier.size(18.dp)) {
+                                val cx = size.width / 2f
+                                val cy = size.height / 2f
+                                val north = androidx.compose.ui.graphics.Path().apply {
+                                    moveTo(cx, 0f)
+                                    lineTo(cx + 4.5f, cy)
+                                    lineTo(cx - 4.5f, cy)
+                                    close()
+                                }
+                                val south = androidx.compose.ui.graphics.Path().apply {
+                                    moveTo(cx, size.height)
+                                    lineTo(cx + 4.5f, cy)
+                                    lineTo(cx - 4.5f, cy)
+                                    close()
+                                }
+                                drawPath(north, color = needleDanger)
+                                drawPath(south, color = needleMuted)
+                            }
+                        }
                     }
                 }
             }

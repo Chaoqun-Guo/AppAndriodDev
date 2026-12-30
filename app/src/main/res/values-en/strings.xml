@@ -615,6 +615,9 @@
     <string name="nav_plan_need_end">Set an endpoint first (or add at least 1 via for loop)</string>
     <string name="nav_hud_more">More</string>
     <string name="nav_hud_less">Less</string>
+    <string name="nav_search_bar_cta">Search or plan route</string>
+    <string name="nav_active_cta">Navigate%1$s</string>
+    <string name="nav_detail_cta">Details</string>
     <string name="map_source_online">Online</string>
     <string name="map_source_offline">Offline Cache</string>
     <string name="om_start_concurrent">Download (%1$d/%2$d active)</string>
