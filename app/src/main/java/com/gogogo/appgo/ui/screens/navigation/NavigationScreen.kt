@@ -18,7 +18,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -52,6 +55,8 @@ import com.gogogo.appgo.data.FavoritePlacesStore
 import com.gogogo.appgo.data.GpsLogRepositoryProvider
 import com.gogogo.appgo.data.OfflineRouteCache
 import com.gogogo.appgo.data.RouteCandidate
+import com.gogogo.appgo.data.RoutePlannerDraft
+import com.gogogo.appgo.data.RoutePlannerDraftStore
 import com.gogogo.appgo.data.TargetGuidanceStore
 import com.gogogo.appgo.domain.navigation.NavSessionStatus
 import com.gogogo.appgo.domain.navigation.NavTarget
@@ -104,15 +109,31 @@ fun NavigationScreen(
     val favorites by FavoritePlacesStore.placesFlow.collectAsState()
     LaunchedEffect(context) { FavoritePlacesStore.load(context) }
 
+    val initialDraft = remember(context) { RoutePlannerDraftStore.load(context) }
     var cachedRouteCount by remember { mutableIntStateOf(OfflineRouteCache.countCached(context)) }
     var selectedBasemap by rememberSaveable { mutableStateOf(TrackMapBasemap.OPENTOPO_HIKING) }
-    var selectedProfile by rememberSaveable { mutableStateOf(BRouterProfile.HIKING_MOUNTAIN) }
+    var selectedProfile by rememberSaveable { mutableStateOf(initialDraft.profile) }
     var sheetExpanded by rememberSaveable { mutableStateOf(false) }
-    var plannerMode by rememberSaveable { mutableStateOf(false) }
-    var plannerStart by remember { mutableStateOf<NavTarget?>(null) }
-    var plannerVias by remember { mutableStateOf<List<NavTarget?>>(emptyList()) }
-    var plannerEnd by remember { mutableStateOf<NavTarget?>(null) }
-    var plannerLoopEnabled by rememberSaveable { mutableStateOf(false) }
+    var plannerMode by rememberSaveable { mutableStateOf(initialDraft.plannerMode) }
+    var plannerStart by remember { mutableStateOf<NavTarget?>(initialDraft.start) }
+    var plannerVias by remember { mutableStateOf<List<NavTarget?>>(initialDraft.vias) }
+    var plannerEnd by remember { mutableStateOf<NavTarget?>(initialDraft.end) }
+    var plannerLoopEnabled by rememberSaveable { mutableStateOf(initialDraft.loopEnabled) }
+
+    // Persist planner draft whenever user changes mode, profile, or stops
+    LaunchedEffect(plannerMode, selectedProfile, plannerStart, plannerVias, plannerEnd, plannerLoopEnabled) {
+        RoutePlannerDraftStore.save(
+            context,
+            RoutePlannerDraft(
+                plannerMode = plannerMode,
+                profile = selectedProfile,
+                start = plannerStart,
+                vias = plannerVias,
+                end = plannerEnd,
+                loopEnabled = plannerLoopEnabled,
+            ),
+        )
+    }
     var activePlannerPickSlot by remember { mutableStateOf<PlannerSlot?>(null) }
     var headingUpEnabled by rememberSaveable { mutableStateOf(false) }
     var autoZoomEnabled by rememberSaveable { mutableStateOf(true) }
@@ -251,8 +272,13 @@ fun NavigationScreen(
         val startCoord = plannerStart?.let { it.latitude to it.longitude } ?: currentLatLon
         val viasNonNull = plannerVias.filterNotNull()
         val endStop = if (plannerLoopEnabled) null else plannerEnd
-        if (startCoord == null || (!plannerLoopEnabled && endStop == null) || (plannerLoopEnabled && viasNonNull.isEmpty())) {
+        if (startCoord == null) {
             destStatus = context.getString(R.string.nav_dest_no_gps)
+            destStatusIsError = true
+            return
+        }
+        if ((!plannerLoopEnabled && endStop == null) || (plannerLoopEnabled && viasNonNull.isEmpty())) {
+            destStatus = context.getString(R.string.nav_plan_need_end)
             destStatusIsError = true
             return
         }
@@ -339,7 +365,7 @@ fun NavigationScreen(
         if (candidateRoutes.size <= 1) emptyList()
         else candidateRoutes.filterIndexed { idx, _ -> idx != selectedCandidateIdx }.map { it.points }
     }
-    val sheetIsOpen = sheetExpanded || candidateRoutes.isNotEmpty()
+    val sheetIsOpen = sheetExpanded
     val pickingNow = targetPickEnabled || activePlannerPickSlot != null
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -767,6 +793,8 @@ fun NavigationScreen(
                                         onValueChange = { searchQuery = it },
                                         modifier = Modifier.weight(1f),
                                         singleLine = true,
+                                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                        keyboardActions = KeyboardActions(onSearch = { runSearch() }),
                                         placeholder = {
                                             Text(stringResource(R.string.nav_search_placeholder), style = MaterialTheme.typography.bodySmall)
                                         },
@@ -870,13 +898,14 @@ fun NavigationScreen(
                                                         maxLines = 1,
                                                     )
                                                 }
-                                                OutlinedButton(
-                                                    modifier = Modifier.weight(1f),
-                                                    enabled = uiState.gpsLogLivePoints.size >= 2,
-                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 7.dp),
-                                                    onClick = onStartTrackBack,
-                                                ) {
-                                                    Text(stringResource(R.string.nav_action_trackback), maxLines = 1)
+                                                if (uiState.gpsLogLivePoints.size >= 2) {
+                                                    OutlinedButton(
+                                                        modifier = Modifier.weight(1f),
+                                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 7.dp),
+                                                        onClick = onStartTrackBack,
+                                                    ) {
+                                                        Text(stringResource(R.string.nav_action_trackback), maxLines = 1)
+                                                    }
                                                 }
                                             }
                                         }
@@ -927,7 +956,11 @@ fun NavigationScreen(
             onToggleVoiceMilestones = onToggleVoiceMilestones,
             onOpenCompass = { compassDialogVisible = true },
             onStopNavigation = onClearReferenceRoute,
-            onDismiss = { fullScreenNavVisible = false },
+            onDismiss = {
+                fullScreenNavVisible = false
+                targetPickEnabled = false
+                activePlannerPickSlot = null
+            },
         )
     }
 

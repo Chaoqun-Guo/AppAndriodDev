@@ -32,6 +32,9 @@ import com.gogogo.appgo.domain.navigation.TargetGuidanceCalculator
 import com.gogogo.appgo.domain.weather.OpenMeteoGeocodingClient
 import com.gogogo.appgo.ui.theme.appSemanticColors
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -217,33 +220,14 @@ fun OfflineRoutingSegmentsCard(
 
             // Pre-download a remote region's `.rd5` tile by city name or coordinates before departing
             HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                OutlinedTextField(
-                    value = remoteQuery,
-                    onValueChange = { remoteQuery = it },
-                    modifier = Modifier.weight(1f),
-                    singleLine = true,
-                    placeholder = {
-                        Text(
-                            stringResource(R.string.om_rd5_remote_hint),
-                            style = MaterialTheme.typography.labelSmall,
-                        )
-                    },
-                )
-                CompactActionButton(
-                    enabled = remoteQuery.isNotBlank() && !remoteSearching,
-                    onClick = {
-                        val raw = remoteQuery.trim()
-                        val parsed = TargetGuidanceCalculator.parseCoordinateOrGeoUri(raw)
-                        if (parsed != null) {
-                            val tile = BRouterSegmentTileHelper.tileForCoordinate(parsed.latitude, parsed.longitude)
-                            remoteTile = parsed.name.ifBlank { raw } to tile
-                            return@CompactActionButton
-                        }
+            val runRemoteLookup: () -> Unit = {
+                val raw = remoteQuery.trim()
+                if (raw.isNotEmpty() && !remoteSearching) {
+                    val parsed = TargetGuidanceCalculator.parseCoordinateOrGeoUri(raw)
+                    if (parsed != null) {
+                        val tile = BRouterSegmentTileHelper.tileForCoordinate(parsed.latitude, parsed.longitude)
+                        remoteTile = parsed.name.ifBlank { raw } to tile
+                    } else {
                         remoteSearching = true
                         scope.launch {
                             val res = OpenMeteoGeocodingClient.search(raw, limit = 1)
@@ -257,7 +241,31 @@ fun OfflineRoutingSegmentsCard(
                                 statusIsError = true
                             }
                         }
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedTextField(
+                    value = remoteQuery,
+                    onValueChange = { remoteQuery = it },
+                    modifier = Modifier.weight(1f),
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { runRemoteLookup() }),
+                    placeholder = {
+                        Text(
+                            stringResource(R.string.om_rd5_remote_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                        )
                     },
+                )
+                CompactActionButton(
+                    enabled = remoteQuery.isNotBlank() && !remoteSearching,
+                    onClick = runRemoteLookup,
                 ) {
                     Text(stringResource(if (remoteSearching) R.string.nav_search_busy else R.string.nav_search_btn), style = MaterialTheme.typography.labelLarge)
                 }

@@ -302,6 +302,7 @@ fun ActiveRouteProgressPanel(
         // Offline `.rd5` coverage bar with one-tap download for missing tiles
         var rd5Tick by remember { mutableIntStateOf(0) }
         var rd5Downloading by remember { mutableStateOf(false) }
+        var rd5ProgressPct by remember { mutableIntStateOf(0) }
         val missingRd5 = remember(uiState.referenceRoutePoints, rd5Tick) {
             val pts = uiState.referenceRoutePoints
             if (pts.size < 2) emptyList()
@@ -335,14 +336,15 @@ fun ActiveRouteProgressPanel(
                     )
                     if (missingRd5.isNotEmpty()) {
                         Text(
-                            text = if (rd5Downloading) "…" else stringResource(R.string.nav_rd5_dl_btn),
-                            style = MaterialTheme.typography.labelSmall,
+                            text = if (rd5Downloading) "$rd5ProgressPct%" else stringResource(R.string.nav_rd5_dl_btn),
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
                                 .clickable(enabled = !rd5Downloading) {
                                     rd5Downloading = true
+                                    rd5ProgressPct = 0
                                     scope.launch {
                                         val pts = uiState.referenceRoutePoints
                                         val tiles = BRouterSegmentTileHelper
@@ -353,10 +355,14 @@ fun ActiveRouteProgressPanel(
                                             .filter { it.fileName in missingRd5 }
                                         val cancel = AtomicBoolean(false)
                                         var okCount = 0
-                                        tiles.forEach { t ->
-                                            if (BRouterSegmentManager.downloadTile(context, t, cancel) { _, _ -> }.isSuccess) {
-                                                okCount++
+                                        tiles.forEachIndexed { idx, t ->
+                                            val r = BRouterSegmentManager.downloadTile(context, t, cancel) { d, tot ->
+                                                if (tot > 0L) {
+                                                    val tileFrac = (d.toFloat() / tot.toFloat()).coerceIn(0f, 1f)
+                                                    rd5ProgressPct = (((idx + tileFrac) / tiles.size.coerceAtLeast(1)) * 100).toInt().coerceIn(0, 100)
+                                                }
                                             }
+                                            if (r.isSuccess) okCount++
                                         }
                                         rd5Downloading = false
                                         rd5Tick++

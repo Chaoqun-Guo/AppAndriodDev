@@ -90,6 +90,7 @@ fun NavigationFullScreenHud(
     val isArr = status == NavSessionStatus.ARRIVED
     var recenterTrigger by remember { mutableIntStateOf(0) }
     var oledLowPower by remember { mutableStateOf(false) }
+    var hudToolsExpanded by remember { mutableStateOf(false) }
 
     val sunsetMargin = remember(uiState.routeProgress?.estimatedRemainingSeconds, uiState.weather.sunsetTimeText) {
         RouteProgressCalculator.computeSunsetMargin(
@@ -450,20 +451,27 @@ fun NavigationFullScreenHud(
                     onClick = { onToggleVoiceMilestones(!uiState.settings.voiceMilestonesEnabled) },
                 )
                 HudQuickChip(
-                    label = stringResource(R.string.rec_map_recenter),
-                    active = false,
-                    onClick = { recenterTrigger += 1 },
+                    label = stringResource(if (hudToolsExpanded) R.string.nav_hud_less else R.string.nav_hud_more),
+                    active = hudToolsExpanded,
+                    onClick = { hudToolsExpanded = !hudToolsExpanded },
                 )
-                HudQuickChip(
-                    label = stringResource(R.string.nav_dest_btn_compass),
-                    active = false,
-                    onClick = onOpenCompass,
-                )
-                HudQuickChip(
-                    label = stringResource(R.string.nav_oled_chip),
-                    active = false,
-                    onClick = { oledLowPower = true },
-                )
+                if (hudToolsExpanded) {
+                    HudQuickChip(
+                        label = stringResource(R.string.rec_map_recenter),
+                        active = false,
+                        onClick = { recenterTrigger += 1 },
+                    )
+                    HudQuickChip(
+                        label = stringResource(R.string.nav_dest_btn_compass),
+                        active = false,
+                        onClick = onOpenCompass,
+                    )
+                    HudQuickChip(
+                        label = stringResource(R.string.nav_oled_chip),
+                        active = false,
+                        onClick = { oledLowPower = true },
+                    )
+                }
             }
 
             // Floating Bottom Glass Telemetry Dock

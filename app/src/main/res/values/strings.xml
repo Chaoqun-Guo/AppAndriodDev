@@ -612,6 +612,9 @@
     <string name="nav_sheet_expand">展开规划</string>
     <string name="nav_sheet_collapse">收起</string>
     <string name="om_rd5_remote_hint">输入城市名或经纬度预下载外地切片</string>
+    <string name="nav_plan_need_end">请先设置终点（环线模式需至少添加 1 个途经点）</string>
+    <string name="nav_hud_more">更多</string>
+    <string name="nav_hud_less">收起</string>
     <string name="map_source_online">在线地图</string>
     <string name="map_source_offline">离线缓存</string>
     <string name="om_start_concurrent">开始下载（并发 %1$d/%2$d）</string>
