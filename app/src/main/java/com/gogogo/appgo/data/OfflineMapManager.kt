@@ -26,56 +26,125 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.tan
 
+enum class OfflineSourceKind {
+    /** Full-coverage topographic raster PNG (OpenTopoMap, compresses sharply at over-zoomed Z14..Z17). */
+    OPENTOPO_RASTER,
+    /** Transparent hiking trail PNG overlay (WaymarkedTrails, ~0.3 KB/tile avg). */
+    WAYMARKED_OVERLAY,
+    /** Hillshade terrain relief raster PNG. */
+    HILLSHADE_RASTER,
+    /** Standard street raster PNG (OpenStreetMap). */
+    OSM_RASTER,
+    /** Planet vector tiles (OpenFreeMap MVT, capped at Z14 + shared fonts/sprites). */
+    OPENFREEMAP_VECTOR,
+}
+
+data class OfflineSourceSpec(
+    val kind: OfflineSourceKind,
+    val maxZoom: Int,
+    /**
+     * MapLibre Native maps `tileSize: 256` raster sources onto a 512px virtual grid, so requesting
+     * region zoom `z` actually downloads raster tiles at `z + 1` (clamped at [maxZoom]).
+     */
+    val zoomShift: Int = 1,
+) {
+    fun kbPerTile(effectiveZoom: Int): Double = when (kind) {
+        OfflineSourceKind.OPENTOPO_RASTER -> when {
+            effectiveZoom <= 12 -> 48.0
+            effectiveZoom == 13 -> 44.0
+            effectiveZoom == 14 -> 36.0
+            effectiveZoom == 15 -> 27.0
+            effectiveZoom == 16 -> 20.0
+            else -> 13.5
+        }
+        OfflineSourceKind.WAYMARKED_OVERLAY -> 0.3
+        OfflineSourceKind.HILLSHADE_RASTER -> when {
+            effectiveZoom <= 13 -> 16.0
+            effectiveZoom == 14 -> 12.0
+            else -> 9.0
+        }
+        OfflineSourceKind.OSM_RASTER -> when {
+            effectiveZoom <= 14 -> 26.0
+            effectiveZoom == 15 -> 20.0
+            effectiveZoom == 16 -> 14.0
+            else -> 10.0
+        }
+        OfflineSourceKind.OPENFREEMAP_VECTOR -> 60.0
+    }
+}
+
 enum class OfflineBasemapOption(
     val id: String,
     val label: String,
-    // Average KB per individual tile resource (multiplied by actual per-source tile count).
+    // Legacy coarse fallback retained for callers referencing average KB/tile directly.
     val approxKbPerTile: Double,
     val maxSupportedZoom: Int,
     val hasContours: Boolean = false,
     val hasHikingTrails: Boolean = false,
-    // Per-source maxzoom matching bundled assets/map_styles/*.json so multi-source estimates are accurate.
+    // Per-source maxzoom matching bundled assets/map_styles/*.json.
     val sourceMaxZooms: List<Int>,
+    val sourceSpecs: List<OfflineSourceSpec>,
+    /** Shared style/glyphs/sprites payload downloaded alongside vector styles (MB). */
+    val styleResourcesMb: Double = 0.0,
 ) {
     OPENTOPO_HIKING(
         id = "opentopo_hiking",
         label = "等高线+徒步路线",
-        approxKbPerTile = 32.0,
+        approxKbPerTile = 16.0,
         maxSupportedZoom = 17,
         hasContours = true,
         hasHikingTrails = true,
         sourceMaxZooms = listOf(17, 17),
+        sourceSpecs = listOf(
+            OfflineSourceSpec(OfflineSourceKind.OPENTOPO_RASTER, maxZoom = 17, zoomShift = 1),
+            OfflineSourceSpec(OfflineSourceKind.WAYMARKED_OVERLAY, maxZoom = 17, zoomShift = 1),
+        ),
     ),
     OPENTOPO_HILLSHADE(
         id = "opentopo_hillshade",
         label = "地形山体阴影",
-        approxKbPerTile = 36.0,
+        approxKbPerTile = 18.0,
         maxSupportedZoom = 15,
         hasContours = true,
         hasHikingTrails = true,
         sourceMaxZooms = listOf(17, 15, 17),
+        sourceSpecs = listOf(
+            OfflineSourceSpec(OfflineSourceKind.OPENTOPO_RASTER, maxZoom = 17, zoomShift = 1),
+            OfflineSourceSpec(OfflineSourceKind.HILLSHADE_RASTER, maxZoom = 15, zoomShift = 1),
+            OfflineSourceSpec(OfflineSourceKind.WAYMARKED_OVERLAY, maxZoom = 17, zoomShift = 1),
+        ),
     ),
     OPENTOPO_RASTER(
         id = "opentopo",
         label = "OpenTopoMap 等高线",
-        approxKbPerTile = 45.0,
+        approxKbPerTile = 24.0,
         maxSupportedZoom = 17,
         hasContours = true,
         sourceMaxZooms = listOf(17),
+        sourceSpecs = listOf(
+            OfflineSourceSpec(OfflineSourceKind.OPENTOPO_RASTER, maxZoom = 17, zoomShift = 1),
+        ),
     ),
     OPENFREEMAP_VECTOR(
         id = "openfreemap",
         label = "OpenFreeMap 矢量",
-        approxKbPerTile = 28.0,
+        approxKbPerTile = 60.0,
         maxSupportedZoom = 16,
-        sourceMaxZooms = listOf(16),
+        sourceMaxZooms = listOf(14),
+        sourceSpecs = listOf(
+            OfflineSourceSpec(OfflineSourceKind.OPENFREEMAP_VECTOR, maxZoom = 14, zoomShift = 0),
+        ),
+        styleResourcesMb = 6.2,
     ),
     OSM_RASTER(
         id = "osm",
         label = "OSM 标准",
-        approxKbPerTile = 32.0,
+        approxKbPerTile = 22.0,
         maxSupportedZoom = 18,
         sourceMaxZooms = listOf(18),
+        sourceSpecs = listOf(
+            OfflineSourceSpec(OfflineSourceKind.OSM_RASTER, maxZoom = 18, zoomShift = 1),
+        ),
     ),
 }
 
@@ -226,11 +295,15 @@ object OfflineMapEstimator {
 
         val norm = normalizeBounds(bounds.north, bounds.east, bounds.south, bounds.west)
         var totalTiles = 0L
-        val sources = basemap.sourceMaxZooms.ifEmpty { listOf(basemap.maxSupportedZoom) }
-        for (srcMax in sources) {
-            val effMax = min(clampedMax, srcMax)
-            if (effMax < clampedMin) continue
-            for (z in clampedMin..effMax) {
+        var totalKb = 0.0
+        val specs = basemap.sourceSpecs.ifEmpty {
+            listOf(OfflineSourceSpec(OfflineSourceKind.OPENTOPO_RASTER, maxZoom = basemap.maxSupportedZoom, zoomShift = 0))
+        }
+        for (spec in specs) {
+            val effMin = min(clampedMin + spec.zoomShift, spec.maxZoom)
+            val effMax = min(clampedMax + spec.zoomShift, spec.maxZoom)
+            if (effMax < effMin) continue
+            for (z in effMin..effMax) {
                 val n = 2.0.pow(z)
                 val xMin = floor((norm.west + 180.0) / 360.0 * n).toLong()
                 val xMax = floor((norm.east + 180.0) / 360.0 * n).toLong()
@@ -238,15 +311,17 @@ object OfflineMapEstimator {
                 val yMax = floor(latToTileY(norm.south, n)).toLong()
                 val w = (xMax - xMin + 1).coerceAtLeast(1L)
                 val h = (yMax - yMin + 1).coerceAtLeast(1L)
-                totalTiles += w * h
+                val count = w * h
+                totalTiles += count
+                totalKb += count * spec.kbPerTile(z)
             }
         }
-        val estimatedMb = ceil((totalTiles * basemap.approxKbPerTile) / 1024.0 * 10.0) / 10.0
+        val estimatedMb = ceil((totalKb / 1024.0 + basemap.styleResourcesMb) * 10.0) / 10.0
         return OfflineTileEstimate(
             tileCount = totalTiles,
             estimatedMb = estimatedMb,
             bounds = norm,
-            sourceCount = sources.size,
+            sourceCount = specs.size,
         )
     }
 
