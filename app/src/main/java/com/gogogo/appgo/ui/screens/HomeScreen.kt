@@ -33,6 +33,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -99,41 +100,52 @@ fun HomeScreen(
 ) {
     var periodInput by remember(uiState.gpsLogPeriodSeconds) { mutableStateOf(uiState.gpsLogPeriodSeconds.toString()) }
     var frequencyInput by remember(uiState.gpsLogFrequencyPerPeriod) { mutableStateOf(uiState.gpsLogFrequencyPerPeriod.toString()) }
-    var timeDrawerExpanded by rememberSaveable { mutableStateOf(false) }
-    var namingDrawerExpanded by rememberSaveable { mutableStateOf(false) }
-    var builderExpanded by rememberSaveable { mutableStateOf(false) }
-    var sheetExpanded by rememberSaveable { mutableStateOf(false) }
-    var mapToolsExpanded by rememberSaveable { mutableStateOf(false) }
-    var setupBasemap by rememberSaveable { mutableStateOf(TrackMapBasemap.OPENTOPO_HIKING) }
-    var setupRecenterTrigger by remember { mutableIntStateOf(0) }
-    var setupHeadingUp by rememberSaveable { mutableStateOf(false) }
-    var customSamplingExpanded by rememberSaveable { mutableStateOf(false) }
-    var refDrawerExpanded by rememberSaveable { mutableStateOf(false) }
-    var preTripCompassNavVisible by remember { mutableStateOf(false) }
-
     val context = LocalContext.current
     val settingsPrefs = remember(context) {
         context.applicationContext.getSharedPreferences("appgo_settings", android.content.Context.MODE_PRIVATE)
     }
+    var timeDrawerExpanded by remember { mutableStateOf(com.gogogo.appgo.data.MapOverlayPrefsStore.getRecordTimeExpanded(context)) }
+    var namingDrawerExpanded by remember { mutableStateOf(com.gogogo.appgo.data.MapOverlayPrefsStore.getRecordNamingExpanded(context)) }
+    var builderExpanded by remember { mutableStateOf(com.gogogo.appgo.data.MapOverlayPrefsStore.getRecordBuilderExpanded(context)) }
+    var sheetExpanded by remember { mutableStateOf(com.gogogo.appgo.data.MapOverlayPrefsStore.getRecordSheetExpanded(context)) }
+    var mapToolsExpanded by remember { mutableStateOf(com.gogogo.appgo.data.MapOverlayPrefsStore.getRecordMapToolsExpanded(context)) }
+    var setupBasemap by remember { mutableStateOf(com.gogogo.appgo.data.MapOverlayPrefsStore.getRecordBasemap(context)) }
+    var setupRecenterTrigger by remember { mutableIntStateOf(0) }
+    var setupHeadingUp by remember { mutableStateOf(com.gogogo.appgo.data.MapOverlayPrefsStore.getRecordHeadingUp(context)) }
+    var customSamplingExpanded by remember { mutableStateOf(com.gogogo.appgo.data.MapOverlayPrefsStore.getRecordCustomSamplingExpanded(context)) }
+    var refDrawerExpanded by remember { mutableStateOf(com.gogogo.appgo.data.MapOverlayPrefsStore.getRecordRefDrawerExpanded(context)) }
+    var preTripCompassNavVisible by remember { mutableStateOf(false) }
+
     var selectedTemplate by rememberSaveable {
         val saved = settingsPrefs.getString("last_gpx_name_template", null)
         val initial = GpxNameTemplate.entries.firstOrNull { it.name == saved } ?: GpxNameTemplate.DATE_TIME
         mutableStateOf(initial)
     }
-    var selectedActivity by rememberSaveable { mutableStateOf(GpxNamePreset.ACTIVITY_TAGS.first()) }
-    var customTokens by remember {
-        mutableStateOf(
-            listOf(
-                GpxNameToken(GpxNameTokenType.DATE),
-                GpxNameToken(GpxNameTokenType.LOCATION),
-                GpxNameToken(GpxNameTokenType.ACTIVITY),
-            )
-        )
-    }
+    var selectedActivity by remember { mutableStateOf(com.gogogo.appgo.data.MapOverlayPrefsStore.getRecordActivity(context)) }
+    var customTokens by remember { mutableStateOf(com.gogogo.appgo.data.MapOverlayPrefsStore.getRecordCustomTokens(context)) }
     var customLiteralDialogVisible by remember { mutableStateOf(false) }
     var customLiteralInput by remember { mutableStateOf("") }
     var savePresetDialogVisible by remember { mutableStateOf(false) }
     var savePresetNameInput by remember { mutableStateOf("") }
+
+    // Persist every drawer, map option & naming preset selection across tab switches & restarts
+    LaunchedEffect(
+        timeDrawerExpanded, namingDrawerExpanded, builderExpanded, sheetExpanded,
+        mapToolsExpanded, setupBasemap, setupHeadingUp, customSamplingExpanded,
+        refDrawerExpanded, selectedActivity, customTokens,
+    ) {
+        com.gogogo.appgo.data.MapOverlayPrefsStore.setRecordTimeExpanded(context, timeDrawerExpanded)
+        com.gogogo.appgo.data.MapOverlayPrefsStore.setRecordNamingExpanded(context, namingDrawerExpanded)
+        com.gogogo.appgo.data.MapOverlayPrefsStore.setRecordBuilderExpanded(context, builderExpanded)
+        com.gogogo.appgo.data.MapOverlayPrefsStore.setRecordSheetExpanded(context, sheetExpanded)
+        com.gogogo.appgo.data.MapOverlayPrefsStore.setRecordMapToolsExpanded(context, mapToolsExpanded)
+        com.gogogo.appgo.data.MapOverlayPrefsStore.setRecordBasemap(context, setupBasemap)
+        com.gogogo.appgo.data.MapOverlayPrefsStore.setRecordHeadingUp(context, setupHeadingUp)
+        com.gogogo.appgo.data.MapOverlayPrefsStore.setRecordCustomSamplingExpanded(context, customSamplingExpanded)
+        com.gogogo.appgo.data.MapOverlayPrefsStore.setRecordRefDrawerExpanded(context, refDrawerExpanded)
+        com.gogogo.appgo.data.MapOverlayPrefsStore.setRecordActivity(context, selectedActivity)
+        com.gogogo.appgo.data.MapOverlayPrefsStore.setRecordCustomTokens(context, customTokens)
+    }
 
     fun applyTokens(tokens: List<GpxNameToken>, activity: String = selectedActivity) {
         val now = LocalDateTime.now()
@@ -974,6 +986,8 @@ fun HomeScreen(
                 primaryText = stringResource(if (uiState.gpsLogAutoRunning) R.string.rec_hud_pause_short else R.string.rec_hud_resume_short),
                 initialBasemap = setupBasemap,
                 initialHeadingUp = setupHeadingUp,
+                onBasemapChange = { setupBasemap = it },
+                onHeadingUpChange = { setupHeadingUp = it },
                 onPrimary = onToggleAutoRecord,
                 onAddWaypoint = onAddWaypoint,
                 onStartTrackBack = onStartTrackBack,
@@ -991,6 +1005,8 @@ fun HomeScreen(
                 primaryText = stringResource(R.string.rec_hud_mark_short),
                 initialBasemap = setupBasemap,
                 initialHeadingUp = setupHeadingUp,
+                onBasemapChange = { setupBasemap = it },
+                onHeadingUpChange = { setupHeadingUp = it },
                 onPrimary = onManualRecord,
                 onAddWaypoint = onAddWaypoint,
                 onStartTrackBack = onStartTrackBack,

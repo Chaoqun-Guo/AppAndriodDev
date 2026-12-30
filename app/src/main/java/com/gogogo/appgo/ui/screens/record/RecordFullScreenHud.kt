@@ -92,6 +92,8 @@ fun RecordFullScreenHud(
     primaryText: String,
     initialBasemap: TrackMapBasemap,
     initialHeadingUp: Boolean,
+    onBasemapChange: (TrackMapBasemap) -> Unit = {},
+    onHeadingUpChange: (Boolean) -> Unit = {},
     onPrimary: () -> Unit,
     onAddWaypoint: (WaypointCategory, String, String, String?) -> Unit,
     onStartTrackBack: () -> Unit,
@@ -102,18 +104,26 @@ fun RecordFullScreenHud(
     onMinimize: () -> Unit,
 ) {
     val sem = appSemanticColors()
+    val context = androidx.compose.ui.platform.LocalContext.current
     val unitSystem = uiState.settings.unitSystem
     var selectedBasemap by rememberSaveable { mutableStateOf(initialBasemap) }
     var headingUpEnabled by rememberSaveable { mutableStateOf(initialHeadingUp) }
     var recenterTrigger by remember { mutableIntStateOf(0) }
     var mapToolsExpanded by remember { mutableStateOf(false) }
-    var hudToolsExpanded by remember { mutableStateOf(false) }
-    var keepScreenOn by rememberSaveable { mutableStateOf(false) }
+    var hudToolsExpanded by remember { mutableStateOf(com.gogogo.appgo.data.MapOverlayPrefsStore.getRecordHudToolsExpanded(context)) }
+    var keepScreenOn by remember { mutableStateOf(com.gogogo.appgo.data.MapOverlayPrefsStore.getRecordKeepScreenOn(context)) }
     var touchLocked by rememberSaveable { mutableStateOf(false) }
     var oledLowPower by remember { mutableStateOf(false) }
     var addWaypointVisible by remember { mutableStateOf(false) }
     var compassNavVisible by remember { mutableStateOf(false) }
     var finishConfirmVisible by remember { mutableStateOf(false) }
+
+    androidx.compose.runtime.LaunchedEffect(selectedBasemap, headingUpEnabled, hudToolsExpanded, keepScreenOn) {
+        onBasemapChange(selectedBasemap)
+        onHeadingUpChange(headingUpEnabled)
+        com.gogogo.appgo.data.MapOverlayPrefsStore.setRecordHudToolsExpanded(context, hudToolsExpanded)
+        com.gogogo.appgo.data.MapOverlayPrefsStore.setRecordKeepScreenOn(context, keepScreenOn)
+    }
 
     val pulseTransition = rememberInfiniteTransition(label = "rec_pulse")
     val liveDotAlpha by pulseTransition.animateFloat(

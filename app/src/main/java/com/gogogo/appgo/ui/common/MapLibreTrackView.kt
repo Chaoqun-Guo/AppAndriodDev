@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.gogogo.appgo.data.ElevationProfilePoint
 import com.gogogo.appgo.data.MapLibreStyleRegistry
+import com.gogogo.appgo.data.MapOverlayPrefsStore
 import com.gogogo.appgo.data.OfflineDemGrid
 import com.gogogo.appgo.data.OfflineElevationCache
 import com.gogogo.appgo.data.OfflineMapManager
@@ -188,7 +190,9 @@ fun MapLibreTrackView(
     onOpenCompass: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
-    var contoursVisible by remember(showOfflineContours) { mutableStateOf(showOfflineContours) }
+    remember(context) { MapOverlayPrefsStore.ensureContoursLoaded(context); true }
+    val contoursPref by MapOverlayPrefsStore.contoursVisibleFlow.collectAsState()
+    val contoursVisible = showOfflineContours && contoursPref
     var cameraTick by remember { mutableIntStateOf(0) }
     val cachedDemGrids = remember(showOfflineContours, recenterTrigger, offlineRegionsKey) {
         if (showOfflineContours) OfflineElevationCache.loadAllGrids(context) else emptyList()
@@ -678,13 +682,13 @@ fun MapLibreTrackView(
                 ) {
                     drawMode = !drawMode
                 }
-                if (showOfflineContours && cachedDemGrids.isNotEmpty()) {
+                if (showOfflineContours && (cachedDemGrids.isNotEmpty() || liveContourPayload != null || !contoursPref)) {
                     MapControlCircleButton(
                         label = "等",
                         contentDescription = if (contoursVisible) "隐藏离线等高线" else "显示离线等高线",
                         active = contoursVisible,
                     ) {
-                        contoursVisible = !contoursVisible
+                        MapOverlayPrefsStore.setContoursVisible(context, !contoursPref)
                     }
                 }
                 if (onOpenCompass != null) {

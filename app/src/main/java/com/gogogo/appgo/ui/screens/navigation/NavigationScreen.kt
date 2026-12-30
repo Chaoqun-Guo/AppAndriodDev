@@ -115,9 +115,9 @@ fun NavigationScreen(
 
     val initialDraft = remember(context) { RoutePlannerDraftStore.load(context) }
     var cachedRouteCount by remember { mutableIntStateOf(OfflineRouteCache.countCached(context)) }
-    var selectedBasemap by rememberSaveable { mutableStateOf(TrackMapBasemap.OPENTOPO_HIKING) }
+    var selectedBasemap by remember { mutableStateOf(com.gogogo.appgo.data.MapOverlayPrefsStore.getNavBasemap(context)) }
     var selectedProfile by rememberSaveable { mutableStateOf(initialDraft.profile) }
-    var sheetExpanded by rememberSaveable { mutableStateOf(false) }
+    var sheetExpanded by remember { mutableStateOf(com.gogogo.appgo.data.MapOverlayPrefsStore.getNavSheetExpanded(context)) }
     var plannerMode by rememberSaveable { mutableStateOf(initialDraft.plannerMode) }
     var plannerStart by remember { mutableStateOf<NavTarget?>(initialDraft.start) }
     var plannerVias by remember { mutableStateOf<List<NavTarget?>>(initialDraft.vias) }
@@ -139,10 +139,19 @@ fun NavigationScreen(
         )
     }
     var activePlannerPickSlot by remember { mutableStateOf<PlannerSlot?>(null) }
-    var headingUpEnabled by rememberSaveable { mutableStateOf(false) }
-    var autoZoomEnabled by rememberSaveable { mutableStateOf(true) }
+    var headingUpEnabled by remember { mutableStateOf(com.gogogo.appgo.data.MapOverlayPrefsStore.getNavHeadingUp(context)) }
+    var autoZoomEnabled by remember { mutableStateOf(com.gogogo.appgo.data.MapOverlayPrefsStore.getNavAutoZoom(context)) }
     var targetPickEnabled by rememberSaveable { mutableStateOf(false) }
-    var mapToolsExpanded by rememberSaveable { mutableStateOf(false) }
+    var mapToolsExpanded by remember { mutableStateOf(com.gogogo.appgo.data.MapOverlayPrefsStore.getNavMapToolsExpanded(context)) }
+
+    // Persist navigation map & drawer selections across tab switches & restarts
+    LaunchedEffect(selectedBasemap, headingUpEnabled, autoZoomEnabled, mapToolsExpanded, sheetExpanded) {
+        com.gogogo.appgo.data.MapOverlayPrefsStore.setNavBasemap(context, selectedBasemap)
+        com.gogogo.appgo.data.MapOverlayPrefsStore.setNavHeadingUp(context, headingUpEnabled)
+        com.gogogo.appgo.data.MapOverlayPrefsStore.setNavAutoZoom(context, autoZoomEnabled)
+        com.gogogo.appgo.data.MapOverlayPrefsStore.setNavMapToolsExpanded(context, mapToolsExpanded)
+        com.gogogo.appgo.data.MapOverlayPrefsStore.setNavSheetExpanded(context, sheetExpanded)
+    }
     var recenterTrigger by remember { mutableIntStateOf(0) }
     var fullScreenNavVisible by remember { mutableStateOf(false) }
     var compassDialogVisible by remember { mutableStateOf(false) }

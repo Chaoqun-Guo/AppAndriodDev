@@ -94,9 +94,13 @@ fun NavigationFullScreenHud(
     val status = nav?.status ?: NavSessionStatus.IDLE
     val isOff = status == NavSessionStatus.OFF_ROUTE
     val isArr = status == NavSessionStatus.ARRIVED
+    val context = androidx.compose.ui.platform.LocalContext.current
     var recenterTrigger by remember { mutableIntStateOf(0) }
     var oledLowPower by remember { mutableStateOf(false) }
-    var hudToolsExpanded by remember { mutableStateOf(false) }
+    var hudToolsExpanded by remember { mutableStateOf(com.gogogo.appgo.data.MapOverlayPrefsStore.getNavHudToolsExpanded(context)) }
+    androidx.compose.runtime.LaunchedEffect(hudToolsExpanded) {
+        com.gogogo.appgo.data.MapOverlayPrefsStore.setNavHudToolsExpanded(context, hudToolsExpanded)
+    }
 
     val sunsetMargin = remember(uiState.routeProgress?.estimatedRemainingSeconds, uiState.weather.sunsetTimeText) {
         RouteProgressCalculator.computeSunsetMargin(
