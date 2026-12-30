@@ -2,6 +2,7 @@ package com.gogogo.appgo.ui.common
 
 import android.annotation.SuppressLint
 import android.view.MotionEvent
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
@@ -106,9 +107,27 @@ fun rememberManagedMapView(key: Any = Unit): MapView {
 }
 
 /**
+ * High-contrast cartographic overlay palette designed to stay crisp over both bright urban/topo
+ * tiles (OSM, OpenTopoMap) and dark satellite imagery in light or dark system themes.
+ */
+internal object MapOverlayPalette {
+    val ContainerDark = Color(0xE0132238)
+    val RimSubtle = Color.White.copy(alpha = 0.36f)
+    val RimActive = Color.White.copy(alpha = 0.85f)
+    val ForegroundLight = Color.White
+    val OnlineAccent = Color(0xFF6EE7B7)
+    val OfflineAccent = Color(0xFFFCD34D)
+    val NeedleNorth = Color(0xFFFF6B6B)
+    val NeedleSouth = Color(0xFFCBD5E1)
+    val ContourMinorLine = "#6D3B14"
+    val ContourMajorLine = "#4E260A"
+    val ContourMajorColor = Color(0xFF4E260A)
+}
+
+/**
  * Shared accessible circular map overlay button (`+`, `−`, `⌖`, `✎`, `等`).
  * Outer Box satisfies Material/WCAG 48dp minimum touch target while visual circle remains compact.
- * Uses tonal elevation instead of heavy drop shadow for OLED Dark clarity.
+ * Uses a high-contrast dark frosted fill with a subtle light rim so icons never wash out on map tiles.
  */
 @Composable
 fun MapControlCircleButton(
@@ -128,17 +147,19 @@ fun MapControlCircleButton(
         Surface(
             modifier = Modifier.size(com.gogogo.appgo.ui.theme.AppDimensions.MapControlVisualSize),
             shape = CircleShape,
-            color = if (active) MaterialTheme.colorScheme.primary
-            else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
-            tonalElevation = com.gogogo.appgo.ui.theme.AppDimensions.TonalFloating,
+            color = if (active) MaterialTheme.colorScheme.primary else MapOverlayPalette.ContainerDark,
+            border = BorderStroke(
+                width = if (active) 1.5.dp else 1.dp,
+                color = if (active) MapOverlayPalette.RimActive else MapOverlayPalette.RimSubtle,
+            ),
+            shadowElevation = 4.dp,
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Text(
                     text = label,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
-                    color = if (active) MaterialTheme.colorScheme.onPrimary
-                    else MaterialTheme.colorScheme.onSurface,
+                    color = MapOverlayPalette.ForegroundLight,
                 )
             }
         }
@@ -182,14 +203,20 @@ fun ContourLabelOverlay(
                         IntOffset((pt.x - halfW).roundToInt(), (pt.y - halfH).roundToInt())
                     },
                     shape = RoundedCornerShape(4.dp),
-                    color = if (lbl.isMajor) sem.contourMajor.copy(alpha = 0.90f)
-                    else Color.White.copy(alpha = 0.80f),
+                    color = if (lbl.isMajor) MapOverlayPalette.ContourMajorColor.copy(alpha = 0.94f)
+                    else Color.White.copy(alpha = 0.94f),
+                    border = BorderStroke(
+                        width = if (lbl.isMajor) 0.75.dp else 0.75.dp,
+                        color = if (lbl.isMajor) Color.White.copy(alpha = 0.70f)
+                        else MapOverlayPalette.ContourMajorColor.copy(alpha = 0.55f),
+                    ),
+                    shadowElevation = 1.dp,
                 ) {
                     Text(
                         text = "${lbl.levelMeters}m",
                         style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (lbl.isMajor) FontWeight.Bold else FontWeight.Medium,
-                        color = if (lbl.isMajor) Color.White else sem.contourMajor,
+                        fontWeight = FontWeight.Bold,
+                        color = if (lbl.isMajor) Color.White else MapOverlayPalette.ContourMajorColor,
                         modifier = Modifier.padding(horizontal = 3.dp, vertical = 0.dp),
                     )
                 }

@@ -1175,9 +1175,10 @@ private fun FloatingMapChip(
     val bg = when {
         active && activeColor != null -> activeColor
         active -> MaterialTheme.colorScheme.primary
-        else -> MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
+        else -> com.gogogo.appgo.ui.common.MapOverlayPalette.ContainerDark
     }
-    val fg = if (active) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurface
+    val rim = if (active) com.gogogo.appgo.ui.common.MapOverlayPalette.RimActive
+    else com.gogogo.appgo.ui.common.MapOverlayPalette.RimSubtle
     Surface(
         modifier = Modifier
             .height(32.dp)
@@ -1185,15 +1186,15 @@ private fun FloatingMapChip(
             .clickable { onClick() },
         shape = RoundedCornerShape(999.dp),
         color = bg,
-        shadowElevation = 3.dp,
-        border = if (active) null else BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+        shadowElevation = 4.dp,
+        border = BorderStroke(if (active) 1.25.dp else 1.dp, rim),
     ) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp)) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                color = fg,
+                fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
+                color = com.gogogo.appgo.ui.common.MapOverlayPalette.ForegroundLight,
                 maxLines = 1,
             )
         }

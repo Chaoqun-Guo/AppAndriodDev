@@ -610,11 +610,11 @@ fun MapLibreTrackView(
                         mapBearingDegrees = mapBearing,
                     )
                 }
-                val sem = com.gogogo.appgo.ui.theme.appSemanticColors()
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
-                    shadowElevation = 2.dp,
+                    color = MapOverlayPalette.ContainerDark,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MapOverlayPalette.RimSubtle),
+                    shadowElevation = 4.dp,
                 ) {
                     Text(
                         text = androidx.compose.ui.res.stringResource(
@@ -623,7 +623,7 @@ fun MapLibreTrackView(
                         ),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (isOnlineMap) sem.safe else sem.warn,
+                        color = if (isOnlineMap) MapOverlayPalette.OnlineAccent else MapOverlayPalette.OfflineAccent,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                     )
                 }
@@ -678,35 +678,39 @@ fun MapLibreTrackView(
                     }
                 }
                 if (onOpenCompass != null) {
-                    val needleDanger = com.gogogo.appgo.ui.theme.appSemanticColors().danger
-                    val needleMuted = MaterialTheme.colorScheme.onSurfaceVariant
-                    Surface(
+                    Box(
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(com.gogogo.appgo.ui.theme.AppDimensions.MinTouchTarget)
                             .clip(CircleShape)
                             .clickable { onOpenCompass() },
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
-                        shadowElevation = 3.dp,
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            androidx.compose.foundation.Canvas(modifier = Modifier.size(18.dp)) {
-                                val cx = size.width / 2f
-                                val cy = size.height / 2f
-                                val north = androidx.compose.ui.graphics.Path().apply {
-                                    moveTo(cx, 0f)
-                                    lineTo(cx + 4.5f, cy)
-                                    lineTo(cx - 4.5f, cy)
-                                    close()
+                        Surface(
+                            modifier = Modifier.size(com.gogogo.appgo.ui.theme.AppDimensions.MapControlVisualSize),
+                            shape = CircleShape,
+                            color = MapOverlayPalette.ContainerDark,
+                            border = androidx.compose.foundation.BorderStroke(1.dp, MapOverlayPalette.RimSubtle),
+                            shadowElevation = 4.dp,
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                androidx.compose.foundation.Canvas(modifier = Modifier.size(18.dp)) {
+                                    val cx = size.width / 2f
+                                    val cy = size.height / 2f
+                                    val north = androidx.compose.ui.graphics.Path().apply {
+                                        moveTo(cx, 0f)
+                                        lineTo(cx + 4.5f, cy)
+                                        lineTo(cx - 4.5f, cy)
+                                        close()
+                                    }
+                                    val south = androidx.compose.ui.graphics.Path().apply {
+                                        moveTo(cx, size.height)
+                                        lineTo(cx + 4.5f, cy)
+                                        lineTo(cx - 4.5f, cy)
+                                        close()
+                                    }
+                                    drawPath(north, color = MapOverlayPalette.NeedleNorth)
+                                    drawPath(south, color = MapOverlayPalette.NeedleSouth)
                                 }
-                                val south = androidx.compose.ui.graphics.Path().apply {
-                                    moveTo(cx, size.height)
-                                    lineTo(cx + 4.5f, cy)
-                                    lineTo(cx - 4.5f, cy)
-                                    close()
-                                }
-                                drawPath(north, color = needleDanger)
-                                drawPath(south, color = needleMuted)
                             }
                         }
                     }
@@ -929,9 +933,9 @@ private fun ensureOverlayLayers(style: Style) {
     if (style.getLayer(OFFLINE_CONTOUR_MINOR_LAYER_ID) == null) {
         style.addLayer(
             LineLayer(OFFLINE_CONTOUR_MINOR_LAYER_ID, OFFLINE_CONTOUR_MINOR_SOURCE_ID).withProperties(
-                lineColor("#8D5524"),
-                lineWidth(1.0f),
-                lineOpacity(0.55f),
+                lineColor(MapOverlayPalette.ContourMinorLine),
+                lineWidth(1.2f),
+                lineOpacity(0.68f),
                 lineCap(Property.LINE_CAP_ROUND),
                 lineJoin(Property.LINE_JOIN_ROUND),
             )
@@ -943,9 +947,9 @@ private fun ensureOverlayLayers(style: Style) {
     if (style.getLayer(OFFLINE_CONTOUR_MAJOR_LAYER_ID) == null) {
         style.addLayer(
             LineLayer(OFFLINE_CONTOUR_MAJOR_LAYER_ID, OFFLINE_CONTOUR_MAJOR_SOURCE_ID).withProperties(
-                lineColor("#7A4419"),
-                lineWidth(1.9f),
-                lineOpacity(0.80f),
+                lineColor(MapOverlayPalette.ContourMajorLine),
+                lineWidth(2.2f),
+                lineOpacity(0.90f),
                 lineCap(Property.LINE_CAP_ROUND),
                 lineJoin(Property.LINE_JOIN_ROUND),
             )
@@ -1184,13 +1188,13 @@ private fun MiniMapCompassBadge(
     val normHeading = ((headingDegrees % 360f) + 360f) % 360f
     val northAngle = -mapBearingDegrees
     val headingArrowAngle = normHeading - mapBearingDegrees
-    val sem = com.gogogo.appgo.ui.theme.appSemanticColors()
-    val ringColor = MaterialTheme.colorScheme.outlineVariant
-    val primaryColor = MaterialTheme.colorScheme.primary
+    val ringColor = Color.White.copy(alpha = 0.45f)
+    val primaryColor = Color(0xFF60A5FA)
     Surface(
         shape = RoundedCornerShape(999.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
-        shadowElevation = 3.dp,
+        color = MapOverlayPalette.ContainerDark,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MapOverlayPalette.RimSubtle),
+        shadowElevation = 4.dp,
     ) {
         Row(
             modifier = Modifier.padding(start = 4.dp, end = 9.dp, top = 4.dp, bottom = 4.dp),
@@ -1215,8 +1219,8 @@ private fun MiniMapCompassBadge(
                     c.x - (r * 0.48f * kotlin.math.cos(nRad)).toFloat(),
                     c.y - (r * 0.48f * kotlin.math.sin(nRad)).toFloat(),
                 )
-                drawLine(color = sem.danger, start = c, end = nTip, strokeWidth = 3f)
-                drawLine(color = ringColor, start = c, end = sTip, strokeWidth = 2f)
+                drawLine(color = MapOverlayPalette.NeedleNorth, start = c, end = nTip, strokeWidth = 3f)
+                drawLine(color = MapOverlayPalette.NeedleSouth, start = c, end = sTip, strokeWidth = 2f)
                 val hRad = Math.toRadians((headingArrowAngle - 90f).toDouble())
                 val hDot = androidx.compose.ui.geometry.Offset(
                     c.x + (r * 0.85f * kotlin.math.cos(hRad)).toFloat(),
@@ -1229,7 +1233,7 @@ private fun MiniMapCompassBadge(
                 text = "${normHeading.roundToInt()}° ${azimuthDirection(normHeading)}",
                 style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = MapOverlayPalette.ForegroundLight,
             )
         }
     }
