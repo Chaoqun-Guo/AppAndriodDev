@@ -78,6 +78,7 @@ fun NavigationFullScreenHud(
     onToggleHeadingUp: () -> Unit,
     onToggleAutoZoom: () -> Unit,
     onToggleVoiceMilestones: (Boolean) -> Unit,
+    onSwitchProfile: (BRouterProfile) -> Unit,
     onOpenCompass: () -> Unit,
     onStopNavigation: () -> Unit,
     onDismiss: () -> Unit,
@@ -313,10 +314,18 @@ fun NavigationFullScreenHud(
                             ) {
                                 Surface(
                                     shape = RoundedCornerShape(6.dp),
-                                    color = Color.White.copy(alpha = 0.20f),
+                                    color = Color.White.copy(alpha = 0.24f),
+                                    modifier = Modifier.clickable {
+                                        val next = when (profile) {
+                                            BRouterProfile.HIKING_MOUNTAIN -> BRouterProfile.FASTBIKE
+                                            BRouterProfile.FASTBIKE -> BRouterProfile.CAR_FAST
+                                            else -> BRouterProfile.HIKING_MOUNTAIN
+                                        }
+                                        onSwitchProfile(next)
+                                    },
                                 ) {
                                     Text(
-                                        text = modeLabel,
+                                        text = "$modeLabel ▾",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
                                         color = Color.White,

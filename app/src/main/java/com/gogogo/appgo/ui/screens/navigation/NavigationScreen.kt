@@ -154,6 +154,10 @@ fun NavigationScreen(
     var selectedCandidateIdx by remember { mutableIntStateOf(0) }
     var pendingRouteName by remember { mutableStateOf("") }
     var pendingRouteProfile by remember { mutableStateOf(BRouterProfile.HIKING_MOUNTAIN) }
+    var lastRoutedWaypoints by remember { mutableStateOf<List<Pair<Double, Double>>>(emptyList()) }
+    var lastRoutedName by remember { mutableStateOf("") }
+    var lastRoutedFallbackTarget by remember { mutableStateOf<NavTarget?>(null) }
+    var routeRequestSeq by remember { mutableIntStateOf(0) }
 
     val primaryProfiles = remember {
         listOf(BRouterProfile.HIKING_MOUNTAIN, BRouterProfile.FASTBIKE, BRouterProfile.CAR_FAST)
@@ -209,8 +213,14 @@ fun NavigationScreen(
         routeName: String,
         waypoints: List<Pair<Double, Double>>,
         fallbackTarget: NavTarget? = null,
+        profileOverride: BRouterProfile = selectedProfile,
+        autoConfirmInPlace: Boolean = false,
     ) {
-        val activeProfile = selectedProfile
+        val activeProfile = profileOverride
+        val reqId = ++routeRequestSeq
+        lastRoutedWaypoints = waypoints
+        lastRoutedName = routeName
+        lastRoutedFallbackTarget = fallbackTarget
         val travelMode = when (activeProfile) {
             BRouterProfile.CAR_FAST -> NavTravelMode.DRIVE
             BRouterProfile.FASTBIKE -> NavTravelMode.BIKE
@@ -230,8 +240,10 @@ fun NavigationScreen(
                 waypoints = waypoints,
                 profile = activeProfile,
                 travelMode = travelMode,
-                maxAlternatives = 3,
+                maxAlternatives = if (autoConfirmInPlace) 1 else 3,
             )
+            // Ignore stale responses if the user quickly switched transport modes again
+            if (reqId != routeRequestSeq) return@launch
             routingBusy = false
             cachedRouteCount = OfflineRouteCache.countCached(context)
             res.onSuccess { list ->
@@ -239,19 +251,76 @@ fun NavigationScreen(
                 searchResults = emptyList()
                 pendingRouteName = routeName
                 pendingRouteProfile = activeProfile
-                candidateRoutes = list
-                selectedCandidateIdx = 0
-                sheetExpanded = true
-                recenterTrigger += 1
-                destStatus = context.getString(R.string.nav_cand_ready_hint, list.size, modeText)
-                destStatusIsError = false
+                if (autoConfirmInPlace && list.isNotEmpty()) {
+                    val chosen = list.first()
+                    onStartAdHocNavigation(routeName, chosen.points, travelMode, activeProfile)
+                    candidateRoutes = emptyList()
+                    destStatus = when {
+                        chosen.fromLocalEngine -> context.getString(R.string.nav_dest_routed_local_ok, modeText, routeName, chosen.points.size)
+                        chosen.fromCache -> context.getString(R.string.nav_dest_routed_cache_ok, modeText, routeName, chosen.points.size)
+                        else -> context.getString(R.string.nav_dest_routed_mode_ok, modeText, routeName, chosen.points.size)
+                    }
+                    destStatusIsError = false
+                } else {
+                    candidateRoutes = list
+                    selectedCandidateIdx = 0
+                    sheetExpanded = true
+                    recenterTrigger += 1
+                    destStatus = context.getString(R.string.nav_cand_ready_hint, list.size, modeText)
+                    destStatusIsError = false
+                }
             }.onFailure { err ->
                 fallbackTarget?.let { TargetGuidanceStore.save(context, it) }
                 destStatus = context.getString(R.string.nav_dest_route_fallback, err.message ?: "")
                 destStatusIsError = true
-                sheetExpanded = true
+                if (!autoConfirmInPlace) sheetExpanded = true
             }
         }
+    }
+
+    fun switchTransportProfile(profile: BRouterProfile, inPlace: Boolean = false) {
+        if (profile == selectedProfile && !inPlace) return
+        selectedProfile = profile
+        // Determine active waypoints: prefer exact last routed waypoints (keeps multi-stop vias!)
+        val wpts = when {
+            lastRoutedWaypoints.size >= 2 && (candidateRoutes.isNotEmpty() || hasRoute) -> {
+                if (currentLatLon != null && hasRoute && candidateRoutes.isEmpty()) {
+                    listOf(currentLatLon) + lastRoutedWaypoints.drop(1)
+                } else lastRoutedWaypoints
+            }
+            hasRoute && uiState.referenceRoutePoints.size >= 2 -> {
+                val orig = currentLatLon ?: (uiState.referenceRoutePoints.first().latitude to uiState.referenceRoutePoints.first().longitude)
+                val dest = uiState.referenceRoutePoints.last().let { it.latitude to it.longitude }
+                listOf(orig, dest)
+            }
+            savedTarget != null && currentLatLon != null && (candidateRoutes.isNotEmpty() || hasRoute) -> {
+                listOf(currentLatLon, savedTarget!!.latitude to savedTarget!!.longitude)
+            }
+            else -> emptyList()
+        }
+        if (wpts.size >= 2) {
+            val rName = lastRoutedName.ifBlank {
+                uiState.referenceRouteFileName?.removeSuffix(".gpx")
+                    ?: savedTarget?.name
+                    ?: context.getString(R.string.nav_target_pin_default)
+            }
+            routeWaypoints(
+                routeName = rName,
+                waypoints = wpts,
+                fallbackTarget = lastRoutedFallbackTarget ?: savedTarget,
+                profileOverride = profile,
+                autoConfirmInPlace = inPlace,
+            )
+        }
+    }
+
+    fun clearRouteAndRoutingState() {
+        lastRoutedWaypoints = emptyList()
+        lastRoutedName = ""
+        lastRoutedFallbackTarget = null
+        candidateRoutes = emptyList()
+        routeRequestSeq++
+        onClearReferenceRoute()
     }
 
     fun routeToTarget(target: NavTarget) {
@@ -463,7 +532,7 @@ fun NavigationScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(10.dp))
-                                .clickable { selectedProfile = profile },
+                                .clickable { switchTransportProfile(profile, inPlace = false) },
                             shape = RoundedCornerShape(10.dp),
                             color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainer,
                         ) {
@@ -985,7 +1054,7 @@ fun NavigationScreen(
                                     uiState = uiState,
                                     onToggleOffRouteAlert = onToggleOffRouteAlert,
                                     onDownloadRouteCorridor = onDownloadRouteCorridor,
-                                    onClearReferenceRoute = onClearReferenceRoute,
+                                    onClearReferenceRoute = { clearRouteAndRoutingState() },
                                     onStatusMessage = { msg, isErr ->
                                         destStatus = msg
                                         destStatusIsError = isErr
@@ -1018,8 +1087,9 @@ fun NavigationScreen(
             onToggleHeadingUp = { headingUpEnabled = !headingUpEnabled },
             onToggleAutoZoom = { autoZoomEnabled = !autoZoomEnabled },
             onToggleVoiceMilestones = onToggleVoiceMilestones,
+            onSwitchProfile = { next -> switchTransportProfile(next, inPlace = true) },
             onOpenCompass = { compassDialogVisible = true },
-            onStopNavigation = onClearReferenceRoute,
+            onStopNavigation = { clearRouteAndRoutingState() },
             onDismiss = {
                 fullScreenNavVisible = false
                 targetPickEnabled = false
@@ -1031,7 +1101,7 @@ fun NavigationScreen(
     if (compassDialogVisible) {
         NavCompassFullScreenDialog(
             uiState = uiState,
-            onClearReferenceRoute = onClearReferenceRoute,
+            onClearReferenceRoute = { clearRouteAndRoutingState() },
             onDismiss = { compassDialogVisible = false },
         )
     }
