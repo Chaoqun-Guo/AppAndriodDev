@@ -43,7 +43,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -461,6 +463,8 @@ fun NavigationScreen(
         }
     }
 
+    val density = LocalDensity.current
+    var bottomSheetHeightDp by remember { mutableIntStateOf(88) }
     val offlineCenter = remember(uiState.offlineRegions) {
         uiState.offlineRegions.firstOrNull()?.let { reg ->
             ((reg.south + reg.north) / 2.0) to ((reg.west + reg.east) / 2.0)
@@ -493,6 +497,7 @@ fun NavigationScreen(
             desiredZoomLevel = desiredZoomLevel,
             topOverlayInsetDp = if (hasRoute && nav != null && status != NavSessionStatus.IDLE && !sheetIsOpen) 144 else 52,
             bottomOverlayInsetDp = if (sheetIsOpen) 260 else 64,
+            measureOverlayBottomDp = bottomSheetHeightDp + 16,
             fallbackCenter = offlineCenter,
             fitTopPaddingDp = if (hasRoute && !sheetIsOpen) 148 else 64,
             fitBottomPaddingDp = if (sheetIsOpen) 340 else 86,
@@ -736,7 +741,10 @@ fun NavigationScreen(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .padding(horizontal = 10.dp, vertical = 8.dp)
+                .onSizeChanged { size ->
+                    bottomSheetHeightDp = with(density) { size.height.toDp().value.toInt() }
+                },
             shape = RoundedCornerShape(22.dp),
             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
             shadowElevation = 10.dp,

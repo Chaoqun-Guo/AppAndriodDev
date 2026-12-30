@@ -51,6 +51,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -105,6 +107,8 @@ fun RecordFullScreenHud(
 ) {
     val sem = appSemanticColors()
     val context = androidx.compose.ui.platform.LocalContext.current
+    val density = LocalDensity.current
+    var bottomDockHeightDp by remember { mutableIntStateOf(210) }
     val unitSystem = uiState.settings.unitSystem
     var selectedBasemap by rememberSaveable { mutableStateOf(initialBasemap) }
     var headingUpEnabled by rememberSaveable { mutableStateOf(initialHeadingUp) }
@@ -246,6 +250,8 @@ fun RecordFullScreenHud(
                     headingUpEnabled = headingUpEnabled,
                     maneuvers = uiState.navManeuvers,
                     topOverlayInsetDp = 98,
+                    bottomOverlayInsetDp = bottomDockHeightDp / 2,
+                    measureOverlayBottomDp = bottomDockHeightDp + 12,
                     fitTopPaddingDp = 148,
                     fitBottomPaddingDp = 216,
                     onOpenCompass = { compassNavVisible = true },
@@ -489,7 +495,10 @@ fun RecordFullScreenHud(
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .navigationBarsPadding()
-                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                        .padding(horizontal = 10.dp, vertical = 10.dp)
+                        .onSizeChanged { size ->
+                            bottomDockHeightDp = with(density) { size.height.toDp().value.toInt() }
+                        },
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     // Collapsible utility chip strip above dock (Keep Screen On / OLED / Trackback / Compass)

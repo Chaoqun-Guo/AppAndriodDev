@@ -2,12 +2,17 @@ package com.gogogo.appgo.ui.common
 
 import android.annotation.SuppressLint
 import android.view.MotionEvent
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -36,6 +41,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.gogogo.appgo.data.ElevationProfilePoint
@@ -184,6 +190,7 @@ fun MapLibreTrackView(
     desiredZoomLevel: Double? = null,
     topOverlayInsetDp: Int = 0,
     bottomOverlayInsetDp: Int = 0,
+    measureOverlayBottomDp: Int = 8,
     fallbackCenter: Pair<Double, Double>? = null,
     fitTopPaddingDp: Int = 36,
     fitBottomPaddingDp: Int = 36,
@@ -731,29 +738,33 @@ fun MapLibreTrackView(
                 }
             }
             if (drawMode || drawnPoints.isNotEmpty() || lastTapElevation != null || elevationLoading) {
+                val safeBottomDp = measureOverlayBottomDp.coerceAtLeast(8)
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                        .fillMaxWidth()
+                        .padding(start = 10.dp, end = 10.dp, bottom = safeBottomDp.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     if (drawnPoints.size >= 2 && (drawnProfile.size >= 2 || drawnProfileLoading)) {
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.95f),
-                            shadowElevation = 3.dp,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.96f),
+                            border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant),
+                            shadowElevation = 6.dp,
                         ) {
-                            Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                            Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
                                 if (drawnProfile.size >= 2) {
                                     ElevationTrendChart(
                                         profile = drawnProfile,
-                                        chartHeight = 56.dp,
-                                        title = "划线高度趋势",
+                                        chartHeight = 64.dp,
+                                        title = androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.map_draw_ele_chart),
                                     )
                                 } else {
                                     Text(
-                                        "正在生成划线高度趋势…",
+                                        androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.map_draw_ele_loading),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -762,14 +773,15 @@ fun MapLibreTrackView(
                         }
                     }
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.94f),
-                        shadowElevation = 3.dp,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.96f),
+                        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant),
+                        shadowElevation = 6.dp,
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                        Column(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             val eleText = when {
                                 elevationLoading -> "查询海拔…"
@@ -784,67 +796,95 @@ fun MapLibreTrackView(
                             }
                             val infoText = buildString {
                                 if (drawMode || drawnPoints.isNotEmpty()) {
-                                    append(if (drawnPoints.isEmpty()) "点击地图划线" else "${drawnPoints.size}点 · $distLabel")
+                                    if (drawnPoints.isEmpty()) {
+                                        append(androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.map_draw_tap_hint))
+                                    } else {
+                                        append(androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.map_draw_pts_dist, drawnPoints.size, distLabel))
+                                    }
                                 }
                                 if (eleText.isNotBlank()) {
                                     if (isNotEmpty()) append(" · ")
                                     append(eleText)
                                 }
                             }
-                            Text(
-                                text = infoText,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            if (drawnPoints.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
                                 Text(
-                                    "撤销",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .clickable { drawnPoints = drawnPoints.dropLast(1) }
-                                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                                    text = infoText,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
                                 )
                                 Text(
-                                    "清空",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.error,
+                                    text = "×",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(6.dp))
                                         .clickable {
                                             drawnPoints = emptyList()
                                             drawnProfile = emptyList()
+                                            drawnProfileLoading = false
                                             lastTapElevation = null
+                                            lastTapSource = ""
+                                            drawMode = false
                                         }
-                                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                                        .padding(horizontal = 6.dp, vertical = 2.dp),
                                 )
                             }
                             if (drawMode || drawnPoints.isNotEmpty()) {
-                                Text(
-                                    if (drawMode) "完成" else "续画",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary,
+                                Row(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .clickable { drawMode = !drawMode }
-                                        .padding(horizontal = 4.dp, vertical = 2.dp),
-                                )
-                            }
-                            if (drawnPoints.size >= 2) {
-                                Text(
-                                    androidx.compose.ui.res.stringResource(
-                                        if (snappingTrail) com.gogogo.appgo.R.string.map_snap_trail_loading
-                                        else com.gogogo.appgo.R.string.map_snap_trail
-                                    ),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.secondary,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .clickable(enabled = !snappingTrail) {
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    if (drawnPoints.isNotEmpty()) {
+                                        MeasureActionChip(
+                                            label = androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.map_draw_undo),
+                                            color = MaterialTheme.colorScheme.primary,
+                                        ) {
+                                            drawnPoints = drawnPoints.dropLast(1)
+                                        }
+                                        MeasureActionChip(
+                                            label = androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.map_draw_clear),
+                                            color = MaterialTheme.colorScheme.error,
+                                        ) {
+                                            drawnPoints = emptyList()
+                                            drawnProfile = emptyList()
+                                            drawnProfileLoading = false
+                                            lastTapElevation = null
+                                            lastTapSource = ""
+                                            drawMode = false
+                                        }
+                                    }
+                                    MeasureActionChip(
+                                        label = androidx.compose.ui.res.stringResource(
+                                            if (drawMode) com.gogogo.appgo.R.string.map_draw_done
+                                            else com.gogogo.appgo.R.string.map_draw_continue
+                                        ),
+                                        color = MaterialTheme.colorScheme.primary,
+                                        filled = drawMode,
+                                    ) {
+                                        drawMode = !drawMode
+                                    }
+                                    if (drawnPoints.size >= 2) {
+                                        MeasureActionChip(
+                                            label = androidx.compose.ui.res.stringResource(
+                                                if (snappingTrail) com.gogogo.appgo.R.string.map_snap_trail_loading
+                                                else com.gogogo.appgo.R.string.map_snap_trail
+                                            ),
+                                            color = MaterialTheme.colorScheme.secondary,
+                                            enabled = !snappingTrail,
+                                        ) {
                                             val snapshotPts = drawnPoints.toList()
                                             snappingTrail = true
                                             scope.launch {
@@ -869,16 +909,10 @@ fun MapLibreTrackView(
                                                 }
                                             }
                                         }
-                                        .padding(horizontal = 4.dp, vertical = 2.dp),
-                                )
-                                Text(
-                                    androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.map_save_planned_gpx),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = com.gogogo.appgo.ui.theme.appSemanticColors().safe,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .clickable {
+                                        MeasureActionChip(
+                                            label = androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.map_save_planned_gpx),
+                                            color = com.gogogo.appgo.ui.theme.appSemanticColors().safe,
+                                        ) {
                                             val snapshotPts = drawnPoints.toList()
                                             val profilePts = drawnProfile.toList()
                                             scope.launch {
@@ -913,29 +947,51 @@ fun MapLibreTrackView(
                                                 }.onFailure { err ->
                                                     android.widget.Toast.makeText(
                                                         context,
-                                                        err.message ?: "Save failed",
+                                                        err.message ?: context.getString(com.gogogo.appgo.R.string.nav_save_failed),
                                                         android.widget.Toast.LENGTH_SHORT,
                                                     ).show()
                                                 }
                                             }
                                         }
-                                        .padding(horizontal = 4.dp, vertical = 2.dp),
-                                )
-                            } else if (lastTapElevation != null) {
-                                Text(
-                                    "×",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .clickable { lastTapElevation = null }
-                                        .padding(horizontal = 4.dp, vertical = 2.dp),
-                                )
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun MeasureActionChip(
+    label: String,
+    color: androidx.compose.ui.graphics.Color,
+    filled: Boolean = false,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier
+            .height(30.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(enabled = enabled, onClick = onClick),
+        shape = RoundedCornerShape(8.dp),
+        color = when {
+            filled -> color
+            else -> color.copy(alpha = 0.12f)
+        },
+        border = if (filled) null else BorderStroke(0.75.dp, color.copy(alpha = 0.45f)),
+    ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = if (filled) androidx.compose.ui.graphics.Color.White else color.copy(alpha = if (enabled) 1f else 0.45f),
+                maxLines = 1,
+            )
         }
     }
 }

@@ -625,6 +625,14 @@
     <string name="om_verify_detail_bad"> · ⚠ Missing %1$d, empty %2$d, corrupt %3$d — resume or re-download online</string>
     <string name="om_verify_summary_ok">✓ All %1$d region(s) passed tile-by-tile verification</string>
     <string name="om_verify_summary_bad">⚠ %1$d/%2$d region(s) have missing or corrupt tiles — inspect and repair</string>
+    <string name="map_draw_tap_hint">Tap map to draw</string>
+    <string name="map_draw_pts_dist">%1$d pts · %2$s</string>
+    <string name="map_draw_undo">Undo</string>
+    <string name="map_draw_clear">Clear</string>
+    <string name="map_draw_done">Done</string>
+    <string name="map_draw_continue">Draw</string>
+    <string name="map_draw_ele_chart">Drawn Line Elevation</string>
+    <string name="map_draw_ele_loading">Loading elevation profile…</string>
     <string name="om_rd5_title">Offline Routing Graphs (.rd5)</string>
     <string name="om_rd5_summary">%1$d tile(s) · %2$s</string>
     <string name="om_rd5_desc">Download 5°×5° open OSM graph tiles for local offline routing without bloating the APK.</string>
