@@ -825,12 +825,14 @@ fun RecordingScreen(
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        androidx.compose.material3.FilledTonalButton(
-                                            onClick = { onUseAsReferenceRoute(item.name) },
-                                            shape = RoundedCornerShape(AppRadii.Control),
-                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                        ) {
-                                            Text(stringResource(R.string.nav_navigate), style = MaterialTheme.typography.labelLarge)
+                                        if (item.totalDistanceMeters > 1.0) {
+                                            androidx.compose.material3.FilledTonalButton(
+                                                onClick = { onUseAsReferenceRoute(item.name) },
+                                                shape = RoundedCornerShape(AppRadii.Control),
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                            ) {
+                                                Text(stringResource(R.string.nav_navigate), style = MaterialTheme.typography.labelLarge)
+                                            }
                                         }
                                         OutlinedButton(
                                             onClick = { onOpenDetail(item.name) },

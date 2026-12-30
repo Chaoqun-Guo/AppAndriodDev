@@ -132,14 +132,25 @@ internal fun OfflineMapSection(
         }
     }
 
+    val rd5Tiles = remember(expanded) {
+        com.gogogo.appgo.data.BRouterSegmentManager.listDownloaded(ctx)
+    }
+    val rd5SummarySuffix = if (rd5Tiles.isNotEmpty()) {
+        stringResource(
+            R.string.om_rd5_inline_suffix,
+            rd5Tiles.size,
+            com.gogogo.appgo.data.BRouterSegmentManager.formatSizeMb(rd5Tiles.sumOf { it.sizeBytes }),
+        )
+    } else ""
+
     SettingsDrawerRow(
             icon = ProfileIconKind.MAP,
             iconTint = MaterialTheme.colorScheme.primary,
             title = stringResource(R.string.profile_offline_title),
             subtitle = if (uiState.offlineRegions.isEmpty()) {
-                stringResource(R.string.om_empty_hint)
+                stringResource(R.string.om_empty_hint) + rd5SummarySuffix
             } else {
-                stringResource(R.string.profile_offline_summary, uiState.offlineRegions.size, formatBytes(totalOfflineBytes))
+                stringResource(R.string.profile_offline_summary, uiState.offlineRegions.size, formatBytes(totalOfflineBytes)) + rd5SummarySuffix
             },
             badgeText = if (uiState.offlineMapDownloading) "${uiState.offlineMapProgressPercent}%" else null,
             badgeFg = sem.cool,

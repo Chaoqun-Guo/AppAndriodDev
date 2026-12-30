@@ -446,7 +446,7 @@ fun DataPanelScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val displayPressureHpa = uiState.currentPressureHpa ?: uiState.weather.pressureHpa
-                    val pressureLabel = displayPressureHpa?.let { "${"%.0f".format(it)} hPa" } ?: "--"
+                    val pressureLabel = displayPressureHpa?.let { "${"%.1f".format(it)} hPa" } ?: "--"
                     val isImpHero = uiState.settings.unitSystem == com.gogogo.appgo.model.UnitSystem.IMPERIAL
                     val speedPressureText = if (isImpHero) {
                         "Speed ${"%.1f".format(uiState.currentSpeedMps * 2.23694)} mph · $pressureLabel"
@@ -503,7 +503,7 @@ fun DataPanelScreen(
                             CompactInfoBox(
                                 modifier = Modifier.weight(1f),
                                 label = stringResource(R.string.panel_baro_ref),
-                                value = (uiState.currentPressureHpa ?: uiState.weather.pressureHpa)?.let { "${"%.0f".format(it)} hPa" } ?: "--",
+                                value = (uiState.currentPressureHpa ?: uiState.weather.pressureHpa)?.let { "${"%.1f".format(it)} hPa" } ?: "--",
                                 sub = localizedAltSource,
                             )
                         }

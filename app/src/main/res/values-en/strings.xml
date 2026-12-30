@@ -618,6 +618,7 @@
     <string name="nav_search_bar_cta">Search or plan route</string>
     <string name="nav_active_cta">Navigate%1$s</string>
     <string name="nav_detail_cta">Details</string>
+    <string name="om_rd5_inline_suffix"> · %1$d graph %2$s</string>
     <string name="map_source_online">Online</string>
     <string name="map_source_offline">Offline Cache</string>
     <string name="om_start_concurrent">Download (%1$d/%2$d active)</string>

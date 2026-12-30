@@ -397,15 +397,16 @@ fun WeatherScreen(
             Surface(
                 modifier = Modifier
                     .weight(1f)
+                    .height(44.dp)
                     .padding(end = 8.dp)
-                    .clip(RoundedCornerShape(com.gogogo.appgo.ui.theme.AppRadii.MD))
+                    .clip(RoundedCornerShape(12.dp))
                     .clickable { locationSheetVisible = true },
-                shape = RoundedCornerShape(com.gogogo.appgo.ui.theme.AppRadii.MD),
+                shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLowest,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -443,7 +444,7 @@ fun WeatherScreen(
                 val refreshDesc = stringResource(R.string.action_refresh)
                 Surface(
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(44.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .clickable { searchDrawerVisible = !searchDrawerVisible }
                         .semantics { contentDescription = searchDesc },
@@ -472,7 +473,7 @@ fun WeatherScreen(
                 }
                 Surface(
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(44.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .clickable(enabled = !activeLoading) {
                             when {

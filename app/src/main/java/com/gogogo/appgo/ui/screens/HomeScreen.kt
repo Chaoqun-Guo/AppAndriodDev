@@ -16,6 +16,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -119,7 +120,7 @@ fun HomeScreen(
     var timeDrawerExpanded by rememberSaveable { mutableStateOf(false) }
     var namingDrawerExpanded by rememberSaveable { mutableStateOf(false) }
     var builderExpanded by rememberSaveable { mutableStateOf(false) }
-    var setupMapExpanded by rememberSaveable { mutableStateOf(false) }
+    var setupMapExpanded by rememberSaveable { mutableStateOf(true) }
     var setupBasemap by rememberSaveable { mutableStateOf(TrackMapBasemap.OPENTOPO_HIKING) }
     var setupRecenterTrigger by remember { mutableIntStateOf(0) }
     var setupHeadingUp by rememberSaveable { mutableStateOf(false) }
@@ -591,9 +592,7 @@ fun HomeScreen(
                             )
                         }
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
+                            modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             val presets = listOf(
@@ -605,29 +604,62 @@ fun HomeScreen(
                                 val isSelected = !customSamplingExpanded &&
                                     ((sec == 1 && uiState.gpsLogPeriodSeconds == 5 && uiState.gpsLogFrequencyPerPeriod == 5) ||
                                         (sec != 1 && uiState.gpsLogPeriodSeconds == sec && uiState.gpsLogFrequencyPerPeriod == 1))
-                                AssistChip(
-                                    onClick = {
-                                        customSamplingExpanded = false
-                                        if (sec == 1) {
-                                            // Minimum periodSeconds is 5, so 5s/5 times = 1s interval
-                                            onPeriodSecondsChange(5)
-                                            onFrequencyChange(5)
-                                        } else {
-                                            onPeriodSecondsChange(sec)
-                                            onFrequencyChange(1)
-                                        }
-                                    },
-                                    label = { Text(label) },
+                                Surface(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(36.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            customSamplingExpanded = false
+                                            if (sec == 1) {
+                                                onPeriodSecondsChange(5)
+                                                onFrequencyChange(5)
+                                            } else {
+                                                onPeriodSecondsChange(sec)
+                                                onFrequencyChange(1)
+                                            }
+                                        },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (isSelected) MaterialTheme.colorScheme.primaryContainer
+                                    else MaterialTheme.colorScheme.surfaceContainer,
                                     border = if (isSelected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
-                                    else AssistChipDefaults.assistChipBorder(enabled = true),
-                                )
+                                    else BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
+                                            else MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
                             }
-                            AssistChip(
-                                onClick = { customSamplingExpanded = !customSamplingExpanded },
-                                label = { Text(stringResource(R.string.rec_sample_custom)) },
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(36.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { customSamplingExpanded = !customSamplingExpanded },
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (customSamplingExpanded) MaterialTheme.colorScheme.primaryContainer
+                                else MaterialTheme.colorScheme.surfaceContainer,
                                 border = if (customSamplingExpanded) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
-                                else AssistChipDefaults.assistChipBorder(enabled = true),
-                            )
+                                else BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = stringResource(R.string.rec_sample_custom),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (customSamplingExpanded) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (customSamplingExpanded) MaterialTheme.colorScheme.onPrimaryContainer
+                                        else MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
                         }
                         AnimatedVisibility(visible = customSamplingExpanded) {
                             Row(
@@ -899,11 +931,6 @@ fun HomeScreen(
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Medium,
                             color = if (hasMaps) sem.safe else sem.warn,
-                        )
-                        Text(
-                            text = gpsLabel,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (uiState.hasLocationFix) MaterialTheme.colorScheme.onSurfaceVariant else sem.warn,
                         )
                         effectiveBattery?.let { pct ->
                             Text(
