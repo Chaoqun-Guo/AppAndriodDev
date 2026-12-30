@@ -14,9 +14,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
@@ -35,7 +41,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
@@ -166,12 +171,11 @@ fun NavigationFullScreenHud(
         ),
     ) {
         val view = LocalView.current
-        val useLightBars = MaterialTheme.colorScheme.surface.luminance() > 0.5f
         SideEffect {
             val win = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
             val ctrl = WindowCompat.getInsetsController(win, view)
-            ctrl.isAppearanceLightStatusBars = useLightBars
-            ctrl.isAppearanceLightNavigationBars = useLightBars
+            ctrl.isAppearanceLightStatusBars = false
+            ctrl.isAppearanceLightNavigationBars = false
         }
         Box(modifier = Modifier.fillMaxSize()) {
             if (oledLowPower) {
@@ -253,19 +257,15 @@ fun NavigationFullScreenHud(
                 modifier = Modifier.fillMaxSize(),
             )
 
-            // Subtle top scrim so system status bar icons remain legible over map tiles
+            // Subtle top scrim so white status bar icons remain legible over both bright & dark map tiles
             Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
-                    .height(84.dp)
+                    .windowInsetsTopHeight(WindowInsets.statusBars)
                     .background(
                         Brush.verticalGradient(
-                            colors = listOf(
-                                MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                                MaterialTheme.colorScheme.surface.copy(alpha = 0.40f),
-                                Color.Transparent,
-                            )
+                            colors = listOf(Color.Black.copy(alpha = 0.42f), Color.Black.copy(alpha = 0.14f)),
                         )
                     )
             )
@@ -288,20 +288,32 @@ fun NavigationFullScreenHud(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
+                        Surface(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .clickable { onDismiss() },
+                            shape = CircleShape,
+                            color = Color.White.copy(alpha = 0.16f),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text("←", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            }
+                        }
                         Surface(
                             shape = RoundedCornerShape(12.dp),
                             color = Color.White.copy(alpha = 0.16f),
                         ) {
                             Text(
                                 text = turnGlyph,
-                                fontSize = 30.sp,
+                                fontSize = 26.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                             )
                         }
                         Column(
@@ -364,19 +376,6 @@ fun NavigationFullScreenHud(
                                 )
                             }
                         }
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = Color.White.copy(alpha = 0.18f),
-                            modifier = Modifier.clickable { onDismiss() },
-                        ) {
-                            Text(
-                                text = stringResource(R.string.nav_exit_fullscreen),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color.White,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            )
-                        }
                     }
                 }
 
@@ -386,14 +385,15 @@ fun NavigationFullScreenHud(
                         val norm = ((deg % 360f) + 360f) % 360f
                         Surface(
                             shape = RoundedCornerShape(999.dp),
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
-                            shadowElevation = 3.dp,
+                            color = com.gogogo.appgo.ui.common.MapOverlayPalette.ContainerDark,
+                            border = BorderStroke(1.dp, com.gogogo.appgo.ui.common.MapOverlayPalette.RimSubtle),
+                            shadowElevation = 4.dp,
                         ) {
                             Text(
                                 text = "${norm.roundToInt()}° ${azimuthDirection(norm)}",
                                 style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = com.gogogo.appgo.ui.common.MapOverlayPalette.ForegroundLight,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                             )
                         }
@@ -401,14 +401,15 @@ fun NavigationFullScreenHud(
                     uiState.currentSpeedMps?.takeIf { it.isFinite() && it >= 0.0 }?.let { spd ->
                         Surface(
                             shape = RoundedCornerShape(999.dp),
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
-                            shadowElevation = 3.dp,
+                            color = com.gogogo.appgo.ui.common.MapOverlayPalette.ContainerDark,
+                            border = BorderStroke(1.dp, com.gogogo.appgo.ui.common.MapOverlayPalette.RimSubtle),
+                            shadowElevation = 4.dp,
                         ) {
                             Text(
                                 text = "${"%.1f".format(spd * 3.6)} km/h",
                                 style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = com.gogogo.appgo.ui.common.MapOverlayPalette.ForegroundLight,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                             )
                         }
@@ -539,16 +540,22 @@ fun NavigationFullScreenHud(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         OutlinedButton(
-                            modifier = Modifier.weight(1f),
-                            contentPadding = PaddingValues(vertical = 8.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(46.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(vertical = 0.dp),
                             onClick = onDismiss,
                         ) {
                             Text(stringResource(R.string.nav_exit_fullscreen), maxLines = 1)
                         }
                         Spacer(modifier = Modifier.width(2.dp))
                         Button(
-                            modifier = Modifier.weight(1f),
-                            contentPadding = PaddingValues(vertical = 8.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(46.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(vertical = 0.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = sem.danger),
                             onClick = {
                                 onStopNavigation()

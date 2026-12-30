@@ -97,7 +97,7 @@ fun Weather6hTripStrip(hourly: List<WeatherHourlyPoint>) {
                     R.string.nav_wx_6h_summary,
                     tempRange,
                     maxRainProb,
-                    maxWind?.let { " · 风 %.1f m/s".format(it) }.orEmpty(),
+                    maxWind?.let { stringResource(R.string.nav_wx_6h_wind, it) }.orEmpty(),
                 ),
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Medium,

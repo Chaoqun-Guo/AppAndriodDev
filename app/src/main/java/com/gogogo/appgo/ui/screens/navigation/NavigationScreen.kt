@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -299,7 +298,7 @@ fun NavigationScreen(
                 val dest = uiState.referenceRoutePoints.last().let { it.latitude to it.longitude }
                 listOf(orig, dest)
             }
-            savedTarget != null && currentLatLon != null && (candidateRoutes.isNotEmpty() || hasRoute) -> {
+            savedTarget != null && currentLatLon != null && (candidateRoutes.isNotEmpty() || hasRoute || inPlace) -> {
                 listOf(currentLatLon, savedTarget!!.latitude to savedTarget!!.longitude)
             }
             else -> emptyList()
@@ -406,7 +405,8 @@ fun NavigationScreen(
         if (pts.size < 2) return
         scope.launch {
             val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmm"))
-            val rawName = uiState.referenceRouteFileName?.removeSuffix(".gpx")?.take(16).orEmpty().ifBlank { "规划路线" }
+            val rawName = uiState.referenceRouteFileName?.removeSuffix(".gpx")?.take(16).orEmpty()
+                .ifBlank { context.getString(R.string.nav_planner_default_name) }
             val fileName = "${rawName}_$stamp"
             val nowMs = System.currentTimeMillis()
             val stamped = pts.mapIndexed { idx, p -> p.copy(timestampMillis = nowMs + idx * 1000L) }
@@ -419,7 +419,7 @@ fun NavigationScreen(
                 destStatus = context.getString(R.string.map_saved_planned_gpx, saved)
                 destStatusIsError = false
             }.onFailure { err ->
-                destStatus = err.message ?: "Save failed"
+                destStatus = err.message ?: context.getString(R.string.nav_save_failed)
                 destStatusIsError = true
             }
         }
@@ -428,11 +428,11 @@ fun NavigationScreen(
     val plannerPins = remember(plannerMode, plannerStart, plannerVias, plannerEnd) {
         if (!plannerMode) emptyList()
         else buildList {
-            plannerStart?.let { add(PlannerPin("起", it.latitude, it.longitude, PlannerPinRole.START)) }
+            plannerStart?.let { add(PlannerPin(context.getString(R.string.nav_pin_start), it.latitude, it.longitude, PlannerPinRole.START)) }
             plannerVias.forEachIndexed { idx, v ->
-                if (v != null) add(PlannerPin("经${idx + 1}", v.latitude, v.longitude, PlannerPinRole.VIA))
+                if (v != null) add(PlannerPin(context.getString(R.string.nav_pin_via, idx + 1), v.latitude, v.longitude, PlannerPinRole.VIA))
             }
-            plannerEnd?.let { add(PlannerPin("终", it.latitude, it.longitude, PlannerPinRole.END)) }
+            plannerEnd?.let { add(PlannerPin(context.getString(R.string.nav_pin_end), it.latitude, it.longitude, PlannerPinRole.END)) }
         }
     }
 

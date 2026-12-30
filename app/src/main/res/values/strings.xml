@@ -611,6 +611,12 @@
     <string name="rec_finish_confirm_title">结束并保存轨迹？</string>
     <string name="rec_finish_confirm_body">当前已记录 %1$d 点 · 距离 %2$s · 用时 %3$s。结束后将停止记录并保存 GPX 文件。</string>
     <string name="rec_finish_continue">继续记录</string>
+    <string name="nav_planner_default_name">规划路线</string>
+    <string name="nav_pin_start">起</string>
+    <string name="nav_pin_via">经%1$d</string>
+    <string name="nav_pin_end">终</string>
+    <string name="nav_wx_6h_wind"> · 风 %1$.1f m/s</string>
+    <string name="nav_save_failed">保存失败</string>
     <string name="om_rd5_title">离线算路包（BRouter .rd5）</string>
     <string name="om_rd5_summary">%1$d 切片 · %2$s</string>
     <string name="om_rd5_desc">按 5°×5° 网格下载开源 OSM 路网切片，供无信号山区本地算路引擎使用，不增加安装包体积。</string>

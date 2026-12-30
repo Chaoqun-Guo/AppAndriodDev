@@ -611,6 +611,12 @@
     <string name="rec_finish_confirm_title">Finish and save track?</string>
     <string name="rec_finish_confirm_body">%1$d points · %2$s · %3$s recorded. Finishing will stop tracking and save the GPX file.</string>
     <string name="rec_finish_continue">Keep recording</string>
+    <string name="nav_planner_default_name">Planned route</string>
+    <string name="nav_pin_start">S</string>
+    <string name="nav_pin_via">V%1$d</string>
+    <string name="nav_pin_end">E</string>
+    <string name="nav_wx_6h_wind"> · Wind %1$.1f m/s</string>
+    <string name="nav_save_failed">Save failed</string>
     <string name="om_rd5_title">Offline Routing Graphs (.rd5)</string>
     <string name="om_rd5_summary">%1$d tile(s) · %2$s</string>
     <string name="om_rd5_desc">Download 5°×5° open OSM graph tiles for local offline routing without bloating the APK.</string>
