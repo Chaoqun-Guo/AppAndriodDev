@@ -181,6 +181,8 @@ fun MapLibreTrackView(
     autoZoomEnabled: Boolean = false,
     desiredZoomLevel: Double? = null,
     topOverlayInsetDp: Int = 0,
+    fitTopPaddingDp: Int = 36,
+    fitBottomPaddingDp: Int = 36,
     onOpenCompass: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
@@ -436,6 +438,12 @@ fun MapLibreTrackView(
         drawnProfileLoading = false
     }
 
+    val density = LocalDensity.current
+    val padLeftPx = with(density) { 36.dp.toPx().roundToInt() }
+    val padRightPx = with(density) { 56.dp.toPx().roundToInt() }
+    val padTopPx = with(density) { (fitTopPaddingDp + 24).dp.toPx().roundToInt() }
+    val padBottomPx = with(density) { (fitBottomPaddingDp + 24).dp.toPx().roundToInt() }
+
     // Update GeoJSON sources smoothly in-place whenever track points or current location change.
     LaunchedEffect(loadedStyle, points, referencePoints, alternativePoints, waypoints, highlightPoint, currentLocation, segmentBreakIndices, rejoinPoint, targetPoint, headingDegrees, cameraTick) {
         val style = loadedStyle ?: return@LaunchedEffect
@@ -455,18 +463,44 @@ fun MapLibreTrackView(
             headingDegrees = headingDegrees,
             zoomLevel = curZoom,
         )
-        if (!hasFittedInitialCamera && (points.isNotEmpty() || referencePoints.isNotEmpty() || waypoints.isNotEmpty() || currentLocation != null)) {
-            fitCamera(map, points, referencePoints, currentLocation)
+        if (!hasFittedInitialCamera && (points.isNotEmpty() || referencePoints.isNotEmpty() || alternativePoints.isNotEmpty() || waypoints.isNotEmpty() || targetPoint != null || plannerPins.isNotEmpty() || currentLocation != null)) {
+            fitCamera(
+                map = map,
+                points = points,
+                referencePoints = referencePoints,
+                alternativePoints = alternativePoints,
+                targetPoint = targetPoint,
+                plannerPins = plannerPins,
+                currentLocation = currentLocation,
+                padLeft = padLeftPx,
+                padTop = padTopPx,
+                padRight = padRightPx,
+                padBottom = padBottomPx,
+                animate = false,
+            )
             hasFittedInitialCamera = true
-        } else if (autoFollowCamera && currentLocation != null && points.size <= 1 && referencePoints.isEmpty()) {
+        } else if (autoFollowCamera && currentLocation != null && points.size <= 1 && referencePoints.isEmpty() && alternativePoints.isEmpty()) {
             map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(currentLocation.first, currentLocation.second), 15.5))
         }
     }
 
-    LaunchedEffect(recenterTrigger) {
-        if (recenterTrigger > 0) {
+    LaunchedEffect(recenterTrigger, loadedStyle) {
+        if (recenterTrigger > 0 && loadedStyle != null) {
             val map = mapInstance ?: return@LaunchedEffect
-            fitCamera(map, points, referencePoints, currentLocation)
+            fitCamera(
+                map = map,
+                points = points,
+                referencePoints = referencePoints,
+                alternativePoints = alternativePoints,
+                targetPoint = targetPoint,
+                plannerPins = plannerPins,
+                currentLocation = currentLocation,
+                padLeft = padLeftPx,
+                padTop = padTopPx,
+                padRight = padRightPx,
+                padBottom = padBottomPx,
+                animate = true,
+            )
         }
     }
 
@@ -611,7 +645,20 @@ fun MapLibreTrackView(
                     if (currentLocation != null) {
                         map.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(currentLocation.first, currentLocation.second), 15.5))
                     } else {
-                        fitCamera(map, points, referencePoints, currentLocation)
+                        fitCamera(
+                            map = map,
+                            points = points,
+                            referencePoints = referencePoints,
+                            alternativePoints = alternativePoints,
+                            targetPoint = targetPoint,
+                            plannerPins = plannerPins,
+                            currentLocation = currentLocation,
+                            padLeft = padLeftPx,
+                            padTop = padTopPx,
+                            padRight = padRightPx,
+                            padBottom = padBottomPx,
+                            animate = true,
+                        )
                     }
                 }
                 MapControlCircleButton(
@@ -1343,12 +1390,28 @@ private fun fitCamera(
     map: MapLibreMap,
     points: List<GpsTrackPoint>,
     referencePoints: List<GpsTrackPoint>,
+    alternativePoints: List<List<GpsTrackPoint>> = emptyList(),
+    targetPoint: Pair<Double, Double>? = null,
+    plannerPins: List<PlannerPin> = emptyList(),
     currentLocation: Pair<Double, Double>?,
+    padLeft: Int = 64,
+    padTop: Int = 64,
+    padRight: Int = 64,
+    padBottom: Int = 64,
+    animate: Boolean = false,
 ) {
     val coords = buildList {
-        points.forEach { add(LatLng(it.latitude, it.longitude)) }
         referencePoints.forEach { add(LatLng(it.latitude, it.longitude)) }
-        if (currentLocation != null && points.isEmpty() && referencePoints.isEmpty()) {
+        alternativePoints.forEach { alt -> alt.forEach { add(LatLng(it.latitude, it.longitude)) } }
+        plannerPins.forEach { add(LatLng(it.latitude, it.longitude)) }
+        points.forEach { add(LatLng(it.latitude, it.longitude)) }
+        if (targetPoint != null) {
+            add(LatLng(targetPoint.first, targetPoint.second))
+            // Include user location when previewing a destination pin without a routed line yet
+            if (referencePoints.isEmpty() && alternativePoints.isEmpty() && currentLocation != null) {
+                add(LatLng(currentLocation.first, currentLocation.second))
+            }
+        } else if (currentLocation != null && isEmpty()) {
             add(LatLng(currentLocation.first, currentLocation.second))
         }
     }
@@ -1364,8 +1427,12 @@ private fun fitCamera(
             .include(LatLng(minLat, minLon))
             .include(LatLng(maxLat, maxLon))
             .build()
-        map.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds, 64))
+        runCatching {
+            val update = CameraUpdateFactory.newLatLngBounds(bounds, padLeft, padTop, padRight, padBottom)
+            if (animate) map.animateCamera(update, 380) else map.moveCamera(update)
+        }
     } else {
-        map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(minLat, minLon), 15.5))
+        val update = CameraUpdateFactory.newLatLngZoom(LatLng(minLat, minLon), 15.5)
+        if (animate) map.animateCamera(update, 320) else map.moveCamera(update)
     }
 }

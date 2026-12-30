@@ -299,6 +299,7 @@ fun NavigationScreen(
         if (parsed != null) {
             TargetGuidanceStore.save(context, parsed)
             searchResults = emptyList()
+            recenterTrigger += 1
             destStatus = context.getString(
                 R.string.nav_dest_picked,
                 parsed.name.ifBlank { String.format(Locale.US, "%.4f, %.4f", parsed.latitude, parsed.longitude) },
@@ -368,6 +369,14 @@ fun NavigationScreen(
     val sheetIsOpen = sheetExpanded
     val pickingNow = targetPickEnabled || activePlannerPickSlot != null
 
+    // Automatically re-frame the map when loading a reference route (e.g. from History -> 导航),
+    // switching candidate routes, or collapsing/expanding the sheet while previewing a route
+    LaunchedEffect(uiState.referenceRouteFileName, candidateRoutes.size, sheetExpanded) {
+        if (uiState.referenceRoutePoints.isNotEmpty() || candidateRoutes.isNotEmpty()) {
+            recenterTrigger += 1
+        }
+    }
+
     Box(modifier = modifier.fillMaxSize()) {
         // 1. Full-bleed interactive MapLibre canvas
         MapLibreTrackView(
@@ -389,9 +398,12 @@ fun NavigationScreen(
             targetPickEnabled = pickingNow,
             maneuvers = uiState.navManeuvers,
             plannerPins = plannerPins,
-            autoZoomEnabled = autoZoomEnabled,
+            // Never let auto-zoom fight route comparison, sheet browsing, or manual recenter
+            autoZoomEnabled = autoZoomEnabled && hasRoute && candidateRoutes.isEmpty() && !sheetIsOpen,
             desiredZoomLevel = desiredZoomLevel,
             topOverlayInsetDp = 92,
+            fitTopPaddingDp = if (hasRoute && !sheetIsOpen) 136 else 98,
+            fitBottomPaddingDp = if (sheetIsOpen) 340 else 86,
             onOpenCompass = { compassDialogVisible = true },
             onMapPickTarget = { lat, lon ->
                 val picked = NavTarget(String.format(Locale.US, "%.4f, %.4f", lat, lon), lat, lon)
@@ -718,7 +730,10 @@ fun NavigationScreen(
                                     selectedCandidateIdx = it
                                     recenterTrigger += 1
                                 },
-                                onCancel = { candidateRoutes = emptyList() },
+                                onCancel = {
+                                    candidateRoutes = emptyList()
+                                    recenterTrigger += 1
+                                },
                                 onConfirmStart = { confirmCandidateAndStart() },
                             )
                         } else {
@@ -858,6 +873,7 @@ fun NavigationScreen(
                                                 .clickable {
                                                     TargetGuidanceStore.save(context, tgt)
                                                     searchResults = emptyList()
+                                                    recenterTrigger += 1
                                                     destStatus = context.getString(R.string.nav_dest_picked, loc.name)
                                                     destStatusIsError = false
                                                 }
@@ -1034,6 +1050,7 @@ fun NavigationScreen(
                 }
                 favoritesSheetVisible = false
                 sheetExpanded = true
+                recenterTrigger += 1
                 destStatus = context.getString(R.string.nav_dest_picked, fav.name)
                 destStatusIsError = false
             },

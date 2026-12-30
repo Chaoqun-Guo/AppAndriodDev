@@ -247,6 +247,8 @@ fun NavigationFullScreenHud(
                 maneuvers = uiState.navManeuvers,
                 autoZoomEnabled = autoZoomEnabled,
                 desiredZoomLevel = desiredZoom,
+                fitTopPaddingDp = 128,
+                fitBottomPaddingDp = 176,
                 modifier = Modifier.fillMaxSize(),
             )
 
