@@ -502,7 +502,7 @@ internal fun AboutSection(
         icon = ProfileIconKind.INFO,
         iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
         title = stringResource(R.string.profile_about_title),
-        subtitle = stringResource(R.string.profile_about_subtitle),
+        subtitle = stringResource(R.string.profile_about_subtitle, com.gogogo.appgo.BuildConfig.VERSION_NAME),
         expanded = expanded,
         onToggle = { onToggleExpanded(!expanded) },
     ) {

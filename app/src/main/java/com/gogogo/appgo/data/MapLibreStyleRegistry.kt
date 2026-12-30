@@ -25,7 +25,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 object MapLibreStyleRegistry {
     const val LOCAL_STYLE_HOST = "appgo-styles.local"
-    const val TILE_USER_AGENT = "AppGo/0.7.0 (Android; outdoor-gps)"
+    val TILE_USER_AGENT: String = "AppGo/${com.gogogo.appgo.BuildConfig.VERSION_NAME} (Android; outdoor-gps)"
     const val MAX_RETRY_ATTEMPTS = 3
     private const val MAX_REQUESTS = 12
     private const val MAX_REQUESTS_PER_HOST = 4
@@ -44,6 +44,26 @@ object MapLibreStyleRegistry {
     private val interceptorInstalled = AtomicBoolean(false)
 
     fun shouldRetryStatus(code: Int): Boolean = code == 429 || code == 502 || code == 503 || code == 504
+
+    /**
+     * Detects captive-portal HTML login pages or truncated 0-byte HTTP 200 responses for map tiles
+     * so MapLibre never poisons the local offline SQLite cache with broken tiles.
+     */
+    fun isPoisonedTileResponse(
+        encodedPath: String,
+        httpCode: Int,
+        contentType: String?,
+        contentLength: Long,
+    ): Boolean {
+        if (httpCode != 200) return false
+        val lower = encodedPath.lowercase()
+        val isTile = lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg") ||
+            lower.endsWith(".webp") || lower.endsWith(".pbf") || lower.endsWith(".mvt")
+        if (!isTile) return false
+        val ct = contentType?.lowercase().orEmpty()
+        if (ct.startsWith("text/html") || ct.contains("xhtml")) return true
+        return contentLength == 0L
+    }
 
     fun computeRetryDelayMs(attempt: Int, retryAfterHeader: String?): Long {
         val headerSec = retryAfterHeader?.trim()?.toLongOrNull()
@@ -100,7 +120,28 @@ object MapLibreStyleRegistry {
                 .build()
             var response = chain.proceed(req)
             var attempt = 0
-            while (attempt < MAX_RETRY_ATTEMPTS && shouldRetryStatus(response.code)) {
+            while (true) {
+                val poisoned = isPoisonedTileResponse(
+                    encodedPath = req.url.encodedPath,
+                    httpCode = response.code,
+                    contentType = response.header("Content-Type"),
+                    contentLength = response.body?.contentLength() ?: -1L,
+                )
+                val retryable = poisoned || shouldRetryStatus(response.code)
+                if (!retryable) break
+                if (attempt >= MAX_RETRY_ATTEMPTS) {
+                    if (poisoned) {
+                        response.close()
+                        response = Response.Builder()
+                            .request(req)
+                            .protocol(Protocol.HTTP_1_1)
+                            .code(502)
+                            .message("Rejected invalid tile payload")
+                            .body("".toResponseBody(null))
+                            .build()
+                    }
+                    break
+                }
                 val delayMs = computeRetryDelayMs(attempt, response.header("Retry-After"))
                 response.close()
                 try {

@@ -49,8 +49,10 @@ import com.gogogo.appgo.data.OfflineBasemapOption
 import com.gogogo.appgo.data.OfflineBounds
 import com.gogogo.appgo.data.OfflineDownloadRequest
 import com.gogogo.appgo.data.OfflineMapEstimator
+import com.gogogo.appgo.data.OfflineMapIntegrityVerifier
 import com.gogogo.appgo.data.OfflineMapManager
 import com.gogogo.appgo.data.OfflineMapRegionItem
+import com.gogogo.appgo.data.OfflineRegionIntegrityReport
 import com.gogogo.appgo.domain.weather.OpenMeteoGeocodingClient
 import com.gogogo.appgo.domain.weather.WeatherLocationResult
 import com.gogogo.appgo.ui.AppUiState
@@ -575,25 +577,84 @@ internal fun OfflineMapSection(
 
             // Downloaded Offline Region Cards (each card collapsed by default!)
             if (uiState.offlineRegions.isNotEmpty()) {
+                val verifyCtx = androidx.compose.ui.platform.LocalContext.current
+                val verifyScope = rememberCoroutineScope()
+                var verifyingAll by remember { mutableStateOf(false) }
+                var integrityReports by remember { mutableStateOf<Map<Long, OfflineRegionIntegrityReport>>(emptyMap()) }
+
                 HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val badCount = integrityReports.values.count { !it.isHealthy }
+                    val summaryText = when {
+                        verifyingAll -> stringResource(R.string.om_verifying)
+                        integrityReports.isEmpty() -> stringResource(R.string.om_verify_all)
+                        badCount == 0 -> stringResource(R.string.om_verify_summary_ok, integrityReports.size)
+                        else -> stringResource(R.string.om_verify_summary_bad, badCount, integrityReports.size)
+                    }
+                    Text(
+                        text = summaryText,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = when {
+                            verifyingAll -> sem.cool
+                            integrityReports.isEmpty() -> MaterialTheme.colorScheme.onSurfaceVariant
+                            badCount == 0 -> sem.safe
+                            else -> sem.danger
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    CompactOutlinedButton(
+                        enabled = !verifyingAll,
+                        onClick = {
+                            verifyingAll = true
+                            verifyScope.launch {
+                                integrityReports = OfflineMapIntegrityVerifier.verifyRegions(verifyCtx, uiState.offlineRegions)
+                                verifyingAll = false
+                            }
+                        },
+                    ) {
+                        Text(
+                            text = if (verifyingAll) stringResource(R.string.om_verifying)
+                            else stringResource(R.string.om_verify_all),
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                        )
+                    }
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     uiState.offlineRegions.forEach { region ->
                         val isCardExpanded = expandedRegionIds.contains(region.id)
                         val activeTask = uiState.offlineActiveDownloads[region.id]
                         val eleSummary = uiState.offlineRegionElevations[region.id]
+                        val report = integrityReports[region.id]
                         val statusText = when {
                             activeTask != null -> "${activeTask.percent}%"
-                            region.isComplete -> stringResource(R.string.om_status_done)
+                            report != null && report.isHealthy -> stringResource(R.string.om_verify_ok_badge)
+                            report != null && !report.isHealthy -> stringResource(
+                                R.string.om_verify_bad_badge,
+                                report.missingTiles,
+                                report.corruptTiles + report.emptyTiles,
+                            )
+                            region.isComplete && region.completedResources >= region.requiredResources && region.sizeBytes > 0L ->
+                                stringResource(R.string.om_status_done)
                             else -> stringResource(R.string.om_status_incomplete)
                         }
                         val statusFg = when {
                             activeTask != null -> sem.cool
-                            region.isComplete -> sem.safe
+                            report != null && report.isHealthy -> sem.safe
+                            report != null && !report.isHealthy -> sem.danger
+                            region.isComplete && region.completedResources >= region.requiredResources && region.sizeBytes > 0L -> sem.safe
                             else -> sem.warn
                         }
                         val statusBg = when {
                             activeTask != null -> sem.coolBg
-                            region.isComplete -> sem.safeBg
+                            report != null && report.isHealthy -> sem.safeBg
+                            report != null && !report.isHealthy -> sem.dangerBg
+                            region.isComplete && region.completedResources >= region.requiredResources && region.sizeBytes > 0L -> sem.safeBg
                             else -> sem.warnBg
                         }
 
@@ -686,7 +747,18 @@ internal fun OfflineMapSection(
                                                 }
                                                 if (activeTask != null) {
                                                     append(stringResource(R.string.om_dl_progress, activeTask.completed, activeTask.required))
-                                                } else if (!region.isComplete) {
+                                                } else if (report != null && report.isHealthy) {
+                                                    append(stringResource(R.string.om_verify_detail_ok, report.storedTiles, report.expectedTiles))
+                                                } else if (report != null && !report.isHealthy) {
+                                                    append(
+                                                        stringResource(
+                                                            R.string.om_verify_detail_bad,
+                                                            report.missingTiles,
+                                                            report.emptyTiles,
+                                                            report.corruptTiles,
+                                                        )
+                                                    )
+                                                } else if (!region.isComplete || (report != null && !report.isHealthy)) {
                                                     append(stringResource(R.string.om_res_incomplete, region.completedResources, region.requiredResources))
                                                 } else {
                                                     append(stringResource(R.string.om_wx_linked))
@@ -708,7 +780,7 @@ internal fun OfflineMapSection(
                                                         style = MaterialTheme.typography.labelLarge,
                                                     )
                                                 }
-                                            } else if (!region.isComplete) {
+                                            } else if (!region.isComplete || (report != null && !report.isHealthy)) {
                                                 CompactActionButton(
                                                     modifier = Modifier.weight(1f),
                                                     enabled = uiState.offlineActiveDownloads.size < OfflineMapManager.MAX_CONCURRENT_DOWNLOADS,

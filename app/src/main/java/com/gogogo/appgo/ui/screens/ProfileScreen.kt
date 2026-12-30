@@ -125,7 +125,7 @@ fun ProfileScreen(
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
             ) {
                 Text(
-                    stringResource(R.string.profile_version_badge),
+                    stringResource(R.string.profile_version_badge, com.gogogo.appgo.BuildConfig.VERSION_NAME),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),

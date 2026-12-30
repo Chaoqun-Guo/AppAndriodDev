@@ -66,7 +66,7 @@
     <string name="settings_appearance_safety_title">Appearance &amp; Safety</string>
 
     <!-- Profile Hub (i18n wave 1) -->
-    <string name="profile_version_badge">v0.7.0 · Offline-First</string>
+    <string name="profile_version_badge">v%1$s · Offline-First</string>
     <string name="profile_tile_offline_maps">Maps</string>
     <string name="profile_tile_accessories">HR Sensor</string>
     <string name="profile_tile_emergency">Safety</string>
@@ -82,7 +82,7 @@
     <string name="profile_group_system">System &amp; Preferences</string>
     <string name="profile_group_about">About</string>
     <string name="profile_about_title">About AppGo</string>
-    <string name="profile_about_subtitle">v0.7.0 · Open-source stack · Zero ads &amp; tracking</string>
+    <string name="profile_about_subtitle">v%1$s · Open-source stack · Zero ads &amp; tracking</string>
     <string name="profile_offline_search_label">Search City / Peak</string>
     <string name="profile_offline_search_action">Search</string>
     <string name="profile_offline_pause_all">Pause All</string>
@@ -617,6 +617,14 @@
     <string name="nav_pin_end">E</string>
     <string name="nav_wx_6h_wind"> · Wind %1$.1f m/s</string>
     <string name="nav_save_failed">Save failed</string>
+    <string name="om_verify_all">Verify Integrity</string>
+    <string name="om_verifying">Checking tiles…</string>
+    <string name="om_verify_ok_badge">Verified</string>
+    <string name="om_verify_bad_badge">-%1$d/!%2$d</string>
+    <string name="om_verify_detail_ok"> · Verified (%1$d/%2$d tiles, 0 corrupt)</string>
+    <string name="om_verify_detail_bad"> · ⚠ Missing %1$d, empty %2$d, corrupt %3$d — resume or re-download online</string>
+    <string name="om_verify_summary_ok">✓ All %1$d region(s) passed tile-by-tile verification</string>
+    <string name="om_verify_summary_bad">⚠ %1$d/%2$d region(s) have missing or corrupt tiles — inspect and repair</string>
     <string name="om_rd5_title">Offline Routing Graphs (.rd5)</string>
     <string name="om_rd5_summary">%1$d tile(s) · %2$s</string>
     <string name="om_rd5_desc">Download 5°×5° open OSM graph tiles for local offline routing without bloating the APK.</string>

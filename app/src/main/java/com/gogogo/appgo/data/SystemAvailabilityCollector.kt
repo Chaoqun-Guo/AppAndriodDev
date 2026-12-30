@@ -235,7 +235,7 @@ object SystemAvailabilityCollector {
                 connectTimeout = 4000
                 readTimeout = 4000
                 instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "AppGo/0.7.0 (Android; outdoor-gps)")
+                setRequestProperty("User-Agent", MapLibreStyleRegistry.TILE_USER_AGENT)
             }
             val code = conn.responseCode
             val latency = (System.currentTimeMillis() - start).coerceAtLeast(1L)

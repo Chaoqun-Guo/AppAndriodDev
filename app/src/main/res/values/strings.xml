@@ -66,7 +66,7 @@
     <string name="settings_appearance_safety_title">外观与户外安全</string>
 
     <!-- Profile Hub (i18n wave 1) -->
-    <string name="profile_version_badge">v0.7.0 · 离线优先</string>
+    <string name="profile_version_badge">v%1$s · 离线优先</string>
     <string name="profile_tile_offline_maps">离线地图</string>
     <string name="profile_tile_accessories">心率带</string>
     <string name="profile_tile_emergency">应急通讯</string>
@@ -82,7 +82,7 @@
     <string name="profile_group_system">系统与个性化</string>
     <string name="profile_group_about">应用信息</string>
     <string name="profile_about_title">关于 AppGo</string>
-    <string name="profile_about_subtitle">v0.7.0 · 开源国际技术栈 · 零广告零追踪</string>
+    <string name="profile_about_subtitle">v%1$s · 开源国际技术栈 · 零广告零追踪</string>
     <string name="profile_offline_search_label">搜索城市 / 山峰</string>
     <string name="profile_offline_search_action">搜索</string>
     <string name="profile_offline_pause_all">暂停全部</string>
@@ -617,6 +617,14 @@
     <string name="nav_pin_end">终</string>
     <string name="nav_wx_6h_wind"> · 风 %1$.1f m/s</string>
     <string name="nav_save_failed">保存失败</string>
+    <string name="om_verify_all">校验完整性</string>
+    <string name="om_verifying">正在逐张校验瓦片…</string>
+    <string name="om_verify_ok_badge">已校验完整</string>
+    <string name="om_verify_bad_badge">缺%1$d/损%2$d</string>
+    <string name="om_verify_detail_ok"> · 校验通过（%1$d/%2$d 瓦片，0 损坏）</string>
+    <string name="om_verify_detail_bad"> · ⚠ 缺失 %1$d 张、空 %2$d 张、损坏 %3$d 张，请联网续传或删除重下</string>
+    <string name="om_verify_summary_ok">✓ 全部 %1$d 个区域通过逐张瓦片校验（无缺失/无损坏）</string>
+    <string name="om_verify_summary_bad">⚠ %1$d/%2$d 个区域存在缺失或损坏瓦片，请展开查看并补齐</string>
     <string name="om_rd5_title">离线算路包（BRouter .rd5）</string>
     <string name="om_rd5_summary">%1$d 切片 · %2$s</string>
     <string name="om_rd5_desc">按 5°×5° 网格下载开源 OSM 路网切片，供无信号山区本地算路引擎使用，不增加安装包体积。</string>

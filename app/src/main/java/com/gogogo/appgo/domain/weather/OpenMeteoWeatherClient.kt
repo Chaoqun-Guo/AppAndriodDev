@@ -53,7 +53,7 @@ object OpenMeteoWeatherClient {
                 connectTimeout = TIMEOUT_MS
                 readTimeout = TIMEOUT_MS
                 setRequestProperty("Accept", "application/json")
-                setRequestProperty("User-Agent", "AppGo/0.7.0 (Android; outdoor-gps)")
+                setRequestProperty("User-Agent", com.gogogo.appgo.data.MapLibreStyleRegistry.TILE_USER_AGENT)
             }
             try {
                 val code = connection.responseCode
