@@ -8,6 +8,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -139,6 +141,7 @@ fun NavigationScreen(
     var headingUpEnabled by rememberSaveable { mutableStateOf(false) }
     var autoZoomEnabled by rememberSaveable { mutableStateOf(true) }
     var targetPickEnabled by rememberSaveable { mutableStateOf(false) }
+    var mapToolsExpanded by rememberSaveable { mutableStateOf(false) }
     var recenterTrigger by remember { mutableIntStateOf(0) }
     var fullScreenNavVisible by remember { mutableStateOf(false) }
     var compassDialogVisible by remember { mutableStateOf(false) }
@@ -471,8 +474,8 @@ fun NavigationScreen(
             // Never let auto-zoom fight route comparison, sheet browsing, or manual recenter
             autoZoomEnabled = autoZoomEnabled && hasRoute && candidateRoutes.isEmpty() && !sheetIsOpen,
             desiredZoomLevel = desiredZoomLevel,
-            topOverlayInsetDp = if (hasRoute && nav != null && status != NavSessionStatus.IDLE && !sheetIsOpen) 138 else 92,
-            fitTopPaddingDp = if (hasRoute && !sheetIsOpen) 142 else 98,
+            topOverlayInsetDp = if (hasRoute && nav != null && status != NavSessionStatus.IDLE && !sheetIsOpen) 144 else 52,
+            fitTopPaddingDp = if (hasRoute && !sheetIsOpen) 148 else 64,
             fitBottomPaddingDp = if (sheetIsOpen) 340 else 86,
             onOpenCompass = { compassDialogVisible = true },
             onMapPickTarget = { lat, lon ->
@@ -558,46 +561,87 @@ fun NavigationScreen(
                 }
             }
 
-            // Compact floating chip row (Pick / Heading-Up / Auto-Zoom / Recenter / Basemaps)
+            // Collapsible top-right toggle aligned on the same row as the top-left compass badge
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                FloatingMapChip(
-                    label = stringResource(if (pickingNow) R.string.nav_pick_map_on else R.string.nav_pick_map),
-                    active = pickingNow,
-                    activeColor = sem.warn,
+                val toggleBg = when {
+                    pickingNow -> sem.warn
+                    mapToolsExpanded -> MaterialTheme.colorScheme.primary
+                    else -> com.gogogo.appgo.ui.common.MapOverlayPalette.ContainerDark
+                }
+                val toggleRim = if (pickingNow || mapToolsExpanded) {
+                    com.gogogo.appgo.ui.common.MapOverlayPalette.RimActive
+                } else {
+                    com.gogogo.appgo.ui.common.MapOverlayPalette.RimSubtle
+                }
+                val toggleText = when {
+                    pickingNow -> "${stringResource(R.string.nav_pick_map_on)} ▾"
+                    mapToolsExpanded -> "${stringResource(R.string.nav_map_options_close)} ▴"
+                    else -> "${stringResource(R.string.nav_map_options)} ▾"
+                }
+                Surface(
+                    modifier = Modifier
+                        .height(36.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .clickable {
+                            if (pickingNow && !mapToolsExpanded) {
+                                targetPickEnabled = false
+                                activePlannerPickSlot = null
+                            } else {
+                                mapToolsExpanded = !mapToolsExpanded
+                            }
+                        },
+                    shape = RoundedCornerShape(999.dp),
+                    color = toggleBg,
+                    border = BorderStroke(if (pickingNow || mapToolsExpanded) 1.25.dp else 1.dp, toggleRim),
+                    shadowElevation = 4.dp,
                 ) {
-                    if (pickingNow) {
-                        targetPickEnabled = false
-                        activePlannerPickSlot = null
-                    } else {
-                        targetPickEnabled = true
-                        sheetExpanded = false
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp)) {
+                        Text(
+                            text = toggleText,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = com.gogogo.appgo.ui.common.MapOverlayPalette.ForegroundLight,
+                            maxLines = 1,
+                        )
                     }
                 }
-                FloatingMapChip(
-                    label = stringResource(if (headingUpEnabled) R.string.rec_map_heading_up else R.string.rec_map_north_up),
-                    active = headingUpEnabled,
-                ) { headingUpEnabled = !headingUpEnabled }
-                FloatingMapChip(
-                    label = stringResource(if (autoZoomEnabled) R.string.nav_auto_zoom_on else R.string.nav_auto_zoom_off),
-                    active = autoZoomEnabled,
-                ) { autoZoomEnabled = !autoZoomEnabled }
-                FloatingMapChip(
-                    label = stringResource(R.string.rec_map_recenter),
-                    active = false,
-                ) { recenterTrigger += 1 }
-                TrackMapBasemap.entries
-                    .filter { it != TrackMapBasemap.OFFLINE_CANVAS }
-                    .forEach { bm ->
-                        FloatingMapChip(
-                            label = bm.localizedLabel(),
-                            active = selectedBasemap == bm,
-                        ) { selectedBasemap = bm }
-                    }
+            }
+
+            AnimatedVisibility(
+                visible = mapToolsExpanded,
+                modifier = Modifier.padding(top = 4.dp),
+            ) {
+                MapToolsCollapsiblePanel(
+                    pickingNow = pickingNow,
+                    headingUpEnabled = headingUpEnabled,
+                    autoZoomEnabled = autoZoomEnabled,
+                    selectedBasemap = selectedBasemap,
+                    warnColor = sem.warn,
+                    onTogglePick = {
+                        if (pickingNow) {
+                            targetPickEnabled = false
+                            activePlannerPickSlot = null
+                        } else {
+                            targetPickEnabled = true
+                            sheetExpanded = false
+                            mapToolsExpanded = false
+                        }
+                    },
+                    onToggleHeadingUp = { headingUpEnabled = !headingUpEnabled },
+                    onToggleAutoZoom = { autoZoomEnabled = !autoZoomEnabled },
+                    onRecenter = {
+                        recenterTrigger += 1
+                        mapToolsExpanded = false
+                    },
+                    onSelectBasemap = { bm ->
+                        selectedBasemap = bm
+                        mapToolsExpanded = false
+                    },
+                )
             }
 
             // Slim floating alert strip when navigating (1 tap into full-screen HUD)
@@ -1162,6 +1206,95 @@ fun NavigationScreen(
             fav = fav,
             onDismiss = { editingFavorite = null },
         )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MapToolsCollapsiblePanel(
+    pickingNow: Boolean,
+    headingUpEnabled: Boolean,
+    autoZoomEnabled: Boolean,
+    selectedBasemap: TrackMapBasemap,
+    warnColor: androidx.compose.ui.graphics.Color,
+    onTogglePick: () -> Unit,
+    onToggleHeadingUp: () -> Unit,
+    onToggleAutoZoom: () -> Unit,
+    onRecenter: () -> Unit,
+    onSelectBasemap: (TrackMapBasemap) -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = com.gogogo.appgo.ui.common.MapOverlayPalette.ContainerDark.copy(alpha = 0.94f),
+        border = BorderStroke(1.dp, com.gogogo.appgo.ui.common.MapOverlayPalette.RimSubtle),
+        shadowElevation = 6.dp,
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = stringResource(R.string.nav_map_group_tools),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.72f),
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    FloatingMapChip(
+                        label = stringResource(if (pickingNow) R.string.nav_pick_map_on else R.string.nav_pick_map),
+                        active = pickingNow,
+                        activeColor = warnColor,
+                        onClick = onTogglePick,
+                    )
+                    FloatingMapChip(
+                        label = stringResource(if (headingUpEnabled) R.string.rec_map_heading_up else R.string.rec_map_north_up),
+                        active = headingUpEnabled,
+                        onClick = onToggleHeadingUp,
+                    )
+                    FloatingMapChip(
+                        label = stringResource(if (autoZoomEnabled) R.string.nav_auto_zoom_on else R.string.nav_auto_zoom_off),
+                        active = autoZoomEnabled,
+                        onClick = onToggleAutoZoom,
+                    )
+                    FloatingMapChip(
+                        label = stringResource(R.string.rec_map_recenter),
+                        active = false,
+                        onClick = onRecenter,
+                    )
+                }
+            }
+            HorizontalDivider(
+                thickness = 0.5.dp,
+                color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.16f),
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = stringResource(R.string.nav_map_group_basemap),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.72f),
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    TrackMapBasemap.entries
+                        .filter { it != TrackMapBasemap.OFFLINE_CANVAS }
+                        .forEach { bm ->
+                            FloatingMapChip(
+                                label = bm.localizedLabel(),
+                                active = selectedBasemap == bm,
+                                onClick = { onSelectBasemap(bm) },
+                            )
+                        }
+                }
+            }
+        }
     }
 }
 

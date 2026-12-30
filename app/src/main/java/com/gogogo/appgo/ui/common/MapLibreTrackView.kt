@@ -631,8 +631,8 @@ fun MapLibreTrackView(
             Column(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
-                    .padding(end = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                    .padding(end = 8.dp, top = (topOverlayInsetDp / 2).coerceAtLeast(0).dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp),
             ) {
                 MapControlCircleButton(label = "+", contentDescription = "放大地图") {
                     mapInstance?.animateCamera(CameraUpdateFactory.zoomIn())

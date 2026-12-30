@@ -594,6 +594,10 @@
     <string name="nav_detour_adjust_pin">微调选点</string>
     <string name="nav_detour_compare_road">改按道路对比</string>
     <string name="nav_detour_pick_hint">请在地图上轻点旁边道路重新选点</string>
+    <string name="nav_map_options">地图选项</string>
+    <string name="nav_map_options_close">收起选项</string>
+    <string name="nav_map_group_tools">导航工具</string>
+    <string name="nav_map_group_basemap">底图图层</string>
     <string name="om_rd5_title">离线算路包（BRouter .rd5）</string>
     <string name="om_rd5_summary">%1$d 切片 · %2$s</string>
     <string name="om_rd5_desc">按 5°×5° 网格下载开源 OSM 路网切片，供无信号山区本地算路引擎使用，不增加安装包体积。</string>
