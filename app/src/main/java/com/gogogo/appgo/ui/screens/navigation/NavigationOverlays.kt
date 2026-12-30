@@ -125,10 +125,15 @@ fun CandidateRoutePickerCard(
     candidates: List<RouteCandidate>,
     selectedIdx: Int,
     unitSystem: com.gogogo.appgo.model.UnitSystem,
+    detourRatio: Double? = null,
+    showRoadCompare: Boolean = false,
+    onAdjustPin: (() -> Unit)? = null,
+    onCompareRoadRoute: (() -> Unit)? = null,
     onSelect: (Int) -> Unit,
     onCancel: () -> Unit,
     onConfirmStart: () -> Unit,
 ) {
+    val sem = appSemanticColors()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             stringResource(R.string.nav_cand_title, candidates.size),
@@ -180,6 +185,70 @@ fun CandidateRoutePickerCard(
                             fontWeight = FontWeight.SemiBold,
                             color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                    }
+                }
+            }
+        }
+        if (detourRatio != null) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(10.dp),
+                color = sem.warnBg,
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = "⚠ ${stringResource(R.string.nav_detour_warn, detourRatio)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
+                        color = sem.warn,
+                    )
+                    if (onAdjustPin != null || (showRoadCompare && onCompareRoadRoute != null)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            if (onAdjustPin != null) {
+                                OutlinedButton(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(34.dp),
+                                    shape = RoundedCornerShape(9.dp),
+                                    border = BorderStroke(1.dp, sem.warn.copy(alpha = 0.55f)),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                    onClick = onAdjustPin,
+                                ) {
+                                    Text(
+                                        stringResource(R.string.nav_detour_adjust_pin),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = sem.warn,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                            if (showRoadCompare && onCompareRoadRoute != null) {
+                                OutlinedButton(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(34.dp),
+                                    shape = RoundedCornerShape(9.dp),
+                                    border = BorderStroke(1.dp, sem.warn.copy(alpha = 0.55f)),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                    onClick = onCompareRoadRoute,
+                                ) {
+                                    Text(
+                                        stringResource(R.string.nav_detour_compare_road),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = sem.warn,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

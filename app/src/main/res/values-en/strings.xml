@@ -590,6 +590,10 @@
     <string name="nav_cand_confirm_go">Start Navigation</string>
     <string name="nav_cand_cancel">Cancel</string>
     <string name="nav_cand_ready_hint">Found %1$d %2$s route option(s) — compare on map then tap Start Navigation</string>
+    <string name="nav_detour_warn">Route is %1$.1f× straight-line distance — a disconnected footway or one-way loop may be forcing a detour</string>
+    <string name="nav_detour_adjust_pin">Adjust pin</string>
+    <string name="nav_detour_compare_road">Compare road</string>
+    <string name="nav_detour_pick_hint">Tap a nearby road on the map to adjust the destination</string>
     <string name="om_rd5_title">Offline Routing Graphs (.rd5)</string>
     <string name="om_rd5_summary">%1$d tile(s) · %2$s</string>
     <string name="om_rd5_desc">Download 5°×5° open OSM graph tiles for local offline routing without bloating the APK.</string>

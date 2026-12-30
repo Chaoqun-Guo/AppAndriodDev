@@ -590,6 +590,10 @@
     <string name="nav_cand_confirm_go">确认并开始导航</string>
     <string name="nav_cand_cancel">取消</string>
     <string name="nav_cand_ready_hint">已生成 %1$d 条备选%2$s路线，请在下方对比确认后点击「确认并开始导航」</string>
+    <string name="nav_detour_warn">当前路线约为直线距离的 %1$.1f 倍，可能因起终点贴近断头步道或单行线绕行</string>
+    <string name="nav_detour_adjust_pin">微调选点</string>
+    <string name="nav_detour_compare_road">改按道路对比</string>
+    <string name="nav_detour_pick_hint">请在地图上轻点旁边道路重新选点</string>
     <string name="om_rd5_title">离线算路包（BRouter .rd5）</string>
     <string name="om_rd5_summary">%1$d 切片 · %2$s</string>
     <string name="om_rd5_desc">按 5°×5° 网格下载开源 OSM 路网切片，供无信号山区本地算路引擎使用，不增加安装包体积。</string>

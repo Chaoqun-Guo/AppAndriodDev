@@ -3,6 +3,7 @@ package com.gogogo.appgo
 import com.gogogo.appgo.data.BRouterClient
 import com.gogogo.appgo.data.BRouterProfile
 import com.gogogo.appgo.domain.navigation.BRouterSegmentTileHelper
+import com.gogogo.appgo.domain.navigation.RouteDetourAnalyzer
 import com.gogogo.appgo.model.GpsTrackPoint
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -57,5 +58,39 @@ class RouteCandidatesAndRd5Test {
             setOf("E110_N35.rd5", "E115_N35.rd5", "E110_N40.rd5", "E115_N40.rd5"),
             grid.map { it.fileName }.toSet(),
         )
+    }
+
+    @Test
+    fun detourAnalyzer_flagsSevereDisconnectedFootwayDetour() {
+        val waypoints = listOf(39.956957 to 116.299397, 39.949586 to 116.297272)
+        val hike = RouteDetourAnalyzer.analyze(waypoints, routeDistanceMeters = 8031.0)
+        assertTrue(hike != null && hike.isSevereDetour)
+        assertTrue(hike!!.ratio in 9.3..9.8)
+
+        val car = RouteDetourAnalyzer.analyze(waypoints, routeDistanceMeters = 1002.0)
+        assertTrue(car != null && !car.isSevereDetour)
+        assertTrue(car!!.ratio in 1.1..1.3)
+    }
+
+    @Test
+    fun detourAnalyzer_skipsShortRoutesAndIdenticalEndpoints() {
+        val shortWpts = listOf(39.9500 to 116.3000, 39.9527 to 116.3000) // ~300m
+        val shortDetour = RouteDetourAnalyzer.analyze(shortWpts, routeDistanceMeters = 1100.0)
+        assertTrue(shortDetour != null && !shortDetour.isSevereDetour)
+
+        val same = listOf(39.9500 to 116.3000, 39.9500 to 116.3000)
+        assertEquals(null, RouteDetourAnalyzer.analyze(same, routeDistanceMeters = 3000.0))
+    }
+
+    @Test
+    fun detourAnalyzer_sumsMultiStopLoopChain() {
+        val loop = listOf(
+            39.9500 to 116.3000,
+            39.9600 to 116.3000, // ~1.11km
+            39.9500 to 116.3000, // ~1.11km back -> ~2.22km total
+        )
+        val res = RouteDetourAnalyzer.analyze(loop, routeDistanceMeters = 2800.0)
+        assertTrue(res != null && !res.isSevereDetour)
+        assertTrue(res!!.straightLineMeters > 2000.0)
     }
 }

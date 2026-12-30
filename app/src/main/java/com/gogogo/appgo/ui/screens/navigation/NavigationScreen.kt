@@ -62,6 +62,7 @@ import com.gogogo.appgo.domain.navigation.NavSessionStatus
 import com.gogogo.appgo.domain.navigation.NavTarget
 import com.gogogo.appgo.domain.navigation.NavTravelMode
 import com.gogogo.appgo.domain.navigation.NavigationStateEngine
+import com.gogogo.appgo.domain.navigation.RouteDetourAnalyzer
 import com.gogogo.appgo.domain.navigation.TargetGuidanceCalculator
 import com.gogogo.appgo.domain.weather.OpenMeteoGeocodingClient
 import com.gogogo.appgo.domain.weather.WeatherLocationResult
@@ -791,10 +792,33 @@ fun NavigationScreen(
                     ) {
                         if (candidateRoutes.isNotEmpty()) {
                             Weather6hTripStrip(hourly = uiState.weatherHourly24h)
+                            val activeCand = candidateRoutes.getOrNull(selectedCandidateIdx.coerceIn(0, candidateRoutes.lastIndex))
+                            val detour = remember(lastRoutedWaypoints, activeCand?.distanceMeters) {
+                                activeCand?.let { RouteDetourAnalyzer.analyze(lastRoutedWaypoints, it.distanceMeters) }
+                            }
                             CandidateRoutePickerCard(
                                 candidates = candidateRoutes,
                                 selectedIdx = selectedCandidateIdx,
                                 unitSystem = unitSystem,
+                                detourRatio = detour?.takeIf { it.isSevereDetour }?.ratio,
+                                showRoadCompare = pendingRouteProfile != BRouterProfile.CAR_FAST && lastRoutedWaypoints.size >= 2,
+                                onAdjustPin = {
+                                    candidateRoutes = emptyList()
+                                    if (plannerMode && !plannerLoopEnabled) {
+                                        activePlannerPickSlot = PlannerSlot.End
+                                        sheetExpanded = true
+                                    } else {
+                                        plannerMode = false
+                                        activePlannerPickSlot = null
+                                        targetPickEnabled = true
+                                        sheetExpanded = false
+                                    }
+                                    destStatus = context.getString(R.string.nav_detour_pick_hint)
+                                    destStatusIsError = false
+                                },
+                                onCompareRoadRoute = {
+                                    switchTransportProfile(BRouterProfile.CAR_FAST, inPlace = false)
+                                },
                                 onSelect = {
                                     selectedCandidateIdx = it
                                     recenterTrigger += 1
