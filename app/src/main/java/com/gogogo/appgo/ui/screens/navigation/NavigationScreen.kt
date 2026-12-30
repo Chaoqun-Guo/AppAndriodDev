@@ -401,8 +401,8 @@ fun NavigationScreen(
             // Never let auto-zoom fight route comparison, sheet browsing, or manual recenter
             autoZoomEnabled = autoZoomEnabled && hasRoute && candidateRoutes.isEmpty() && !sheetIsOpen,
             desiredZoomLevel = desiredZoomLevel,
-            topOverlayInsetDp = 92,
-            fitTopPaddingDp = if (hasRoute && !sheetIsOpen) 136 else 98,
+            topOverlayInsetDp = if (hasRoute && nav != null && status != NavSessionStatus.IDLE && !sheetIsOpen) 138 else 92,
+            fitTopPaddingDp = if (hasRoute && !sheetIsOpen) 142 else 98,
             fitBottomPaddingDp = if (sheetIsOpen) 340 else 86,
             onOpenCompass = { compassDialogVisible = true },
             onMapPickTarget = { lat, lon ->
