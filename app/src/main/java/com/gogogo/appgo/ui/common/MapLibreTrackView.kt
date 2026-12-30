@@ -120,6 +120,8 @@ fun TrackMapBasemap.localizedLabel(): String = androidx.compose.ui.res.stringRes
     }
 )
 
+private const val ALT_REF_SOURCE_ID = "appgo-gpx-alt-ref-source"
+private const val ALT_REF_LAYER_ID = "appgo-gpx-alt-ref-layer"
 private const val REF_SOURCE_ID = "appgo-gpx-ref-source"
 private const val REF_LAYER_ID = "appgo-gpx-ref-layer"
 private const val TRACK_SOURCE_ID = "appgo-gpx-track-source"
@@ -158,6 +160,7 @@ fun MapLibreTrackView(
     basemap: TrackMapBasemap,
     modifier: Modifier = Modifier,
     referencePoints: List<GpsTrackPoint> = emptyList(),
+    alternativePoints: List<List<GpsTrackPoint>> = emptyList(),
     waypoints: List<GpsWaypoint> = emptyList(),
     highlightPoint: GpsTrackPoint? = null,
     currentLocation: Pair<Double, Double>? = null,
@@ -177,6 +180,7 @@ fun MapLibreTrackView(
     plannerPins: List<PlannerPin> = emptyList(),
     autoZoomEnabled: Boolean = false,
     desiredZoomLevel: Double? = null,
+    topOverlayInsetDp: Int = 0,
 ) {
     val context = LocalContext.current
     var contoursVisible by remember(showOfflineContours) { mutableStateOf(showOfflineContours) }
@@ -432,7 +436,7 @@ fun MapLibreTrackView(
     }
 
     // Update GeoJSON sources smoothly in-place whenever track points or current location change.
-    LaunchedEffect(loadedStyle, points, referencePoints, waypoints, highlightPoint, currentLocation, segmentBreakIndices, rejoinPoint, targetPoint, headingDegrees, cameraTick) {
+    LaunchedEffect(loadedStyle, points, referencePoints, alternativePoints, waypoints, highlightPoint, currentLocation, segmentBreakIndices, rejoinPoint, targetPoint, headingDegrees, cameraTick) {
         val style = loadedStyle ?: return@LaunchedEffect
         val map = mapInstance ?: return@LaunchedEffect
         val curZoom = map.cameraPosition.zoom
@@ -440,6 +444,7 @@ fun MapLibreTrackView(
             style = style,
             points = points,
             referencePoints = referencePoints,
+            alternativePoints = alternativePoints,
             waypoints = waypoints,
             highlightPoint = highlightPoint,
             currentLocation = currentLocation,
@@ -560,7 +565,7 @@ fun MapLibreTrackView(
             Row(
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(start = 8.dp, top = 8.dp),
+                    .padding(start = 8.dp, top = (8 + topOverlayInsetDp).dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -864,6 +869,20 @@ private fun ensureOverlayLayers(style: Style) {
             )
         )
     }
+    if (style.getSource(ALT_REF_SOURCE_ID) == null) {
+        style.addSource(GeoJsonSource(ALT_REF_SOURCE_ID, FeatureCollection.fromFeatures(emptyArray())))
+    }
+    if (style.getLayer(ALT_REF_LAYER_ID) == null) {
+        style.addLayer(
+            LineLayer(ALT_REF_LAYER_ID, ALT_REF_SOURCE_ID).withProperties(
+                lineColor("#64748B"),
+                lineWidth(3.5f),
+                lineOpacity(0.65f),
+                lineCap(Property.LINE_CAP_ROUND),
+                lineJoin(Property.LINE_JOIN_ROUND),
+            )
+        )
+    }
     if (style.getSource(REF_SOURCE_ID) == null) {
         style.addSource(GeoJsonSource(REF_SOURCE_ID, FeatureCollection.fromFeatures(emptyArray())))
     }
@@ -1138,6 +1157,7 @@ private fun updateOverlayData(
     style: Style,
     points: List<GpsTrackPoint>,
     referencePoints: List<GpsTrackPoint>,
+    alternativePoints: List<List<GpsTrackPoint>> = emptyList(),
     waypoints: List<GpsWaypoint>,
     highlightPoint: GpsTrackPoint?,
     currentLocation: Pair<Double, Double>?,
@@ -1216,6 +1236,12 @@ private fun updateOverlayData(
     }
     style.getSourceAs<GeoJsonSource>(WPT_SOURCE_ID)?.setGeoJson(
         FeatureCollection.fromFeatures(wptFeatures)
+    )
+    val altFeatures = alternativePoints.filter { it.size >= 2 }.map { seg ->
+        Feature.fromGeometry(LineString.fromLngLats(seg.map { Point.fromLngLat(it.longitude, it.latitude) }))
+    }
+    style.getSourceAs<GeoJsonSource>(ALT_REF_SOURCE_ID)?.setGeoJson(
+        FeatureCollection.fromFeatures(altFeatures)
     )
     val refGeoPoints = referencePoints.map { Point.fromLngLat(it.longitude, it.latitude) }
     style.getSourceAs<GeoJsonSource>(REF_SOURCE_ID)?.setGeoJson(

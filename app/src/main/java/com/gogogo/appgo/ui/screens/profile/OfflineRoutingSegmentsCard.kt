@@ -26,8 +26,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.gogogo.appgo.R
 import com.gogogo.appgo.data.BRouterSegmentManager
+import com.gogogo.appgo.domain.navigation.BRouterSegmentTile
 import com.gogogo.appgo.domain.navigation.BRouterSegmentTileHelper
+import com.gogogo.appgo.domain.navigation.TargetGuidanceCalculator
+import com.gogogo.appgo.domain.weather.OpenMeteoGeocodingClient
 import com.gogogo.appgo.ui.theme.appSemanticColors
+import androidx.compose.material3.OutlinedTextField
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -48,6 +52,9 @@ fun OfflineRoutingSegmentsCard(
     var totalBytes by remember { mutableLongStateOf(-1L) }
     var statusText by remember { mutableStateOf("") }
     var statusIsError by remember { mutableStateOf(false) }
+    var remoteQuery by remember { mutableStateOf("") }
+    var remoteSearching by remember { mutableStateOf(false) }
+    var remoteTile by remember { mutableStateOf<Pair<String, BRouterSegmentTile>?>(null) }
     val cancelFlag = remember { AtomicBoolean(false) }
 
     val currentTile = remember(currentLatitude, currentLongitude) {
@@ -206,6 +213,114 @@ fun OfflineRoutingSegmentsCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = if (statusIsError) sem.danger else sem.safe,
                 )
+            }
+
+            // Pre-download a remote region's `.rd5` tile by city name or coordinates before departing
+            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedTextField(
+                    value = remoteQuery,
+                    onValueChange = { remoteQuery = it },
+                    modifier = Modifier.weight(1f),
+                    singleLine = true,
+                    placeholder = {
+                        Text(
+                            stringResource(R.string.om_rd5_remote_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    },
+                )
+                CompactActionButton(
+                    enabled = remoteQuery.isNotBlank() && !remoteSearching,
+                    onClick = {
+                        val raw = remoteQuery.trim()
+                        val parsed = TargetGuidanceCalculator.parseCoordinateOrGeoUri(raw)
+                        if (parsed != null) {
+                            val tile = BRouterSegmentTileHelper.tileForCoordinate(parsed.latitude, parsed.longitude)
+                            remoteTile = parsed.name.ifBlank { raw } to tile
+                            return@CompactActionButton
+                        }
+                        remoteSearching = true
+                        scope.launch {
+                            val res = OpenMeteoGeocodingClient.search(raw, limit = 1)
+                            remoteSearching = false
+                            val hit = res.getOrNull()?.firstOrNull()
+                            if (hit != null) {
+                                val tile = BRouterSegmentTileHelper.tileForCoordinate(hit.latitude, hit.longitude)
+                                remoteTile = hit.name to tile
+                            } else {
+                                statusText = context.getString(R.string.nav_dest_not_found)
+                                statusIsError = true
+                            }
+                        }
+                    },
+                ) {
+                    Text(stringResource(if (remoteSearching) R.string.nav_search_busy else R.string.nav_search_btn), style = MaterialTheme.typography.labelLarge)
+                }
+            }
+            remoteTile?.let { (placeName, tile) ->
+                val hasRemote = downloaded.any { it.fileName == tile.fileName }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "$placeName → ${tile.fileName}",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (hasRemote) {
+                        Text(
+                            stringResource(R.string.om_status_done),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = sem.safe,
+                        )
+                    } else {
+                        CompactActionButton(
+                            enabled = activeFile == null,
+                            onClick = {
+                                cancelFlag.set(false)
+                                activeFile = tile.fileName
+                                dlBytes = 0L
+                                totalBytes = -1L
+                                statusText = context.getString(R.string.om_rd5_downloading, tile.fileName)
+                                statusIsError = false
+                                scope.launch {
+                                    val res = BRouterSegmentManager.downloadTile(
+                                        context = context,
+                                        tile = tile,
+                                        cancelled = cancelFlag,
+                                        onProgress = { d, t ->
+                                            dlBytes = d
+                                            totalBytes = t
+                                        },
+                                    )
+                                    activeFile = null
+                                    refreshList()
+                                    res.onSuccess { seg ->
+                                        statusText = context.getString(
+                                            R.string.om_rd5_dl_ok,
+                                            seg.fileName,
+                                            BRouterSegmentManager.formatSizeMb(seg.sizeBytes),
+                                        )
+                                        statusIsError = false
+                                    }.onFailure { err ->
+                                        statusText = err.message ?: "Download failed"
+                                        statusIsError = true
+                                    }
+                                }
+                            },
+                        ) {
+                            Text(stringResource(R.string.om_rd5_download), style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                }
             }
 
             val others = downloaded.filter { it.fileName != currentTile?.fileName }

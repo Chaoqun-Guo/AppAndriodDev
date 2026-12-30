@@ -604,6 +604,14 @@
     <string name="nav_rd5_ready">Offline routing graphs ready (auto-reroute enabled)</string>
     <string name="nav_rd5_missing">Missing offline routing tile(s): %1$s</string>
     <string name="nav_rd5_dl_btn">Download</string>
+    <string name="nav_wx_6h_summary">Next 6h: %1$s · Rain %2$d%%%3$s</string>
+    <string name="nav_wx_6h_rain_warn">Rain risk</string>
+    <string name="nav_fav_sheet_title">Favorites (%1$d)</string>
+    <string name="nav_fav_empty">No saved places yet — tap ★ Save on any destination.</string>
+    <string name="nav_fav_edit_short">Edit</string>
+    <string name="nav_sheet_expand">Plan</string>
+    <string name="nav_sheet_collapse">Hide</string>
+    <string name="om_rd5_remote_hint">City or lat/lon to pre-download tile</string>
     <string name="map_source_online">Online</string>
     <string name="map_source_offline">Offline Cache</string>
     <string name="om_start_concurrent">Download (%1$d/%2$d active)</string>

@@ -821,12 +821,24 @@ fun RecordingScreen(
                                     )
                                 }
                                 if (!multiSelectMode) {
-                                    OutlinedButton(
-                                        onClick = { onOpenDetail(item.name) },
-                                        shape = RoundedCornerShape(AppRadii.Control),
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        Text(stringResource(R.string.action_preview), style = MaterialTheme.typography.labelLarge)
+                                        androidx.compose.material3.FilledTonalButton(
+                                            onClick = { onUseAsReferenceRoute(item.name) },
+                                            shape = RoundedCornerShape(AppRadii.Control),
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                        ) {
+                                            Text(stringResource(R.string.nav_navigate), style = MaterialTheme.typography.labelLarge)
+                                        }
+                                        OutlinedButton(
+                                            onClick = { onOpenDetail(item.name) },
+                                            shape = RoundedCornerShape(AppRadii.Control),
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                        ) {
+                                            Text(stringResource(R.string.action_preview), style = MaterialTheme.typography.labelLarge)
+                                        }
                                     }
                                     Text(
                                         text = if (isExpanded) "▾" else "▸",
