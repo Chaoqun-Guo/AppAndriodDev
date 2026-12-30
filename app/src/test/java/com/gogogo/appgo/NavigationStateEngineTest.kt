@@ -105,4 +105,37 @@ class NavigationStateEngineTest {
         assertNotNull(snap.followingManeuver)
         assertTrue((snap.distanceToFollowingManeuverMeters ?: 0.0) > 0.0)
     }
+
+    @Test
+    fun update_farFromSavedTrackEntersOffRouteImmediately() {
+        val engine = NavigationStateEngine()
+        engine.start("远端历史轨迹", rightTurnRoute())
+
+        // Opening a Summer-Palace track from ~3 km south enters OFF_ROUTE on the very first update
+        val far = engine.update(39.9230, 116.3000, thresholdMeters = 30.0, nowMillis = 1000L)
+        assertEquals(NavSessionStatus.OFF_ROUTE, far.status)
+        assertNotNull(far.rejoinPoint)
+        assertTrue((far.offRouteDistanceMeters ?: 0.0) > 2500.0)
+    }
+
+    @Test
+    fun update_onRouteTurnDistanceUsesAlongRouteNotStraightLine() {
+        // U-shaped detour route: north 500m, east 100m, south 500m -> straight-line to end is 100m,
+        // but along-route distance to the first turn (north end) is ~500m.
+        val uRoute = listOf(
+            GpsTrackPoint(39.9500, 116.3000, 50.0, 1000L, 1.2),
+            GpsTrackPoint(39.9522, 116.3000, 50.0, 2000L, 1.2),
+            GpsTrackPoint(39.9545, 116.3000, 50.0, 3000L, 1.2),
+            GpsTrackPoint(39.9545, 116.3012, 50.0, 4000L, 1.2),
+            GpsTrackPoint(39.9522, 116.3012, 50.0, 5000L, 1.2),
+            GpsTrackPoint(39.9500, 116.3012, 50.0, 6000L, 1.2),
+        )
+        val engine = NavigationStateEngine()
+        engine.start("U型折返", uRoute)
+        val startSnap = engine.update(39.9500, 116.3000, nowMillis = 1000L)
+        assertEquals(NavSessionStatus.FOLLOWING, startSnap.status)
+        val distNext = startSnap.distanceToNextManeuverMeters ?: 0.0
+        assertTrue("Expected along-route turn dist <= remainingMeters ($distNext <= ${startSnap.remainingMeters})", distNext <= startSnap.remainingMeters + 1.0)
+        assertTrue("Expected ~500m to north corner, got $distNext", distNext in 450.0..550.0)
+    }
 }

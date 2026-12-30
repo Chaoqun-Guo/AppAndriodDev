@@ -47,4 +47,22 @@ class RouteProgressCalculatorTest {
         val single = listOf(GpsTrackPoint(39.9, 116.3, 100.0, 0L, 0.0))
         assertNull(RouteProgressCalculator.compute(39.9, 116.3, single))
     }
+
+    @Test
+    fun compute_initialLoopLockPrefersStartOverFinish() {
+        // Closed square loop returning within 5m of start
+        val loop = listOf(
+            GpsTrackPoint(39.9500, 116.3000, 50.0, 0L, 1.0),
+            GpsTrackPoint(39.9550, 116.3000, 60.0, 1000L, 1.0),
+            GpsTrackPoint(39.9550, 116.3050, 70.0, 2000L, 1.0),
+            GpsTrackPoint(39.9500, 116.3050, 60.0, 3000L, 1.0),
+            GpsTrackPoint(39.9500, 116.3002, 50.0, 4000L, 1.0),
+            GpsTrackPoint(39.9500, 116.30001, 50.0, 5000L, 1.0),
+        )
+        // Standing right next to finish/start on initial lock -> MUST pick index 0 (0%), not finish (100%)
+        val res = RouteProgressCalculator.compute(39.9500, 116.30001, loop, lastMatchedIndex = null)!!
+        assertEquals(0, res.closestIndex)
+        assertTrue(res.progressFraction < 0.05f)
+        assertTrue(res.remainingDistanceMeters > 1500.0)
+    }
 }

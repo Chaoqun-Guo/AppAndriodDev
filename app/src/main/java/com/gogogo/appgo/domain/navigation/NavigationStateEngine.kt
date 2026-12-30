@@ -43,6 +43,7 @@ class NavigationStateEngine {
     private var routePoints: List<GpsTrackPoint> = emptyList()
     private var maneuvers: List<NavManeuver> = emptyList()
     private var routeTotalMeters: Double = 0.0
+    private var segmentBreakIndices: Set<Int> = emptySet()
     private var lastMatchedIndex: Int? = null
     private var offRouteStreak: Int = 0
     private var onRouteStreak: Int = 0
@@ -62,6 +63,7 @@ class NavigationStateEngine {
         this.routeName = routeName
         this.travelMode = travelMode
         this.routePoints = points
+        this.segmentBreakIndices = segmentBreakIndices
         this.maneuvers = RouteManeuverExtractor.extract(points, waypoints, segmentBreakIndices)
         this.routeTotalMeters = computeTotalMeters(points, segmentBreakIndices)
         this.status = if (points.size >= 2) NavSessionStatus.FOLLOWING else NavSessionStatus.IDLE
@@ -113,6 +115,7 @@ class NavigationStateEngine {
             lastMatchedIndex = lastMatchedIndex,
             travelMode = travelMode,
             currentSpeedMps = currentSpeedMps,
+            segmentBreakIndices = segmentBreakIndices,
         )
         val matchedIdx = progress?.closestIndex ?: offEval.nearestSegmentIndex
         lastMatchedIndex = matchedIdx
@@ -132,7 +135,13 @@ class NavigationStateEngine {
             }
         } else {
             val recoverThreshold = thresholdMeters * HYSTERESIS_RECOVER_FACTOR
-            if (offEval.distanceMeters > thresholdMeters) {
+            val extremeOffRouteThreshold = maxOf(thresholdMeters * 3.0, EXTREME_OFF_ROUTE_MIN_METERS)
+            if (offEval.distanceMeters > extremeOffRouteThreshold) {
+                // Far from trail (e.g. opening a saved route from home) -> flag OFF_ROUTE immediately
+                offRouteStreak = STREAK_REQUIRED
+                onRouteStreak = 0
+                status = NavSessionStatus.OFF_ROUTE
+            } else if (offEval.distanceMeters > thresholdMeters) {
                 offRouteStreak += 1
                 onRouteStreak = 0
                 if (offRouteStreak >= STREAK_REQUIRED) {
@@ -152,6 +161,8 @@ class NavigationStateEngine {
             }
         }
 
+        val completedMeters = progress?.completedDistanceMeters ?: 0.0
+        val remainingMeters = progress?.remainingDistanceMeters ?: 0.0
         val rejoinPt = routePoints.getOrNull(offEval.nearestSegmentIndex)?.let { it.latitude to it.longitude }
         val nextManeuverIdx = maneuvers.indexOfFirst { m ->
             m.type != TurnType.DEPART && (
@@ -161,8 +172,13 @@ class NavigationStateEngine {
         }
         val nextManeuver = if (nextManeuverIdx >= 0) maneuvers[nextManeuverIdx] else maneuvers.lastOrNull()
         val followingManeuver = if (nextManeuverIdx >= 0) maneuvers.getOrNull(nextManeuverIdx + 1) else null
-        val distToNext = nextManeuver?.let {
-            ReplayDomain.haversineMeters(latitude, longitude, it.latitude, it.longitude)
+        val distToNext = nextManeuver?.let { m ->
+            if (status == NavSessionStatus.OFF_ROUTE || offEval.distanceMeters > thresholdMeters) {
+                ReplayDomain.haversineMeters(latitude, longitude, m.latitude, m.longitude)
+            } else {
+                // Measure along-route distance so curves/loops stay consistent with remainingMeters
+                (m.distanceFromStartMeters - completedMeters).coerceIn(0.0, remainingMeters.coerceAtLeast(0.0))
+            }
         }
         val distToFollowing = followingManeuver?.let { f ->
             if (nextManeuver != null) {
@@ -242,6 +258,7 @@ class NavigationStateEngine {
         const val IMMINENT_PROMPT_METERS = 25.0
         const val HYSTERESIS_RECOVER_FACTOR = 0.7
         const val STREAK_REQUIRED = 2
+        const val EXTREME_OFF_ROUTE_MIN_METERS = 150.0
         const val OFF_ROUTE_COOLDOWN_MS = 30_000L
 
         /**

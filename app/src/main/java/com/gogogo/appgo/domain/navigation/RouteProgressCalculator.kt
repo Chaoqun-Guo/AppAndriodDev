@@ -104,6 +104,7 @@ object RouteProgressCalculator {
         lastMatchedIndex: Int? = null,
         travelMode: NavTravelMode = NavTravelMode.HIKE,
         currentSpeedMps: Double? = null,
+        segmentBreakIndices: Set<Int> = emptySet(),
     ): RouteProgress? {
         if (referencePoints.size < 2) return null
 
@@ -112,6 +113,7 @@ object RouteProgressCalculator {
         var completedDist = 0.0
         var remainingDist = 0.0
         for (i in 1 until referencePoints.size) {
+            if (i in segmentBreakIndices) continue
             val prev = referencePoints[i - 1]
             val cur = referencePoints[i]
             val seg = ReplayDomain.haversineMeters(prev.latitude, prev.longitude, cur.latitude, cur.longitude)
@@ -184,9 +186,24 @@ object RouteProgressCalculator {
             }
             if (winDist <= 80.0) return winIdx
         }
+        // On initial lock for a closed loop, prefer the start half when standing near the trailhead
+        val searchEnd = if (lastMatchedIndex == null && referencePoints.size >= 6) {
+            val first = referencePoints.first()
+            val last = referencePoints.last()
+            val startToEnd = ReplayDomain.haversineMeters(first.latitude, first.longitude, last.latitude, last.longitude)
+            val distToStart = ReplayDomain.haversineMeters(currentLat, currentLon, first.latitude, first.longitude)
+            val distToEnd = ReplayDomain.haversineMeters(currentLat, currentLon, last.latitude, last.longitude)
+            if (startToEnd <= 80.0 && distToStart <= 80.0 && distToEnd <= 80.0) {
+                referencePoints.size / 2
+            } else {
+                referencePoints.lastIndex
+            }
+        } else {
+            referencePoints.lastIndex
+        }
         var bestIdx = 0
         var bestDist = Double.MAX_VALUE
-        for (i in referencePoints.indices) {
+        for (i in 0..searchEnd) {
             val pt = referencePoints[i]
             val d = ReplayDomain.haversineMeters(currentLat, currentLon, pt.latitude, pt.longitude)
             if (d < bestDist) {
