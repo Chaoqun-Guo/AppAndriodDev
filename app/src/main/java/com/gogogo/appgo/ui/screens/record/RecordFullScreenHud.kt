@@ -1,6 +1,11 @@
 package com.gogogo.appgo.ui.screens.record
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -11,6 +16,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,8 +24,12 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -38,8 +48,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -102,6 +113,18 @@ fun RecordFullScreenHud(
     var oledLowPower by remember { mutableStateOf(false) }
     var addWaypointVisible by remember { mutableStateOf(false) }
     var compassNavVisible by remember { mutableStateOf(false) }
+    var finishConfirmVisible by remember { mutableStateOf(false) }
+
+    val pulseTransition = rememberInfiniteTransition(label = "rec_pulse")
+    val liveDotAlpha by pulseTransition.animateFloat(
+        initialValue = 1f,
+        targetValue = 0.28f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 850),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "rec_dot_alpha",
+    )
 
     val view = LocalView.current
     DisposableEffect(view, keepScreenOn) {
@@ -132,12 +155,11 @@ fun RecordFullScreenHud(
             decorFitsSystemWindows = false,
         ),
     ) {
-        val useLightBars = MaterialTheme.colorScheme.surface.luminance() > 0.5f && !oledLowPower
         SideEffect {
             val win = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
             val ctrl = WindowCompat.getInsetsController(win, view)
-            ctrl.isAppearanceLightStatusBars = useLightBars
-            ctrl.isAppearanceLightNavigationBars = useLightBars
+            ctrl.isAppearanceLightStatusBars = false
+            ctrl.isAppearanceLightNavigationBars = false
         }
         Box(modifier = Modifier.fillMaxSize()) {
             if (oledLowPower) {
@@ -220,6 +242,19 @@ fun RecordFullScreenHud(
                     modifier = Modifier.fillMaxSize(),
                 )
 
+                // Subtle dark top scrim so white status-bar icons stay legible over bright street/topo maps
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .windowInsetsTopHeight(WindowInsets.statusBars)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Black.copy(alpha = 0.42f), Color.Black.copy(alpha = 0.14f)),
+                            )
+                        ),
+                )
+
                 // Top floating status bar + alerts + collapsible map options
                 Column(
                     modifier = Modifier
@@ -264,6 +299,7 @@ fun RecordFullScreenHud(
                                     Box(
                                         modifier = Modifier
                                             .size(8.dp)
+                                            .graphicsLayer { alpha = if (isLive) liveDotAlpha else 1f }
                                             .clip(CircleShape)
                                             .background(if (isLive) Color(0xFFEF4444) else Color(0xFFF59E0B)),
                                     )
@@ -545,7 +581,11 @@ fun RecordFullScreenHud(
                                         color = Color(0xFF93C5FD),
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(6.dp))
-                                            .clickable { touchLocked = true }
+                                            .clickable {
+                                                mapToolsExpanded = false
+                                                hudToolsExpanded = false
+                                                touchLocked = true
+                                            }
                                             .padding(horizontal = 6.dp, vertical = 2.dp),
                                     )
                                 }
@@ -611,7 +651,10 @@ fun RecordFullScreenHud(
                                         shape = RoundedCornerShape(12.dp),
                                         colors = ButtonDefaults.buttonColors(containerColor = sem.danger),
                                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                                        onClick = onFinish,
+                                        onClick = {
+                                            if (uiState.gpsLogPointCount > 0) finishConfirmVisible = true
+                                            else onFinish()
+                                        },
                                     ) {
                                         Text(
                                             stringResource(R.string.rec_btn_finish),
@@ -657,6 +700,39 @@ fun RecordFullScreenHud(
             uiState = uiState,
             onClearReferenceRoute = onClearReferenceRoute,
             onDismiss = { compassNavVisible = false },
+        )
+    }
+
+    if (finishConfirmVisible) {
+        AlertDialog(
+            onDismissRequest = { finishConfirmVisible = false },
+            title = { Text(stringResource(R.string.rec_finish_confirm_title)) },
+            text = {
+                Text(
+                    stringResource(
+                        R.string.rec_finish_confirm_body,
+                        uiState.gpsLogPointCount,
+                        formatDistance(liveStats.totalDistanceMeters, unitSystem),
+                        if (liveStats.durationSeconds > 0L) formatDuration(liveStats.durationSeconds) else "--",
+                    )
+                )
+            },
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = sem.danger),
+                    onClick = {
+                        finishConfirmVisible = false
+                        onFinish()
+                    },
+                ) {
+                    Text(stringResource(R.string.rec_btn_finish), color = Color.White)
+                }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { finishConfirmVisible = false }) {
+                    Text(stringResource(R.string.rec_finish_continue))
+                }
+            },
         )
     }
 }

@@ -193,6 +193,12 @@ fun HomeScreen(
         else -> uiState.altitudeSourceLabel
     }
 
+    val offlineCenter = remember(uiState.offlineRegions) {
+        uiState.offlineRegions.firstOrNull()?.let { reg ->
+            ((reg.south + reg.north) / 2.0) to ((reg.west + reg.east) / 2.0)
+        }
+    }
+
     // Full-bleed map-first canvas shared as the backdrop for both standby & minimized recording states
     Box(modifier = modifier.fillMaxSize()) {
         MapLibreTrackView(
@@ -211,6 +217,8 @@ fun HomeScreen(
             headingUpEnabled = setupHeadingUp,
             maneuvers = uiState.navManeuvers,
             topOverlayInsetDp = 52,
+            bottomOverlayInsetDp = if (sheetExpanded) 280 else 72,
+            fallbackCenter = offlineCenter,
             fitTopPaddingDp = 64,
             fitBottomPaddingDp = if (sheetExpanded) 350 else 132,
             onOpenCompass = { preTripCompassNavVisible = true },
@@ -357,7 +365,10 @@ fun HomeScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(999.dp))
-                        .clickable { sheetExpanded = !sheetExpanded }
+                        .clickable {
+                            sheetExpanded = !sheetExpanded
+                            if (sheetExpanded) mapToolsExpanded = false
+                        }
                         .padding(vertical = 3.dp),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -423,7 +434,10 @@ fun HomeScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
-                        .clickable { sheetExpanded = !sheetExpanded }
+                        .clickable {
+                            sheetExpanded = !sheetExpanded
+                            if (sheetExpanded) mapToolsExpanded = false
+                        }
                         .padding(horizontal = 4.dp, vertical = 2.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,

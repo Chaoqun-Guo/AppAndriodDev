@@ -574,15 +574,19 @@ private fun HudQuickChip(
     Surface(
         modifier = Modifier.clickable { onClick() },
         shape = RoundedCornerShape(999.dp),
-        color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-        border = if (active) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        color = if (active) MaterialTheme.colorScheme.primary else com.gogogo.appgo.ui.common.MapOverlayPalette.ContainerDark,
+        border = BorderStroke(
+            width = if (active) 1.25.dp else 1.dp,
+            color = if (active) com.gogogo.appgo.ui.common.MapOverlayPalette.RimActive
+            else com.gogogo.appgo.ui.common.MapOverlayPalette.RimSubtle,
+        ),
         shadowElevation = 4.dp,
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
-            color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+            color = com.gogogo.appgo.ui.common.MapOverlayPalette.ForegroundLight,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
         )
     }

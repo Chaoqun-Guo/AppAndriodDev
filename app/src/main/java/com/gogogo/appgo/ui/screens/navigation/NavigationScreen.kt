@@ -452,6 +452,12 @@ fun NavigationScreen(
         }
     }
 
+    val offlineCenter = remember(uiState.offlineRegions) {
+        uiState.offlineRegions.firstOrNull()?.let { reg ->
+            ((reg.south + reg.north) / 2.0) to ((reg.west + reg.east) / 2.0)
+        }
+    }
+
     Box(modifier = modifier.fillMaxSize()) {
         // 1. Full-bleed interactive MapLibre canvas
         MapLibreTrackView(
@@ -477,6 +483,8 @@ fun NavigationScreen(
             autoZoomEnabled = autoZoomEnabled && hasRoute && candidateRoutes.isEmpty() && !sheetIsOpen,
             desiredZoomLevel = desiredZoomLevel,
             topOverlayInsetDp = if (hasRoute && nav != null && status != NavSessionStatus.IDLE && !sheetIsOpen) 144 else 52,
+            bottomOverlayInsetDp = if (sheetIsOpen) 260 else 64,
+            fallbackCenter = offlineCenter,
             fitTopPaddingDp = if (hasRoute && !sheetIsOpen) 148 else 64,
             fitBottomPaddingDp = if (sheetIsOpen) 340 else 86,
             onOpenCompass = { compassDialogVisible = true },
@@ -733,7 +741,10 @@ fun NavigationScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { sheetExpanded = !sheetExpanded }
+                        .clickable {
+                            sheetExpanded = !sheetExpanded
+                            if (sheetExpanded) mapToolsExpanded = false
+                        }
                         .padding(vertical = 4.dp),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -777,7 +788,10 @@ fun NavigationScreen(
                                     .height(44.dp),
                                 shape = RoundedCornerShape(14.dp),
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                                onClick = { sheetExpanded = true },
+                                onClick = {
+                                    sheetExpanded = true
+                                    mapToolsExpanded = false
+                                },
                             ) {
                                 Text(stringResource(R.string.nav_detail_cta), maxLines = 1)
                             }

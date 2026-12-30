@@ -608,6 +608,9 @@
     <string name="rec_hud_pause_short">Pause</string>
     <string name="rec_hud_resume_short">Resume</string>
     <string name="rec_hud_mark_short">Log Pt</string>
+    <string name="rec_finish_confirm_title">Finish and save track?</string>
+    <string name="rec_finish_confirm_body">%1$d points · %2$s · %3$s recorded. Finishing will stop tracking and save the GPX file.</string>
+    <string name="rec_finish_continue">Keep recording</string>
     <string name="om_rd5_title">Offline Routing Graphs (.rd5)</string>
     <string name="om_rd5_summary">%1$d tile(s) · %2$s</string>
     <string name="om_rd5_desc">Download 5°×5° open OSM graph tiles for local offline routing without bloating the APK.</string>

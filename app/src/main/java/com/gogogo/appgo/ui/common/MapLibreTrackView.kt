@@ -181,6 +181,8 @@ fun MapLibreTrackView(
     autoZoomEnabled: Boolean = false,
     desiredZoomLevel: Double? = null,
     topOverlayInsetDp: Int = 0,
+    bottomOverlayInsetDp: Int = 0,
+    fallbackCenter: Pair<Double, Double>? = null,
     fitTopPaddingDp: Int = 36,
     fitBottomPaddingDp: Int = 36,
     onOpenCompass: (() -> Unit)? = null,
@@ -283,6 +285,7 @@ fun MapLibreTrackView(
     val mapView = rememberManagedMapView()
     var loadedStyle by remember { mutableStateOf<Style?>(null) }
     var hasFittedInitialCamera by remember { mutableStateOf(false) }
+    var hasAppliedFallbackCamera by remember { mutableStateOf(false) }
 
     LaunchedEffect(mapView) {
         mapView.getMapAsync { map ->
@@ -479,6 +482,9 @@ fun MapLibreTrackView(
                 animate = false,
             )
             hasFittedInitialCamera = true
+        } else if (!hasFittedInitialCamera && !hasAppliedFallbackCamera && fallbackCenter != null) {
+            map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(fallbackCenter.first, fallbackCenter.second), 11.5))
+            hasAppliedFallbackCamera = true
         } else if (autoFollowCamera && currentLocation != null && points.size <= 1 && referencePoints.isEmpty() && alternativePoints.isEmpty()) {
             map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(currentLocation.first, currentLocation.second), 15.5))
         }
@@ -631,7 +637,11 @@ fun MapLibreTrackView(
             Column(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
-                    .padding(end = 8.dp, top = (topOverlayInsetDp / 2).coerceAtLeast(0).dp),
+                    .padding(
+                        end = 8.dp,
+                        top = (topOverlayInsetDp / 2).coerceAtLeast(0).dp,
+                        bottom = bottomOverlayInsetDp.coerceAtLeast(0).dp,
+                    ),
                 verticalArrangement = Arrangement.spacedBy(0.dp),
             ) {
                 MapControlCircleButton(label = "+", contentDescription = "放大地图") {
