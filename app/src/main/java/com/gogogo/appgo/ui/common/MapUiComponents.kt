@@ -4,12 +4,19 @@ import android.annotation.SuppressLint
 import android.view.MotionEvent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -22,12 +29,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.gogogo.appgo.R
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -351,6 +360,137 @@ fun PlannerPinOverlay(
                     modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                 )
             }
+        }
+    }
+}
+
+/**
+ * Shared high-contrast collapsible panel for map tools & basemap selection across Navigation and Record screens.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun MapToolsCollapsiblePanel(
+    headingUpEnabled: Boolean,
+    selectedBasemap: TrackMapBasemap,
+    onToggleHeadingUp: () -> Unit,
+    onRecenter: () -> Unit,
+    onSelectBasemap: (TrackMapBasemap) -> Unit,
+    pickingNow: Boolean = false,
+    autoZoomEnabled: Boolean = false,
+    warnColor: Color = Color(0xFFF59E0B),
+    onTogglePick: (() -> Unit)? = null,
+    onToggleAutoZoom: (() -> Unit)? = null,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MapOverlayPalette.ContainerDark.copy(alpha = 0.94f),
+        border = BorderStroke(1.dp, MapOverlayPalette.RimSubtle),
+        shadowElevation = 6.dp,
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = stringResource(R.string.nav_map_group_tools),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White.copy(alpha = 0.72f),
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (onTogglePick != null) {
+                        FloatingMapChip(
+                            label = stringResource(if (pickingNow) R.string.nav_pick_map_on else R.string.nav_pick_map),
+                            active = pickingNow,
+                            activeColor = warnColor,
+                            onClick = onTogglePick,
+                        )
+                    }
+                    FloatingMapChip(
+                        label = stringResource(if (headingUpEnabled) R.string.rec_map_heading_up else R.string.rec_map_north_up),
+                        active = headingUpEnabled,
+                        onClick = onToggleHeadingUp,
+                    )
+                    if (onToggleAutoZoom != null) {
+                        FloatingMapChip(
+                            label = stringResource(if (autoZoomEnabled) R.string.nav_auto_zoom_on else R.string.nav_auto_zoom_off),
+                            active = autoZoomEnabled,
+                            onClick = onToggleAutoZoom,
+                        )
+                    }
+                    FloatingMapChip(
+                        label = stringResource(R.string.rec_map_recenter),
+                        active = false,
+                        onClick = onRecenter,
+                    )
+                }
+            }
+            HorizontalDivider(
+                thickness = 0.5.dp,
+                color = Color.White.copy(alpha = 0.16f),
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = stringResource(R.string.nav_map_group_basemap),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White.copy(alpha = 0.72f),
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    TrackMapBasemap.entries
+                        .filter { it != TrackMapBasemap.OFFLINE_CANVAS }
+                        .forEach { bm ->
+                            FloatingMapChip(
+                                label = bm.localizedLabel(),
+                                active = selectedBasemap == bm,
+                                onClick = { onSelectBasemap(bm) },
+                            )
+                        }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun FloatingMapChip(
+    label: String,
+    active: Boolean,
+    activeColor: Color? = null,
+    onClick: () -> Unit,
+) {
+    val bg = when {
+        active && activeColor != null -> activeColor
+        active -> MaterialTheme.colorScheme.primary
+        else -> MapOverlayPalette.ContainerDark
+    }
+    val rim = if (active) MapOverlayPalette.RimActive else MapOverlayPalette.RimSubtle
+    Surface(
+        modifier = Modifier
+            .height(32.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .clickable { onClick() },
+        shape = RoundedCornerShape(999.dp),
+        color = bg,
+        shadowElevation = 4.dp,
+        border = BorderStroke(if (active) 1.25.dp else 1.dp, rim),
+    ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
+                color = MapOverlayPalette.ForegroundLight,
+                maxLines = 1,
+            )
         }
     }
 }

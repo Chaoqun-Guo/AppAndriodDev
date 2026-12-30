@@ -598,6 +598,16 @@
     <string name="nav_map_options_close">Hide</string>
     <string name="nav_map_group_tools">Tools</string>
     <string name="nav_map_group_basemap">Basemap</string>
+    <string name="rec_hud_pts_badge">%1$d pts</string>
+    <string name="rec_hud_pts_lbl">Points</string>
+    <string name="rec_hud_keep_on">Wake</string>
+    <string name="rec_hud_lock_short">Lock</string>
+    <string name="rec_sheet_settings">Settings</string>
+    <string name="rec_sheet_start_auto">Start Recording</string>
+    <string name="rec_sheet_manual_btn">Manual</string>
+    <string name="rec_hud_pause_short">Pause</string>
+    <string name="rec_hud_resume_short">Resume</string>
+    <string name="rec_hud_mark_short">Log Pt</string>
     <string name="om_rd5_title">Offline Routing Graphs (.rd5)</string>
     <string name="om_rd5_summary">%1$d tile(s) · %2$s</string>
     <string name="om_rd5_desc">Download 5°×5° open OSM graph tiles for local offline routing without bloating the APK.</string>

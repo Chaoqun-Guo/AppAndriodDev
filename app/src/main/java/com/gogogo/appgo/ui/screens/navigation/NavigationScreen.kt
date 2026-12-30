@@ -70,7 +70,9 @@ import com.gogogo.appgo.domain.weather.OpenMeteoGeocodingClient
 import com.gogogo.appgo.domain.weather.WeatherLocationResult
 import com.gogogo.appgo.model.GpsTrackPoint
 import com.gogogo.appgo.ui.AppUiState
+import com.gogogo.appgo.ui.common.FloatingMapChip
 import com.gogogo.appgo.ui.common.MapLibreTrackView
+import com.gogogo.appgo.ui.common.MapToolsCollapsiblePanel
 import com.gogogo.appgo.ui.common.PlannerPin
 import com.gogogo.appgo.ui.common.PlannerPinRole
 import com.gogogo.appgo.ui.common.TrackMapBasemap
@@ -1206,130 +1208,5 @@ fun NavigationScreen(
             fav = fav,
             onDismiss = { editingFavorite = null },
         )
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun MapToolsCollapsiblePanel(
-    pickingNow: Boolean,
-    headingUpEnabled: Boolean,
-    autoZoomEnabled: Boolean,
-    selectedBasemap: TrackMapBasemap,
-    warnColor: androidx.compose.ui.graphics.Color,
-    onTogglePick: () -> Unit,
-    onToggleHeadingUp: () -> Unit,
-    onToggleAutoZoom: () -> Unit,
-    onRecenter: () -> Unit,
-    onSelectBasemap: (TrackMapBasemap) -> Unit,
-) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = com.gogogo.appgo.ui.common.MapOverlayPalette.ContainerDark.copy(alpha = 0.94f),
-        border = BorderStroke(1.dp, com.gogogo.appgo.ui.common.MapOverlayPalette.RimSubtle),
-        shadowElevation = 6.dp,
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = stringResource(R.string.nav_map_group_tools),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.72f),
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    FloatingMapChip(
-                        label = stringResource(if (pickingNow) R.string.nav_pick_map_on else R.string.nav_pick_map),
-                        active = pickingNow,
-                        activeColor = warnColor,
-                        onClick = onTogglePick,
-                    )
-                    FloatingMapChip(
-                        label = stringResource(if (headingUpEnabled) R.string.rec_map_heading_up else R.string.rec_map_north_up),
-                        active = headingUpEnabled,
-                        onClick = onToggleHeadingUp,
-                    )
-                    FloatingMapChip(
-                        label = stringResource(if (autoZoomEnabled) R.string.nav_auto_zoom_on else R.string.nav_auto_zoom_off),
-                        active = autoZoomEnabled,
-                        onClick = onToggleAutoZoom,
-                    )
-                    FloatingMapChip(
-                        label = stringResource(R.string.rec_map_recenter),
-                        active = false,
-                        onClick = onRecenter,
-                    )
-                }
-            }
-            HorizontalDivider(
-                thickness = 0.5.dp,
-                color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.16f),
-            )
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = stringResource(R.string.nav_map_group_basemap),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.72f),
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    TrackMapBasemap.entries
-                        .filter { it != TrackMapBasemap.OFFLINE_CANVAS }
-                        .forEach { bm ->
-                            FloatingMapChip(
-                                label = bm.localizedLabel(),
-                                active = selectedBasemap == bm,
-                                onClick = { onSelectBasemap(bm) },
-                            )
-                        }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun FloatingMapChip(
-    label: String,
-    active: Boolean,
-    activeColor: androidx.compose.ui.graphics.Color? = null,
-    onClick: () -> Unit,
-) {
-    val bg = when {
-        active && activeColor != null -> activeColor
-        active -> MaterialTheme.colorScheme.primary
-        else -> com.gogogo.appgo.ui.common.MapOverlayPalette.ContainerDark
-    }
-    val rim = if (active) com.gogogo.appgo.ui.common.MapOverlayPalette.RimActive
-    else com.gogogo.appgo.ui.common.MapOverlayPalette.RimSubtle
-    Surface(
-        modifier = Modifier
-            .height(32.dp)
-            .clip(RoundedCornerShape(999.dp))
-            .clickable { onClick() },
-        shape = RoundedCornerShape(999.dp),
-        color = bg,
-        shadowElevation = 4.dp,
-        border = BorderStroke(if (active) 1.25.dp else 1.dp, rim),
-    ) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp)) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
-                color = com.gogogo.appgo.ui.common.MapOverlayPalette.ForegroundLight,
-                maxLines = 1,
-            )
-        }
     }
 }

@@ -598,6 +598,16 @@
     <string name="nav_map_options_close">收起选项</string>
     <string name="nav_map_group_tools">导航工具</string>
     <string name="nav_map_group_basemap">底图图层</string>
+    <string name="rec_hud_pts_badge">%1$d 点</string>
+    <string name="rec_hud_pts_lbl">已录点数</string>
+    <string name="rec_hud_keep_on">常亮</string>
+    <string name="rec_hud_lock_short">防误触</string>
+    <string name="rec_sheet_settings">设置</string>
+    <string name="rec_sheet_start_auto">开始自动记录</string>
+    <string name="rec_sheet_manual_btn">手动打点</string>
+    <string name="rec_hud_pause_short">暂停</string>
+    <string name="rec_hud_resume_short">继续</string>
+    <string name="rec_hud_mark_short">记当前点</string>
     <string name="om_rd5_title">离线算路包（BRouter .rd5）</string>
     <string name="om_rd5_summary">%1$d 切片 · %2$s</string>
     <string name="om_rd5_desc">按 5°×5° 网格下载开源 OSM 路网切片，供无信号山区本地算路引擎使用，不增加安装包体积。</string>
