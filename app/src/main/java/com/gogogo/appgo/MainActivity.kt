@@ -447,6 +447,12 @@ fun AppGoApp(
                     onDisconnectBleHrDevice = viewModel::disconnectBleHrDevice,
                     onExportBackupToUri = viewModel::exportBackupToUri,
                     onRestoreBackupFromUri = viewModel::restoreBackupFromUri,
+                    onUpdateWebDavConfig = viewModel::updateWebDavConfig,
+                    onTestWebDavConnection = viewModel::testWebDavConnection,
+                    onRefreshCloudBackups = viewModel::refreshCloudBackups,
+                    onBackupToCloud = viewModel::backupToCloud,
+                    onRestoreFromCloud = viewModel::restoreFromCloud,
+                    onDeleteCloudBackup = viewModel::deleteCloudBackup,
                 )
             }
             }

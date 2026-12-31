@@ -162,81 +162,331 @@ class SafetyCommsCoordinator(
         }
     }
 
+    private fun buildBackupExtras(): Map<String, ByteArray> {
+        val state = uiState.value
+        val configJson = JSONObject().apply {
+            put("themeMode", state.settings.themeMode.name)
+            put("unitSystem", state.settings.unitSystem.name)
+            put("useTrueNorth", state.settings.useTrueNorth)
+            put("compassAutoCalibrationEnabled", state.settings.compassAutoCalibrationEnabled)
+            put("offRouteAlertEnabled", state.settings.offRouteAlertEnabled)
+            put("offRouteThresholdMeters", state.settings.offRouteThresholdMeters)
+            put("voiceMilestonesEnabled", state.settings.voiceMilestonesEnabled)
+            put("panelRefreshIntervalSeconds", state.settings.panelRefreshIntervalSeconds)
+            put("bottomNavOrder", JSONArray(state.settings.bottomNavOrder))
+            put("profileHeightCm", state.profile.heightCm)
+            put("profileWeightKg", state.profile.weightKg)
+            put("profileAge", state.profile.age)
+            put("profilePreferences", state.profile.preferences)
+            put("shareRecipientEmails", JSONArray(state.profile.shareRecipientEmails))
+        }
+        val extras = mutableMapOf("app_config.json" to configJson.toString().toByteArray(Charsets.UTF_8))
+        val weatherPrefs = app.getSharedPreferences("region_weather_cache", Context.MODE_PRIVATE)
+        weatherPrefs.getString("favorite_weather_locations_json", null)?.takeIf { it.isNotBlank() }?.let { favRaw ->
+            extras["weather_favorites.json"] = favRaw.toByteArray(Charsets.UTF_8)
+        }
+        // Include offline barometric QNH calibration, compass target, and gear checklist (excludes active alarms & secrets)
+        com.gogogo.appgo.data.BarometricCalibrationStore.getCustomQnhOrNull(app)?.let { qnh ->
+            extras["baro_cal.json"] = JSONObject().put("qnh_hpa", qnh).toString().toByteArray(Charsets.UTF_8)
+        }
+        com.gogogo.appgo.data.TargetGuidanceStore.get(app)?.let { tgt ->
+            extras["nav_target.json"] = JSONObject()
+                .put("name", tgt.name)
+                .put("lat", tgt.latitude)
+                .put("lon", tgt.longitude)
+                .toString()
+                .toByteArray(Charsets.UTF_8)
+        }
+        val favPlaces = com.gogogo.appgo.data.FavoritePlacesStore.getAll(app)
+        if (favPlaces.isNotEmpty()) {
+            extras["favorite_places.json"] = com.gogogo.appgo.data.FavoritePlacesStore.encodeJson(favPlaces)
+                .toByteArray(Charsets.UTF_8)
+        }
+        val gearPrefs = app.getSharedPreferences("appgo_gear_checklist", Context.MODE_PRIVATE)
+        gearPrefs.getString("items_json", null)?.takeIf { it.isNotBlank() }?.let { itemsRaw ->
+            extras["gear_checklist.json"] = JSONObject()
+                .put("items_json", itemsRaw)
+                .put("active_template", gearPrefs.getString("active_template", "DAY_HIKE") ?: "DAY_HIKE")
+                .toString()
+                .toByteArray(Charsets.UTF_8)
+        }
+        return extras
+    }
+
+    private fun restoreFromBackupStream(input: java.io.InputStream): com.gogogo.appgo.data.BackupSummary {
+        val restoredConfigs = mutableMapOf<String, String>()
+        val summary = input.use {
+            AppBackupManager.restoreFromZip(
+                app.filesDir,
+                it,
+                onConfigEntry = { name, bytes -> restoredConfigs[name] = bytes.decodeToString() },
+            ).getOrThrow()
+        }
+        restoredConfigs["app_config.json"]?.let { applyRestoredAppConfig(it) }
+        restoredConfigs["weather_favorites.json"]?.let { favRaw ->
+            app.getSharedPreferences("region_weather_cache", Context.MODE_PRIVATE).edit {
+                putString("favorite_weather_locations_json", favRaw)
+            }
+        }
+        restoredConfigs["baro_cal.json"]?.let { raw ->
+            runCatching {
+                val qnh = JSONObject(raw).optDouble("qnh_hpa", Double.NaN)
+                if (qnh.isFinite()) com.gogogo.appgo.data.BarometricCalibrationStore.saveQnh(app, qnh)
+            }
+        }
+        restoredConfigs["nav_target.json"]?.let { raw ->
+            runCatching {
+                val o = JSONObject(raw)
+                val lat = o.optDouble("lat", Double.NaN)
+                val lon = o.optDouble("lon", Double.NaN)
+                if (lat.isFinite() && lon.isFinite() && lat in -90.0..90.0 && lon in -180.0..180.0) {
+                    com.gogogo.appgo.data.TargetGuidanceStore.save(
+                        app,
+                        com.gogogo.appgo.domain.navigation.NavTarget(o.optString("name", ""), lat, lon),
+                    )
+                }
+            }
+        }
+        restoredConfigs["gear_checklist.json"]?.let { raw ->
+            runCatching {
+                val o = JSONObject(raw)
+                val itemsJson = o.optString("items_json", "")
+                if (itemsJson.isNotBlank()) {
+                    app.getSharedPreferences("appgo_gear_checklist", Context.MODE_PRIVATE).edit {
+                        putString("items_json", itemsJson)
+                        putString("active_template", o.optString("active_template", "DAY_HIKE"))
+                    }
+                }
+            }
+        }
+        restoredConfigs["favorite_places.json"]?.let { raw ->
+            runCatching { com.gogogo.appgo.data.FavoritePlacesStore.replaceAllFromJson(app, raw) }
+        }
+        return summary
+    }
+
+    private fun ls(resId: Int, vararg args: Any): String =
+        com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, resId, *args)
+
+    fun updateWebDavConfig(config: com.gogogo.appgo.data.WebDavConfig) {
+        com.gogogo.appgo.data.WebDavConfigStore.save(app, config)
+        uiState.update { it.copy(cloudBackupConfig = config) }
+    }
+
+    fun testWebDavConnection() {
+        val cfg = uiState.value.cloudBackupConfig
+        if (!cfg.isConfigured) {
+            uiState.update {
+                it.copy(cloudBackupStatus = ls(com.gogogo.appgo.R.string.cloud_err_unconfigured), cloudBackupStatusIsError = true)
+            }
+            return
+        }
+        if (uiState.value.cloudBackupBusy) return
+        uiState.update {
+            it.copy(cloudBackupBusy = true, cloudBackupStatus = ls(com.gogogo.appgo.R.string.cloud_testing), cloudBackupStatusIsError = false)
+        }
+        scope.launch(Dispatchers.IO) {
+            com.gogogo.appgo.data.WebDavBackupClient.testConnection(cfg)
+                .onSuccess { count ->
+                    val list = com.gogogo.appgo.data.WebDavBackupClient.listBackups(cfg).getOrDefault(emptyList())
+                    uiState.update {
+                        it.copy(
+                            cloudBackupBusy = false,
+                            cloudBackupItems = list,
+                            cloudBackupStatus = ls(com.gogogo.appgo.R.string.cloud_test_ok, count),
+                            cloudBackupStatusIsError = false,
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    uiState.update {
+                        it.copy(
+                            cloudBackupBusy = false,
+                            cloudBackupStatus = ls(com.gogogo.appgo.R.string.cloud_test_fail, err.message ?: ls(com.gogogo.appgo.R.string.coord_err_unknown)),
+                            cloudBackupStatusIsError = true,
+                        )
+                    }
+                }
+        }
+    }
+
+    fun refreshCloudBackups() {
+        val cfg = uiState.value.cloudBackupConfig
+        if (!cfg.isConfigured) {
+            uiState.update {
+                it.copy(cloudBackupStatus = ls(com.gogogo.appgo.R.string.cloud_err_unconfigured), cloudBackupStatusIsError = true)
+            }
+            return
+        }
+        if (uiState.value.cloudBackupBusy) return
+        uiState.update {
+            it.copy(cloudBackupBusy = true, cloudBackupStatus = ls(com.gogogo.appgo.R.string.cloud_listing), cloudBackupStatusIsError = false)
+        }
+        scope.launch(Dispatchers.IO) {
+            com.gogogo.appgo.data.WebDavBackupClient.listBackups(cfg)
+                .onSuccess { list ->
+                    uiState.update {
+                        it.copy(
+                            cloudBackupBusy = false,
+                            cloudBackupItems = list,
+                            cloudBackupStatus = ls(com.gogogo.appgo.R.string.cloud_list_ok, list.size),
+                            cloudBackupStatusIsError = false,
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    uiState.update {
+                        it.copy(
+                            cloudBackupBusy = false,
+                            cloudBackupStatus = ls(com.gogogo.appgo.R.string.cloud_list_fail, err.message ?: ls(com.gogogo.appgo.R.string.coord_err_unknown)),
+                            cloudBackupStatusIsError = true,
+                        )
+                    }
+                }
+        }
+    }
+
+    fun backupToCloud() {
+        val cfg = uiState.value.cloudBackupConfig
+        if (!cfg.isConfigured) {
+            uiState.update {
+                it.copy(cloudBackupStatus = ls(com.gogogo.appgo.R.string.cloud_err_unconfigured), cloudBackupStatusIsError = true)
+            }
+            return
+        }
+        if (uiState.value.cloudBackupBusy) return
+        uiState.update {
+            it.copy(cloudBackupBusy = true, cloudBackupStatus = ls(com.gogogo.appgo.R.string.cloud_uploading), cloudBackupStatusIsError = false)
+        }
+        scope.launch(Dispatchers.IO) {
+            val fileName = com.gogogo.appgo.data.WebDavBackupHelper.buildBackupFileName()
+            val tempZip = java.io.File(app.cacheDir, fileName)
+            val result = runCatching {
+                val extras = buildBackupExtras()
+                val summary = tempZip.outputStream().use { out ->
+                    AppBackupManager.exportToZip(app.filesDir, out, extraConfigEntries = extras).getOrThrow()
+                }
+                com.gogogo.appgo.data.WebDavBackupClient.uploadBackup(cfg, fileName, tempZip).getOrThrow()
+                summary
+            }
+            runCatching { tempZip.delete() }
+            result.onSuccess { summary ->
+                val list = com.gogogo.appgo.data.WebDavBackupClient.listBackups(cfg).getOrDefault(uiState.value.cloudBackupItems)
+                uiState.update {
+                    it.copy(
+                        cloudBackupBusy = false,
+                        cloudBackupItems = list,
+                        cloudBackupStatus = ls(
+                            com.gogogo.appgo.R.string.cloud_upload_ok,
+                            fileName,
+                            summary.gpxCount,
+                            summary.photoCount,
+                            summary.configCount,
+                        ),
+                        cloudBackupStatusIsError = false,
+                    )
+                }
+            }.onFailure { err ->
+                uiState.update {
+                    it.copy(
+                        cloudBackupBusy = false,
+                        cloudBackupStatus = ls(com.gogogo.appgo.R.string.cloud_upload_fail, err.message ?: ls(com.gogogo.appgo.R.string.coord_err_unknown)),
+                        cloudBackupStatusIsError = true,
+                    )
+                }
+            }
+        }
+    }
+
+    fun restoreFromCloud(item: com.gogogo.appgo.data.WebDavBackupItem) {
+        val cfg = uiState.value.cloudBackupConfig
+        if (!cfg.isConfigured || uiState.value.cloudBackupBusy) return
+        uiState.update {
+            it.copy(cloudBackupBusy = true, cloudBackupStatus = ls(com.gogogo.appgo.R.string.cloud_restoring, item.fileName), cloudBackupStatusIsError = false)
+        }
+        scope.launch(Dispatchers.IO) {
+            val tempZip = java.io.File(app.cacheDir, "restore_${item.fileName}")
+            val result = runCatching {
+                com.gogogo.appgo.data.WebDavBackupClient.downloadBackup(cfg, item, tempZip).getOrThrow()
+                tempZip.inputStream().use { restoreFromBackupStream(it) }
+            }
+            runCatching { tempZip.delete() }
+            result.onSuccess { summary ->
+                persistSettings()
+                uiState.update {
+                    it.copy(
+                        cloudBackupBusy = false,
+                        cloudBackupStatus = ls(
+                            com.gogogo.appgo.R.string.cloud_restore_ok,
+                            summary.gpxCount,
+                            summary.photoCount,
+                            summary.configCount,
+                        ),
+                        cloudBackupStatusIsError = false,
+                    )
+                }
+                onBackupRestored()
+            }.onFailure { err ->
+                uiState.update {
+                    it.copy(
+                        cloudBackupBusy = false,
+                        cloudBackupStatus = ls(com.gogogo.appgo.R.string.cloud_restore_fail, err.message ?: ls(com.gogogo.appgo.R.string.restore_err_corrupt)),
+                        cloudBackupStatusIsError = true,
+                    )
+                }
+            }
+        }
+    }
+
+    fun deleteCloudBackup(item: com.gogogo.appgo.data.WebDavBackupItem) {
+        val cfg = uiState.value.cloudBackupConfig
+        if (!cfg.isConfigured || uiState.value.cloudBackupBusy) return
+        uiState.update {
+            it.copy(cloudBackupBusy = true, cloudBackupStatus = ls(com.gogogo.appgo.R.string.cloud_deleting), cloudBackupStatusIsError = false)
+        }
+        scope.launch(Dispatchers.IO) {
+            com.gogogo.appgo.data.WebDavBackupClient.deleteBackup(cfg, item)
+                .onSuccess {
+                    uiState.update {
+                        it.copy(
+                            cloudBackupBusy = false,
+                            cloudBackupItems = it.cloudBackupItems.filterNot { existing -> existing.fileName == item.fileName },
+                            cloudBackupStatus = ls(com.gogogo.appgo.R.string.cloud_delete_ok, item.fileName),
+                            cloudBackupStatusIsError = false,
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    uiState.update {
+                        it.copy(
+                            cloudBackupBusy = false,
+                            cloudBackupStatus = ls(com.gogogo.appgo.R.string.cloud_delete_fail, err.message ?: ls(com.gogogo.appgo.R.string.coord_err_unknown)),
+                            cloudBackupStatusIsError = true,
+                        )
+                    }
+                }
+        }
+    }
+
     fun exportBackupToUri(uri: Uri) {
         scope.launch(Dispatchers.IO) {
             val result = runCatching {
-                val state = uiState.value
-                val configJson = JSONObject().apply {
-                    put("themeMode", state.settings.themeMode.name)
-                    put("unitSystem", state.settings.unitSystem.name)
-                    put("useTrueNorth", state.settings.useTrueNorth)
-                    put("compassAutoCalibrationEnabled", state.settings.compassAutoCalibrationEnabled)
-                    put("offRouteAlertEnabled", state.settings.offRouteAlertEnabled)
-                    put("offRouteThresholdMeters", state.settings.offRouteThresholdMeters)
-                    put("voiceMilestonesEnabled", state.settings.voiceMilestonesEnabled)
-                    put("panelRefreshIntervalSeconds", state.settings.panelRefreshIntervalSeconds)
-                    put("bottomNavOrder", JSONArray(state.settings.bottomNavOrder))
-                    put("profileHeightCm", state.profile.heightCm)
-                    put("profileWeightKg", state.profile.weightKg)
-                    put("profileAge", state.profile.age)
-                    put("profilePreferences", state.profile.preferences)
-                    put("shareRecipientEmails", JSONArray(state.profile.shareRecipientEmails))
-                }
-                val extras = mutableMapOf("app_config.json" to configJson.toString().toByteArray(Charsets.UTF_8))
-                val weatherPrefs = app.getSharedPreferences("region_weather_cache", Context.MODE_PRIVATE)
-                weatherPrefs.getString("favorite_weather_locations_json", null)?.takeIf { it.isNotBlank() }?.let { favRaw ->
-                    extras["weather_favorites.json"] = favRaw.toByteArray(Charsets.UTF_8)
-                }
-                // Include offline barometric QNH calibration, compass target, and gear checklist (excludes active alarms)
-                com.gogogo.appgo.data.BarometricCalibrationStore.getCustomQnhOrNull(app)?.let { qnh ->
-                    extras["baro_cal.json"] = JSONObject().put("qnh_hpa", qnh).toString().toByteArray(Charsets.UTF_8)
-                }
-                com.gogogo.appgo.data.TargetGuidanceStore.get(app)?.let { tgt ->
-                    extras["nav_target.json"] = JSONObject()
-                        .put("name", tgt.name)
-                        .put("lat", tgt.latitude)
-                        .put("lon", tgt.longitude)
-                        .toString()
-                        .toByteArray(Charsets.UTF_8)
-                }
-                val favPlaces = com.gogogo.appgo.data.FavoritePlacesStore.getAll(app)
-                if (favPlaces.isNotEmpty()) {
-                    extras["favorite_places.json"] = com.gogogo.appgo.data.FavoritePlacesStore.encodeJson(favPlaces)
-                        .toByteArray(Charsets.UTF_8)
-                }
-                val gearPrefs = app.getSharedPreferences("appgo_gear_checklist", Context.MODE_PRIVATE)
-                gearPrefs.getString("items_json", null)?.takeIf { it.isNotBlank() }?.let { itemsRaw ->
-                    extras["gear_checklist.json"] = JSONObject()
-                        .put("items_json", itemsRaw)
-                        .put("active_template", gearPrefs.getString("active_template", "DAY_HIKE") ?: "DAY_HIKE")
-                        .toString()
-                        .toByteArray(Charsets.UTF_8)
-                }
+                val extras = buildBackupExtras()
                 val out = app.contentResolver.openOutputStream(uri)
-                    ?: error(com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.backup_err_open_out))
+                    ?: error(ls(com.gogogo.appgo.R.string.backup_err_open_out))
                 out.use { AppBackupManager.exportToZip(app.filesDir, it, extraConfigEntries = extras).getOrThrow() }
             }
             result.onSuccess { summary ->
                 uiState.update {
                     it.copy(
-                        backupStatus = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(
-                            app,
-                            com.gogogo.appgo.R.string.backup_ok,
-                            summary.gpxCount,
-                            summary.photoCount,
-                            summary.configCount,
-                        ),
+                        backupStatus = ls(com.gogogo.appgo.R.string.backup_ok, summary.gpxCount, summary.photoCount, summary.configCount),
                         backupStatusIsError = false,
                     )
                 }
             }.onFailure { err ->
                 uiState.update {
                     it.copy(
-                        backupStatus = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(
-                            app,
-                            com.gogogo.appgo.R.string.backup_fail,
-                            err.message ?: com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.coord_err_unknown),
-                        ),
+                        backupStatus = ls(com.gogogo.appgo.R.string.backup_fail, err.message ?: ls(com.gogogo.appgo.R.string.coord_err_unknown)),
                         backupStatusIsError = true,
                     )
                 }
@@ -248,58 +498,8 @@ class SafetyCommsCoordinator(
         scope.launch(Dispatchers.IO) {
             val result = runCatching {
                 val input = app.contentResolver.openInputStream(uri)
-                    ?: error(com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.backup_err_open_in))
-                val restoredConfigs = mutableMapOf<String, String>()
-                val summary = input.use {
-                    AppBackupManager.restoreFromZip(
-                        app.filesDir,
-                        it,
-                        onConfigEntry = { name, bytes -> restoredConfigs[name] = bytes.decodeToString() },
-                    ).getOrThrow()
-                }
-                restoredConfigs["app_config.json"]?.let { applyRestoredAppConfig(it) }
-                restoredConfigs["weather_favorites.json"]?.let { favRaw ->
-                    app.getSharedPreferences("region_weather_cache", Context.MODE_PRIVATE)
-                        .edit {
-                        putString("favorite_weather_locations_json", favRaw)
-                    }
-                }
-                restoredConfigs["baro_cal.json"]?.let { raw ->
-                    runCatching {
-                        val qnh = JSONObject(raw).optDouble("qnh_hpa", Double.NaN)
-                        if (qnh.isFinite()) com.gogogo.appgo.data.BarometricCalibrationStore.saveQnh(app, qnh)
-                    }
-                }
-                restoredConfigs["nav_target.json"]?.let { raw ->
-                    runCatching {
-                        val o = JSONObject(raw)
-                        val lat = o.optDouble("lat", Double.NaN)
-                        val lon = o.optDouble("lon", Double.NaN)
-                        if (lat.isFinite() && lon.isFinite() && lat in -90.0..90.0 && lon in -180.0..180.0) {
-                            com.gogogo.appgo.data.TargetGuidanceStore.save(
-                                app,
-                                com.gogogo.appgo.domain.navigation.NavTarget(o.optString("name", ""), lat, lon),
-                            )
-                        }
-                    }
-                }
-                restoredConfigs["gear_checklist.json"]?.let { raw ->
-                    runCatching {
-                        val o = JSONObject(raw)
-                        val itemsJson = o.optString("items_json", "")
-                        if (itemsJson.isNotBlank()) {
-                            app.getSharedPreferences("appgo_gear_checklist", Context.MODE_PRIVATE)
-                                .edit {
-                                putString("items_json", itemsJson)
-                                putString("active_template", o.optString("active_template", "DAY_HIKE"))
-                            }
-                        }
-                    }
-                }
-                restoredConfigs["favorite_places.json"]?.let { raw ->
-                    runCatching { com.gogogo.appgo.data.FavoritePlacesStore.replaceAllFromJson(app, raw) }
-                }
-                summary
+                    ?: error(ls(com.gogogo.appgo.R.string.backup_err_open_in))
+                restoreFromBackupStream(input)
             }
             result.onSuccess { summary ->
                 persistSettings()

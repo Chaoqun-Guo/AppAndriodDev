@@ -465,11 +465,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val savedPresets = GpxNamePreset.decodePresets(prefs.getString("saved_gpx_presets", null))
         val cachedCurrentWx = weatherCacheStore.loadCurrent()
         val initialTrend = BarometricTrendAnalyzer.analyze(baroSamples)
+        val savedWebDav = com.gogogo.appgo.data.WebDavConfigStore.load(application)
         _uiState.update {
             it.copy(
                 hasLocationPermission = hasLocationPermission(),
                 barometricTrend = initialTrend,
                 savedGpxPresets = savedPresets,
+                cloudBackupConfig = savedWebDav,
                 weather = cachedCurrentWx?.snapshot ?: it.weather,
                 weatherHourly24h = cachedCurrentWx?.hourly24h ?: it.weatherHourly24h,
                 weatherForecast3d = cachedCurrentWx?.forecast7d?.take(3) ?: it.weatherForecast3d,
@@ -789,6 +791,18 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun exportBackupToUri(uri: Uri) = safetyCommsCoordinator.exportBackupToUri(uri)
 
     fun restoreBackupFromUri(uri: Uri) = safetyCommsCoordinator.restoreBackupFromUri(uri)
+
+    fun updateWebDavConfig(config: com.gogogo.appgo.data.WebDavConfig) = safetyCommsCoordinator.updateWebDavConfig(config)
+
+    fun testWebDavConnection() = safetyCommsCoordinator.testWebDavConnection()
+
+    fun refreshCloudBackups() = safetyCommsCoordinator.refreshCloudBackups()
+
+    fun backupToCloud() = safetyCommsCoordinator.backupToCloud()
+
+    fun restoreFromCloud(item: com.gogogo.appgo.data.WebDavBackupItem) = safetyCommsCoordinator.restoreFromCloud(item)
+
+    fun deleteCloudBackup(item: com.gogogo.appgo.data.WebDavBackupItem) = safetyCommsCoordinator.deleteCloudBackup(item)
 
     fun refreshGpsLogFiles(): Unit = trackHistoryCoordinator.refreshFiles()
 

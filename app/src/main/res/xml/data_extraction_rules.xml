@@ -3,6 +3,7 @@
     <!-- Exclude sensitive location history, cached coordinates, photos, and large offline map data -->
     <cloud-backup>
         <exclude domain="sharedpref" path="appgo_settings.xml" />
+        <exclude domain="sharedpref" path="appgo_webdav_prefs.xml" />
         <exclude domain="sharedpref" path="appgo_map_ui_prefs.xml" />
         <exclude domain="sharedpref" path="gpx_location_cache.xml" />
         <exclude domain="sharedpref" path="region_weather_cache.xml" />
@@ -28,6 +29,7 @@
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="appgo_settings.xml" />
+        <exclude domain="sharedpref" path="appgo_webdav_prefs.xml" />
         <exclude domain="sharedpref" path="appgo_map_ui_prefs.xml" />
         <exclude domain="sharedpref" path="gpx_location_cache.xml" />
         <exclude domain="sharedpref" path="region_weather_cache.xml" />

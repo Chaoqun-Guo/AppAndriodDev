@@ -2,6 +2,7 @@
 <full-backup-content>
     <!-- Exclude sensitive location history, cached coordinates, photos, and large offline map data -->
     <exclude domain="sharedpref" path="appgo_settings.xml" />
+    <exclude domain="sharedpref" path="appgo_webdav_prefs.xml" />
     <exclude domain="sharedpref" path="appgo_map_ui_prefs.xml" />
     <exclude domain="sharedpref" path="gpx_location_cache.xml" />
     <exclude domain="sharedpref" path="region_weather_cache.xml" />

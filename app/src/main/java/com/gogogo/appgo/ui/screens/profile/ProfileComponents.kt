@@ -58,6 +58,7 @@ internal enum class ProfileIconKind {
     HEART,
     MAIL,
     LOCK,
+    CLOUD,
     SHIELD,
     CONTRAST,
     BARS,
@@ -251,6 +252,17 @@ internal fun ProfileIconBadge(icon: ProfileIconKind, tint: Color) {
                         lineTo(w * 0.32f, h * 0.30f)
                         cubicTo(w * 0.32f, h * 0.10f, w * 0.68f, h * 0.10f, w * 0.68f, h * 0.30f)
                         lineTo(w * 0.68f, h * 0.46f)
+                    }
+                    drawPath(p, color = tint, style = stroke)
+                }
+                ProfileIconKind.CLOUD -> {
+                    val p = Path().apply {
+                        moveTo(w * 0.28f, h * 0.74f)
+                        lineTo(w * 0.76f, h * 0.74f)
+                        cubicTo(w * 0.92f, h * 0.74f, w * 0.94f, h * 0.50f, w * 0.78f, h * 0.46f)
+                        cubicTo(w * 0.78f, h * 0.24f, w * 0.48f, h * 0.16f, w * 0.36f, h * 0.36f)
+                        cubicTo(w * 0.14f, h * 0.34f, w * 0.08f, h * 0.74f, w * 0.28f, h * 0.74f)
+                        close()
                     }
                     drawPath(p, color = tint, style = stroke)
                 }

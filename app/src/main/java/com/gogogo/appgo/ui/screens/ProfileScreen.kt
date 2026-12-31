@@ -38,7 +38,7 @@ import com.gogogo.appgo.service.BleHrConnectionState
 import com.gogogo.appgo.ui.AppUiState
 import com.gogogo.appgo.ui.screens.profile.AboutSection
 import com.gogogo.appgo.ui.screens.profile.AccessoriesSection
-import com.gogogo.appgo.ui.screens.profile.BackupDrawerRow
+import com.gogogo.appgo.ui.screens.profile.BackupAndRestoreSection
 import com.gogogo.appgo.ui.screens.profile.EmergencyCommsSection
 import com.gogogo.appgo.ui.screens.profile.GearChecklistSection
 import com.gogogo.appgo.ui.screens.profile.OfflineMapSection
@@ -90,6 +90,12 @@ fun ProfileScreen(
     onDisconnectBleHrDevice: () -> Unit,
     onExportBackupToUri: (Uri) -> Unit,
     onRestoreBackupFromUri: (Uri) -> Unit,
+    onUpdateWebDavConfig: (com.gogogo.appgo.data.WebDavConfig) -> Unit = {},
+    onTestWebDavConnection: () -> Unit = {},
+    onRefreshCloudBackups: () -> Unit = {},
+    onBackupToCloud: () -> Unit = {},
+    onRestoreFromCloud: (com.gogogo.appgo.data.WebDavBackupItem) -> Unit = {},
+    onDeleteCloudBackup: (com.gogogo.appgo.data.WebDavBackupItem) -> Unit = {},
 ) {
     var offlineMapDrawerExpanded by rememberSaveable { mutableStateOf(false) }
     var accessoriesExpanded by rememberSaveable { mutableStateOf(false) }
@@ -268,10 +274,16 @@ fun ProfileScreen(
 
         // Group 3: Data & System (Backup + Health/Runtime/Permissions/Logs + pure About)
         SettingsGroupSection(title = stringResource(R.string.profile_group_diagnostics)) {
-            BackupDrawerRow(
+            BackupAndRestoreSection(
                 uiState = uiState,
                 onExportBackupToUri = onExportBackupToUri,
                 onRestoreBackupFromUri = onRestoreBackupFromUri,
+                onUpdateWebDavConfig = onUpdateWebDavConfig,
+                onTestWebDavConnection = onTestWebDavConnection,
+                onRefreshCloudBackups = onRefreshCloudBackups,
+                onBackupToCloud = onBackupToCloud,
+                onRestoreFromCloud = onRestoreFromCloud,
+                onDeleteCloudBackup = onDeleteCloudBackup,
             )
             ProfileRowDivider()
             SystemAvailabilitySection(

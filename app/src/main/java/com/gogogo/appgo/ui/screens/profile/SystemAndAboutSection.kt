@@ -444,56 +444,6 @@ internal fun PreferencesSectionRows(
 }
 
 @Composable
-internal fun BackupDrawerRow(
-    uiState: AppUiState,
-    onExportBackupToUri: (Uri) -> Unit,
-    onRestoreBackupFromUri: (Uri) -> Unit,
-) {
-    var backupDrawerExpanded by rememberSaveable { mutableStateOf(false) }
-    val exportBackupLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/zip"),
-    ) { uri -> if (uri != null) onExportBackupToUri(uri) }
-    val restoreBackupLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument(),
-    ) { uri -> if (uri != null) onRestoreBackupFromUri(uri) }
-
-        SettingsDrawerRow(
-            icon = ProfileIconKind.LOCK,
-            iconTint = MaterialTheme.colorScheme.primary,
-            title = stringResource(R.string.profile_backup_title),
-            subtitle = stringResource(R.string.profile_backup_subtitle),
-            expanded = backupDrawerExpanded,
-            onToggle = { backupDrawerExpanded = !backupDrawerExpanded },
-        ) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CompactActionButton(
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        val dateTag = java.time.LocalDate.now().toString().replace("-", "")
-                        exportBackupLauncher.launch("AppGo_backup_$dateTag.zip")
-                    },
-                ) { Text(stringResource(R.string.profile_backup_export), style = MaterialTheme.typography.labelLarge) }
-                CompactOutlinedButton(
-                    modifier = Modifier.weight(1f),
-                    onClick = { restoreBackupLauncher.launch(arrayOf("application/zip", "application/octet-stream")) },
-                ) { Text(stringResource(R.string.profile_backup_restore), style = MaterialTheme.typography.labelLarge) }
-            }
-            if (uiState.backupStatus.isNotBlank()) {
-                Text(
-                    uiState.backupStatus,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (uiState.backupStatusIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                )
-            }
-            Text(
-                stringResource(R.string.profile_backup_note),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-}
-
-@Composable
 internal fun AboutSection(
     expanded: Boolean,
     onToggleExpanded: (Boolean) -> Unit,

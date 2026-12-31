@@ -133,6 +133,11 @@ data class AppUiState(
     val gpsLogAutoPaused: Boolean = false,
     val backupStatus: String = "",
     val backupStatusIsError: Boolean = false,
+    val cloudBackupConfig: com.gogogo.appgo.data.WebDavConfig = com.gogogo.appgo.data.WebDavConfig(),
+    val cloudBackupItems: List<com.gogogo.appgo.data.WebDavBackupItem> = emptyList(),
+    val cloudBackupBusy: Boolean = false,
+    val cloudBackupStatus: String = "",
+    val cloudBackupStatusIsError: Boolean = false,
     val savedGpxPresets: List<SavedGpxPreset> = emptyList(),
 )
 
