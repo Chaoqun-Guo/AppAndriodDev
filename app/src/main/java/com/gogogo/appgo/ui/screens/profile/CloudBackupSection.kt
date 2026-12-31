@@ -385,13 +385,34 @@ private fun WebDavTabContent(
 ) {
     val sem = appSemanticColors()
     val cfg = uiState.cloudBackupConfig
+    // Local draft state avoids invoking hardware Keystore AES-GCM encryption on every keystroke
+    // and prevents cursor jumps / stale overwrites while typing.
+    var draftServerUrl by remember { mutableStateOf(cfg.serverUrl) }
+    var draftRemoteDir by remember { mutableStateOf(cfg.remoteDir) }
+    var draftUsername by remember { mutableStateOf(cfg.username) }
+    var draftPassword by remember { mutableStateOf(cfg.password) }
+    val draftConfig = WebDavConfig(
+        serverUrl = draftServerUrl,
+        remoteDir = draftRemoteDir,
+        username = draftUsername,
+        password = draftPassword,
+    )
+    androidx.compose.runtime.LaunchedEffect(draftServerUrl, draftRemoteDir, draftUsername, draftPassword) {
+        if (draftConfig != cfg) {
+            kotlinx.coroutines.delay(500)
+            onUpdateConfig(draftConfig)
+        }
+    }
+    fun flushDraft() {
+        if (draftConfig != cfg) onUpdateConfig(draftConfig)
+    }
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
     var pendingRestore by remember { mutableStateOf<WebDavBackupItem?>(null) }
     var pendingDelete by remember { mutableStateOf<WebDavBackupItem?>(null) }
 
     val selectedPreset = when {
-        cfg.serverUrl.startsWith(WebDavConfig.PRESET_JIANGUOYUN, ignoreCase = true) -> "JIANGUOYUN"
-        cfg.serverUrl.contains("remote.php/dav", ignoreCase = true) -> "NEXTCLOUD"
+        draftServerUrl.startsWith(WebDavConfig.PRESET_JIANGUOYUN, ignoreCase = true) -> "JIANGUOYUN"
+        draftServerUrl.contains("remote.php/dav", ignoreCase = true) -> "NEXTCLOUD"
         else -> "CUSTOM"
     }
 
@@ -413,9 +434,13 @@ private fun WebDavTabContent(
                     .clip(RoundedCornerShape(8.dp))
                     .clickable {
                         if (key == "CUSTOM") {
-                            if (selectedPreset != "CUSTOM") onUpdateConfig(cfg.copy(serverUrl = ""))
+                            if (selectedPreset != "CUSTOM") {
+                                draftServerUrl = ""
+                                onUpdateConfig(draftConfig.copy(serverUrl = ""))
+                            }
                         } else {
-                            onUpdateConfig(cfg.copy(serverUrl = presetUrl))
+                            draftServerUrl = presetUrl
+                            onUpdateConfig(draftConfig.copy(serverUrl = presetUrl))
                         }
                     },
                 shape = RoundedCornerShape(8.dp),
@@ -453,15 +478,15 @@ private fun WebDavTabContent(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             OutlinedTextField(
-                value = cfg.serverUrl,
-                onValueChange = { onUpdateConfig(cfg.copy(serverUrl = it)) },
+                value = draftServerUrl,
+                onValueChange = { draftServerUrl = it },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 label = { Text(stringResource(R.string.cloud_server_label)) },
                 placeholder = { Text(stringResource(R.string.cloud_server_placeholder)) },
             )
-            if (WebDavBackupHelper.isInsecureRemoteHttp(cfg.serverUrl)) {
+            if (WebDavBackupHelper.isInsecureRemoteHttp(draftServerUrl)) {
                 Surface(
                     shape = RoundedCornerShape(8.dp),
                     color = sem.warnBg,
@@ -476,23 +501,23 @@ private fun WebDavTabContent(
                 }
             }
             OutlinedTextField(
-                value = cfg.remoteDir,
-                onValueChange = { onUpdateConfig(cfg.copy(remoteDir = it)) },
+                value = draftRemoteDir,
+                onValueChange = { draftRemoteDir = it },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 label = { Text(stringResource(R.string.cloud_dir_label)) },
             )
             OutlinedTextField(
-                value = cfg.username,
-                onValueChange = { onUpdateConfig(cfg.copy(username = it)) },
+                value = draftUsername,
+                onValueChange = { draftUsername = it },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                 label = { Text(stringResource(R.string.cloud_user_label)) },
             )
             OutlinedTextField(
-                value = cfg.password,
-                onValueChange = { onUpdateConfig(cfg.copy(password = it)) },
+                value = draftPassword,
+                onValueChange = { draftPassword = it },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
@@ -512,8 +537,11 @@ private fun WebDavTabContent(
 
     CompactActionButton(
         modifier = Modifier.fillMaxWidth(),
-        enabled = cfg.isConfigured && !uiState.cloudBackupBusy,
-        onClick = onBackupNow,
+        enabled = draftConfig.isConfigured && !uiState.cloudBackupBusy,
+        onClick = {
+            flushDraft()
+            onBackupNow()
+        },
     ) { Text(stringResource(R.string.cloud_btn_backup_now), style = MaterialTheme.typography.labelLarge) }
 
     Row(
@@ -522,13 +550,19 @@ private fun WebDavTabContent(
     ) {
         CompactOutlinedButton(
             modifier = Modifier.weight(1f),
-            enabled = cfg.isConfigured && !uiState.cloudBackupBusy,
-            onClick = onTestConnection,
+            enabled = draftConfig.isConfigured && !uiState.cloudBackupBusy,
+            onClick = {
+                flushDraft()
+                onTestConnection()
+            },
         ) { Text(stringResource(R.string.cloud_btn_test), style = MaterialTheme.typography.labelLarge) }
         CompactOutlinedButton(
             modifier = Modifier.weight(1f),
-            enabled = cfg.isConfigured && !uiState.cloudBackupBusy,
-            onClick = onRefreshList,
+            enabled = draftConfig.isConfigured && !uiState.cloudBackupBusy,
+            onClick = {
+                flushDraft()
+                onRefreshList()
+            },
         ) { Text(stringResource(R.string.cloud_btn_refresh), style = MaterialTheme.typography.labelLarge) }
     }
 

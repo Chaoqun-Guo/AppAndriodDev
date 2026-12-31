@@ -22,6 +22,14 @@ class WebDavBackupTest {
 
         assertTrue(WebDavBackupHelper.normalizeFolderUrl("", "AppGoBackup").isFailure)
         assertTrue(WebDavBackupHelper.normalizeFolderUrl("ftp://dav.example.com", "AppGoBackup").isFailure)
+        assertTrue(WebDavBackupHelper.normalizeFolderUrl("https://user:pass@dav.example.com/dav", "AppGoBackup").isFailure)
+        assertTrue(WebDavBackupHelper.normalizeFolderUrl("https://dav.example.com/dav?token=1", "AppGoBackup").isFailure)
+        assertTrue(WebDavBackupHelper.normalizeFolderUrl("https://dav.example.com/dav#frag", "AppGoBackup").isFailure)
+    }
+
+    @Test
+    fun buildBackupFileName_usesUtcTimestampFormat() {
+        assertEquals("AppGo_backup_20261231_000000.zip", WebDavBackupHelper.buildBackupFileName(1798675200000L))
     }
 
     @Test

@@ -15,7 +15,7 @@ import java.io.StringReader
 import java.net.URI
 import java.net.URLDecoder
 import java.time.Instant
-import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.TimeUnit
@@ -55,14 +55,14 @@ object WebDavBackupHelper {
 
     fun buildBackupFileName(nowMillis: Long = System.currentTimeMillis()): String {
         val stamp = Instant.ofEpochMilli(nowMillis)
-            .atZone(ZoneId.systemDefault())
+            .atZone(ZoneOffset.UTC)
             .format(STAMP_FORMAT)
         return "$BACKUP_PREFIX$stamp$BACKUP_SUFFIX"
     }
 
     /**
      * Validates and normalizes a WebDAV base folder URL (always ending with `/`).
-     * Allows `https://` everywhere and `http://` (UI warns when remote non-localhost).
+     * Rejects embedded credentials, query strings, and fragments.
      */
     fun normalizeFolderUrl(rawServerUrl: String, rawRemoteDir: String): Result<String> = runCatching {
         val server = rawServerUrl.trim().trimEnd('/')
@@ -73,6 +73,9 @@ object WebDavBackupHelper {
         }
         val parsed = URI(server)
         require(!parsed.host.isNullOrBlank()) { "Invalid server host" }
+        require(parsed.rawUserInfo.isNullOrBlank()) { "Server URL must not embed credentials" }
+        require(parsed.rawQuery.isNullOrBlank()) { "Server URL must not contain query parameters" }
+        require(parsed.rawFragment.isNullOrBlank()) { "Server URL must not contain fragments" }
 
         val dirClean = rawRemoteDir.trim()
             .replace('\\', '/')
@@ -213,6 +216,8 @@ object WebDavBackupClient {
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
             .writeTimeout(60, TimeUnit.SECONDS)
+            // Prevent accidental HTTPS -> HTTP redirect downgrade leaking Basic Auth headers
+            .followSslRedirects(false)
             .build()
     }
 
@@ -223,22 +228,31 @@ object WebDavBackupClient {
         "AppGo/${com.gogogo.appgo.BuildConfig.VERSION_NAME} (Android; WebDAV-Backup)"
 
     private fun ensureRemoteDir(config: WebDavConfig, folderUrl: String): Result<Unit> = runCatching {
-        val req = Request.Builder()
-            .url(folderUrl)
-            .header("Authorization", authHeader(config))
-            .header("User-Agent", userAgent())
-            .method("MKCOL", ByteArray(0).toRequestBody(null))
-            .build()
-        client.newCall(req).execute().use { resp ->
-            // 201 Created, 405 Method Not Allowed (already exists), 301/200/409 (exists or parent exists)
-            when (resp.code) {
-                200, 201, 204, 301, 302, 405 -> Unit
-                401 -> error("HTTP 401")
-                403 -> error("HTTP 403")
-                else -> {
-                    // Verify via PROPFIND Depth 0 in case server returns 409 for already-existing folder
-                    if (!checkFolderExists(config, folderUrl)) {
-                        error("HTTP ${resp.code}")
+        val serverBase = WebDavBackupHelper.normalizeFolderUrl(config.serverUrl, "").getOrThrow()
+        val relPath = folderUrl.removePrefix(serverBase).trim('/')
+        if (relPath.isEmpty()) {
+            if (!checkFolderExists(config, serverBase)) error("Remote folder unreachable")
+            return@runCatching
+        }
+        // Create nested remote folders step by step so parent 409 conflicts are avoided
+        var running = serverBase
+        relPath.split('/').filter { it.isNotBlank() }.forEach { seg ->
+            running = "$running$seg/"
+            val req = Request.Builder()
+                .url(running)
+                .header("Authorization", authHeader(config))
+                .header("User-Agent", userAgent())
+                .method("MKCOL", ByteArray(0).toRequestBody(null))
+                .build()
+            client.newCall(req).execute().use { resp ->
+                when (resp.code) {
+                    200, 201, 204, 301, 302, 405 -> Unit
+                    401 -> error("HTTP 401")
+                    403 -> error("HTTP 403")
+                    else -> {
+                        if (!checkFolderExists(config, running)) {
+                            error("HTTP ${resp.code}")
+                        }
                     }
                 }
             }

@@ -65,8 +65,14 @@ object SecureSecretStore {
 
     fun encrypt(plainText: String): String {
         if (plainText.isEmpty()) return ""
-        val key = getOrCreateKey() ?: return plainText
-        return runCatching { AesGcmCodec.encrypt(key, plainText) }.getOrDefault(plainText)
+        val key = getOrCreateKey() ?: run {
+            AppLogger.warn("SecureSecretStore", "Keystore key unavailable; refusing plaintext secret persistence")
+            return ""
+        }
+        return runCatching { AesGcmCodec.encrypt(key, plainText) }.getOrElse { err ->
+            AppLogger.warn("SecureSecretStore", "Secret encryption failed: ${err.javaClass.simpleName}")
+            ""
+        }
     }
 
     fun decrypt(storedValue: String): String {

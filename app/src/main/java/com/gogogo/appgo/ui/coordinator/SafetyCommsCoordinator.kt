@@ -169,11 +169,14 @@ class SafetyCommsCoordinator(
             put("unitSystem", state.settings.unitSystem.name)
             put("useTrueNorth", state.settings.useTrueNorth)
             put("compassAutoCalibrationEnabled", state.settings.compassAutoCalibrationEnabled)
+            put("compassCalibrationOffsetDegrees", state.settings.compassCalibrationOffsetDegrees.toDouble())
+            put("visibleMetrics", JSONArray(state.settings.visibleMetrics.map { it.name }))
             put("offRouteAlertEnabled", state.settings.offRouteAlertEnabled)
             put("offRouteThresholdMeters", state.settings.offRouteThresholdMeters)
             put("voiceMilestonesEnabled", state.settings.voiceMilestonesEnabled)
             put("panelRefreshIntervalSeconds", state.settings.panelRefreshIntervalSeconds)
             put("bottomNavOrder", JSONArray(state.settings.bottomNavOrder))
+            put("savedGpxPresets", com.gogogo.appgo.domain.navigation.GpxNamePreset.encodePresets(state.savedGpxPresets))
             put("profileHeightCm", state.profile.heightCm)
             put("profileWeightKg", state.profile.weightKg)
             put("profileAge", state.profile.age)
@@ -181,6 +184,25 @@ class SafetyCommsCoordinator(
             put("shareRecipientEmails", JSONArray(state.profile.shareRecipientEmails))
         }
         val extras = mutableMapOf("app_config.json" to configJson.toString().toByteArray(Charsets.UTF_8))
+        val mapUiPrefs = app.getSharedPreferences("appgo_map_ui_prefs", Context.MODE_PRIVATE).all
+        if (mapUiPrefs.isNotEmpty()) {
+            val mapObj = JSONObject()
+            mapUiPrefs.forEach { (k, v) ->
+                when (v) {
+                    is Boolean -> mapObj.put(k, v)
+                    is String -> mapObj.put(k, v)
+                    is Int -> mapObj.put(k, v)
+                    is Long -> mapObj.put(k, v)
+                    is Float -> mapObj.put(k, v.toDouble())
+                }
+            }
+            extras["map_ui_prefs.json"] = mapObj.toString().toByteArray(Charsets.UTF_8)
+        }
+        val langTag = app.getSharedPreferences("appgo_language_prefs", Context.MODE_PRIVATE)
+            .getString("selected_locale_tag", "").orEmpty()
+        if (langTag.isNotBlank()) {
+            extras["language_prefs.json"] = JSONObject().put("selected_locale_tag", langTag).toString().toByteArray(Charsets.UTF_8)
+        }
         val weatherPrefs = app.getSharedPreferences("region_weather_cache", Context.MODE_PRIVATE)
         weatherPrefs.getString("favorite_weather_locations_json", null)?.takeIf { it.isNotBlank() }?.let { favRaw ->
             extras["weather_favorites.json"] = favRaw.toByteArray(Charsets.UTF_8)
@@ -261,6 +283,33 @@ class SafetyCommsCoordinator(
         }
         restoredConfigs["favorite_places.json"]?.let { raw ->
             runCatching { com.gogogo.appgo.data.FavoritePlacesStore.replaceAllFromJson(app, raw) }
+        }
+        restoredConfigs["map_ui_prefs.json"]?.let { raw ->
+            runCatching {
+                val o = JSONObject(raw)
+                app.getSharedPreferences("appgo_map_ui_prefs", Context.MODE_PRIVATE).edit {
+                    val keys = o.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        when (val v = o.opt(k)) {
+                            is Boolean -> putBoolean(k, v)
+                            is String -> putString(k, v)
+                            is Int -> putInt(k, v)
+                            is Long -> putLong(k, v)
+                        }
+                    }
+                }
+            }
+        }
+        restoredConfigs["language_prefs.json"]?.let { raw ->
+            runCatching {
+                val tag = JSONObject(raw).optString("selected_locale_tag", "")
+                if (tag.isNotBlank()) {
+                    app.getSharedPreferences("appgo_language_prefs", Context.MODE_PRIVATE).edit {
+                        putString("selected_locale_tag", tag)
+                    }
+                }
+            }
         }
         return summary
     }
@@ -549,18 +598,39 @@ class SafetyCommsCoordinator(
                 val emails = if (emailArr != null) {
                     buildList { for (i in 0 until emailArr.length()) add(emailArr.optString(i)) }.filter { it.isNotBlank() }
                 } else state.profile.shareRecipientEmails
+                val metricsArr = o.optJSONArray("visibleMetrics")
+                val metrics = if (metricsArr != null && metricsArr.length() > 0) {
+                    buildList {
+                        for (i in 0 until metricsArr.length()) {
+                            runCatching {
+                                com.gogogo.appgo.model.RecordingMetric.valueOf(metricsArr.optString(i))
+                            }.getOrNull()?.let { add(it) }
+                        }
+                    }.toSet().ifEmpty { state.settings.visibleMetrics }
+                } else state.settings.visibleMetrics
+                val presetsRaw = o.optString("savedGpxPresets", "")
+                val presets = if (presetsRaw.isNotBlank()) {
+                    app.getSharedPreferences("appgo_settings", Context.MODE_PRIVATE).edit {
+                        putString("saved_gpx_presets", presetsRaw)
+                    }
+                    com.gogogo.appgo.domain.navigation.GpxNamePreset.decodePresets(presetsRaw)
+                } else state.savedGpxPresets
+                val calOffset = o.optDouble("compassCalibrationOffsetDegrees", state.settings.compassCalibrationOffsetDegrees.toDouble())
                 state.copy(
                     settings = state.settings.copy(
                         themeMode = theme,
                         unitSystem = unitSystem,
                         useTrueNorth = o.optBoolean("useTrueNorth", state.settings.useTrueNorth),
                         compassAutoCalibrationEnabled = o.optBoolean("compassAutoCalibrationEnabled", state.settings.compassAutoCalibrationEnabled),
+                        compassCalibrationOffsetDegrees = if (calOffset.isFinite()) calOffset.toFloat() else state.settings.compassCalibrationOffsetDegrees,
+                        visibleMetrics = metrics,
                         offRouteAlertEnabled = o.optBoolean("offRouteAlertEnabled", state.settings.offRouteAlertEnabled),
                         offRouteThresholdMeters = o.optInt("offRouteThresholdMeters", state.settings.offRouteThresholdMeters).coerceIn(10, 200),
                         voiceMilestonesEnabled = o.optBoolean("voiceMilestonesEnabled", state.settings.voiceMilestonesEnabled),
                         panelRefreshIntervalSeconds = o.optInt("panelRefreshIntervalSeconds", state.settings.panelRefreshIntervalSeconds).coerceIn(1, 30),
                         bottomNavOrder = navOrder.ifEmpty { state.settings.bottomNavOrder },
                     ),
+                    savedGpxPresets = presets,
                     profile = state.profile.copy(
                         heightCm = o.optInt("profileHeightCm", state.profile.heightCm).coerceIn(100, 240),
                         weightKg = o.optInt("profileWeightKg", state.profile.weightKg).coerceIn(30, 200),

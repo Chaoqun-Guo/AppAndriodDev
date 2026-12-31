@@ -78,4 +78,44 @@ class AppBackupManagerTest {
             dstDir.deleteRecursively()
         }
     }
+
+    @Test
+    fun restoreFromZip_rejectsNestedSubdirsAndRollsBackOnCorruptZip() {
+        val dstDir = Files.createTempDirectory("appgo_bak_atomic").toFile()
+        try {
+            val gpxDir = dstDir.resolve("gps_logs").apply { mkdirs() }
+            gpxDir.resolve("existing.gpx").writeText("<gpx>original</gpx>")
+
+            // Nested path should be ignored
+            val nestedZip = ByteArrayOutputStream()
+            ZipOutputStream(nestedZip).use { zos ->
+                zos.putNextEntry(ZipEntry("gps_logs/sub/nested.gpx"))
+                zos.write("<gpx/>".toByteArray())
+                zos.closeEntry()
+                zos.putNextEntry(ZipEntry("gps_logs/flat.gpx"))
+                zos.write("<gpx>flat</gpx>".toByteArray())
+                zos.closeEntry()
+            }
+            val nestedRes = AppBackupManager.restoreFromZip(dstDir, ByteArrayInputStream(nestedZip.toByteArray())).getOrThrow()
+            assertEquals(1, nestedRes.gpxCount)
+            assertFalse(dstDir.resolve("gps_logs/sub/nested.gpx").exists())
+            assertTrue(dstDir.resolve("gps_logs/flat.gpx").exists())
+
+            // Truncated/corrupt archive inside the entry payload must NOT overwrite existing file
+            val corrupt = ByteArrayOutputStream()
+            ZipOutputStream(corrupt).use { zos ->
+                zos.putNextEntry(ZipEntry("gps_logs/existing.gpx"))
+                zos.write("<gpx>${"corrupt".repeat(40)}</gpx>".toByteArray())
+                zos.closeEntry()
+            }
+            val truncated = corrupt.toByteArray().copyOf(45)
+            val failRes = AppBackupManager.restoreFromZip(dstDir, ByteArrayInputStream(truncated))
+            assertTrue(failRes.isFailure)
+            assertEquals("<gpx>original</gpx>", dstDir.resolve("gps_logs/existing.gpx").readText())
+            // Staging directory must be cleaned up
+            assertTrue(dstDir.listFiles()?.none { it.name.startsWith(".restore_staging_") } == true)
+        } finally {
+            dstDir.deleteRecursively()
+        }
+    }
 }
