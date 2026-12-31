@@ -88,13 +88,16 @@ fun NavCompassFullScreenDialog(
 
     val context = androidx.compose.ui.platform.LocalContext.current
     val savedTarget by com.gogogo.appgo.data.TargetGuidanceStore.targetFlow.collectAsState()
-    val targetGuidance = if (uiState.referenceRouteFileName == null && savedTarget != null &&
-        uiState.currentLatitude != null && uiState.currentLongitude != null
+    val currentLat = uiState.currentLatitude
+    val currentLon = uiState.currentLongitude
+    val activeTarget = savedTarget
+    val targetGuidance = if (uiState.referenceRouteFileName == null && activeTarget != null &&
+        currentLat != null && currentLon != null
     ) {
         com.gogogo.appgo.domain.navigation.TargetGuidanceCalculator.compute(
-            currentLat = uiState.currentLatitude,
-            currentLon = uiState.currentLongitude,
-            target = savedTarget!!,
+            currentLat = currentLat,
+            currentLon = currentLon,
+            target = activeTarget,
             speedMps = uiState.currentSpeedMps,
         )
     } else null

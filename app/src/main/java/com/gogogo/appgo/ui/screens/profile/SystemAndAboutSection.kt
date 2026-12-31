@@ -486,7 +486,7 @@ internal fun BackupDrawerRow(
                 )
             }
             Text(
-                "可保存至 SD 卡、Nextcloud 或 Google Drive 等任意位置；恢复时内置 Zip-Slip 安全防护。",
+                stringResource(R.string.profile_backup_note),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -498,6 +498,11 @@ internal fun AboutSection(
     expanded: Boolean,
     onToggleExpanded: (Boolean) -> Unit,
 ) {
+    val context = LocalContext.current
+    var showLicensesDialog by remember { mutableStateOf(false) }
+    var showPrivacyDialog by remember { mutableStateOf(false) }
+    var showSafetyDialog by remember { mutableStateOf(false) }
+
     SettingsDrawerRow(
         icon = ProfileIconKind.INFO,
         iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -515,6 +520,99 @@ internal fun AboutSection(
             stringResource(R.string.about_privacy_promise),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.primary,
+        )
+        Text(
+            stringResource(R.string.wx_open_meteo_credit),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            CompactOutlinedButton(
+                onClick = { showLicensesDialog = true },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text(stringResource(R.string.about_btn_licenses), style = MaterialTheme.typography.labelLarge) }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                CompactOutlinedButton(
+                    onClick = { showPrivacyDialog = true },
+                    modifier = Modifier.weight(1f),
+                ) { Text(stringResource(R.string.about_btn_privacy), style = MaterialTheme.typography.labelLarge) }
+                CompactOutlinedButton(
+                    onClick = { showSafetyDialog = true },
+                    modifier = Modifier.weight(1f),
+                ) { Text(stringResource(R.string.about_btn_safety), style = MaterialTheme.typography.labelLarge) }
+            }
+        }
+    }
+
+    if (showLicensesDialog) {
+        val noticesText = remember {
+            runCatching {
+                context.assets.open("THIRD_PARTY_NOTICES.txt").bufferedReader(Charsets.UTF_8).use { it.readText() }
+            }.getOrElse { "THIRD_PARTY_NOTICES.txt unavailable" }
+        }
+        AlertDialog(
+            onDismissRequest = { showLicensesDialog = false },
+            title = { Text(stringResource(R.string.about_licenses_title)) },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Text(
+                        text = noticesText,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {
+                CompactActionButton(onClick = { showLicensesDialog = false }) {
+                    Text(stringResource(R.string.about_dialog_close), style = MaterialTheme.typography.labelLarge)
+                }
+            },
+        )
+    }
+
+    if (showPrivacyDialog) {
+        AlertDialog(
+            onDismissRequest = { showPrivacyDialog = false },
+            title = { Text(stringResource(R.string.about_privacy_title)) },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Text(
+                        text = stringResource(R.string.about_privacy_body),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {
+                CompactActionButton(onClick = { showPrivacyDialog = false }) {
+                    Text(stringResource(R.string.about_dialog_close), style = MaterialTheme.typography.labelLarge)
+                }
+            },
+        )
+    }
+
+    if (showSafetyDialog) {
+        AlertDialog(
+            onDismissRequest = { showSafetyDialog = false },
+            title = { Text(stringResource(R.string.about_safety_title)) },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Text(
+                        text = stringResource(R.string.about_safety_body),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {
+                CompactActionButton(onClick = { showSafetyDialog = false }) {
+                    Text(stringResource(R.string.about_dialog_close), style = MaterialTheme.typography.labelLarge)
+                }
+            },
         )
     }
 }

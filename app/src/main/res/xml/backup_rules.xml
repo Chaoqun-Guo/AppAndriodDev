@@ -1,4 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
+    <!-- Exclude sensitive location history, cached coordinates, photos, and large offline map data -->
     <exclude domain="sharedpref" path="appgo_settings.xml" />
+    <exclude domain="sharedpref" path="appgo_map_ui_prefs.xml" />
+    <exclude domain="sharedpref" path="gpx_location_cache.xml" />
+    <exclude domain="sharedpref" path="region_weather_cache.xml" />
+    <exclude domain="sharedpref" path="appgo_favorite_places.xml" />
+    <exclude domain="sharedpref" path="appgo_nav_target.xml" />
+    <exclude domain="sharedpref" path="appgo_nav_planner_draft.xml" />
+    <exclude domain="sharedpref" path="appgo_recording_recovery.xml" />
+    <exclude domain="sharedpref" path="appgo_safety_checkin.xml" />
+    <exclude domain="sharedpref" path="appgo_baro_cal.xml" />
+
+    <exclude domain="file" path="gps_logs" />
+    <exclude domain="file" path="gps_exports" />
+    <exclude domain="file" path="waypoint_photos" />
+    <exclude domain="file" path="route_cache" />
+    <exclude domain="file" path="crash_logs" />
+    <exclude domain="file" path="offline_dem" />
+    <exclude domain="file" path="terrarium_dem" />
+    <exclude domain="file" path="brouter_segments" />
+    <exclude domain="file" path="mbgl-offline.db" />
+    <exclude domain="file" path="mbgl-offline.db-journal" />
+    <exclude domain="file" path="mbgl-offline.db-wal" />
+    <exclude domain="file" path="mbgl-offline.db-shm" />
 </full-backup-content>

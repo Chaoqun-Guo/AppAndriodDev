@@ -10,7 +10,7 @@
       ],
       "tileSize": 256,
       "maxzoom": 17,
-      "attribution": "© OpenTopoMap (CC-BY-SA), © OpenStreetMap contributors"
+      "attribution": "© OpenTopoMap (CC-BY-SA 3.0), © OpenStreetMap contributors (ODbL), SRTM"
     }
   },
   "layers": [

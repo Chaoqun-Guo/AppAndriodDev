@@ -1,5 +1,6 @@
 package com.gogogo.appgo.service
 
+import androidx.core.content.edit
 import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -65,19 +66,19 @@ object SafetyCheckInScheduler {
 
     fun cancel(context: Context): SafetyCheckInState {
         val cleared = SafetyCheckInTimer.cancel()
-        context.getSharedPreferences(CHECKIN_PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+        context.getSharedPreferences(CHECKIN_PREFS, Context.MODE_PRIVATE).edit { clear() }
         cancelAlarm(context)
         dismissNotification(context)
         return cleared
     }
 
     private fun persistAndSchedule(context: Context, state: SafetyCheckInState) {
-        context.getSharedPreferences(CHECKIN_PREFS, Context.MODE_PRIVATE).edit()
-            .putBoolean(KEY_ACTIVE, state.active)
-            .putLong(KEY_STARTED, state.startedEpochMillis)
-            .putLong(KEY_TARGET, state.targetEpochMillis)
-            .putString(KEY_NOTE, state.note)
-            .apply()
+        context.getSharedPreferences(CHECKIN_PREFS, Context.MODE_PRIVATE).edit {
+            putBoolean(KEY_ACTIVE, state.active)
+            putLong(KEY_STARTED, state.startedEpochMillis)
+            putLong(KEY_TARGET, state.targetEpochMillis)
+            putString(KEY_NOTE, state.note)
+        }
         scheduleAlarm(context, state.targetEpochMillis)
     }
 

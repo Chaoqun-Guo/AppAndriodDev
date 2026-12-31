@@ -123,7 +123,12 @@ internal fun GpxTrackCanvas(
     if (points.size < 2) {
         Surface(modifier = modifier, color = bgColor) {
             Box(contentAlignment = Alignment.Center) {
-                Text(if (points.isEmpty()) "暂无轨迹点" else "仅 1 个轨迹点，无法绘制连线")
+                Text(
+                    androidx.compose.ui.res.stringResource(
+                        if (points.isEmpty()) com.gogogo.appgo.R.string.chart_track_empty
+                        else com.gogogo.appgo.R.string.chart_track_single,
+                    ),
+                )
             }
         }
         return
@@ -210,7 +215,11 @@ internal fun GpxElevationChart(
             shape = ChartCornerShape,
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Text("暂无足够海拔或心率数据", color = chartColors.axisText, style = MaterialTheme.typography.labelMedium)
+                Text(
+                    androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.chart_ele_hr_empty),
+                    color = chartColors.axisText,
+                    style = MaterialTheme.typography.labelMedium,
+                )
             }
         }
         return
@@ -234,14 +243,23 @@ internal fun GpxElevationChart(
         ) {
             if (eleSeries.size >= 2) {
                 Text(
-                    "● 海拔 ${minEle.roundToInt()}~${maxEle.roundToInt()} m",
+                    androidx.compose.ui.res.stringResource(
+                        com.gogogo.appgo.R.string.chart_ele_legend,
+                        minEle.roundToInt(),
+                        maxEle.roundToInt(),
+                    ),
                     style = MaterialTheme.typography.labelSmall,
                     color = primaryColor,
                 )
             }
             if (hrSeries.size >= 2) {
                 Text(
-                    "● 心率 ${minHr}~${maxHr} bpm (均 ${hrSeries.map { it.second }.average().roundToInt()})",
+                    androidx.compose.ui.res.stringResource(
+                        com.gogogo.appgo.R.string.chart_hr_legend,
+                        minHr,
+                        maxHr,
+                        hrSeries.map { it.second }.average().roundToInt(),
+                    ),
                     style = MaterialTheme.typography.labelSmall,
                     color = hrColor,
                 )

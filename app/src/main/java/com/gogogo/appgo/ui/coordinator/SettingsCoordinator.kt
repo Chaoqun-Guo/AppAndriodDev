@@ -1,5 +1,6 @@
 package com.gogogo.appgo.ui.coordinator
 
+import androidx.core.content.edit
 import android.content.SharedPreferences
 import com.gogogo.appgo.data.SecureSecretStore
 import com.gogogo.appgo.model.AppSettings
@@ -181,36 +182,36 @@ class SettingsCoordinator(
 
     fun persistSettings() {
         val settings = uiState.value.settings
-        prefs.edit()
-            .putString("app_theme_mode", settings.themeMode.name)
-            .putString("app_unit_system", settings.unitSystem.name)
-            .putBoolean("use_true_north", settings.useTrueNorth)
-            .putBoolean("off_route_alert_enabled", settings.offRouteAlertEnabled)
-            .putInt("off_route_threshold_meters", settings.offRouteThresholdMeters)
-            .putBoolean("voice_milestones_enabled", settings.voiceMilestonesEnabled)
-            .putString("visible_metrics", settings.visibleMetrics.joinToString(",") { it.name })
-            .putInt("panel_refresh_interval_sec", settings.panelRefreshIntervalSeconds)
-            .putBoolean("compass_auto_calibration_enabled", settings.compassAutoCalibrationEnabled)
-            .putFloat("compass_calibration_offset_deg", settings.compassCalibrationOffsetDegrees)
-            .putString("bottom_nav_order", normalizeBottomNavOrder(settings.bottomNavOrder).joinToString(","))
-            .putString("smtp_host", settings.serviceIntegration.smtpHost)
-            .putInt("smtp_port", settings.serviceIntegration.smtpPort)
-            .putString("smtp_username", settings.serviceIntegration.smtpUsername)
-            .putString("smtp_password", SecureSecretStore.encrypt(settings.serviceIntegration.smtpPassword))
-            .putString("smtp_from_email", settings.serviceIntegration.smtpFromEmail)
-            .putBoolean("smtp_use_tls", settings.serviceIntegration.smtpUseTls)
-            .putBoolean("smtp_enabled", settings.serviceIntegration.smtpEnabled)
-            .apply()
+        prefs.edit {
+            putString("app_theme_mode", settings.themeMode.name)
+            putString("app_unit_system", settings.unitSystem.name)
+            putBoolean("use_true_north", settings.useTrueNorth)
+            putBoolean("off_route_alert_enabled", settings.offRouteAlertEnabled)
+            putInt("off_route_threshold_meters", settings.offRouteThresholdMeters)
+            putBoolean("voice_milestones_enabled", settings.voiceMilestonesEnabled)
+            putString("visible_metrics", settings.visibleMetrics.joinToString(",") { it.name })
+            putInt("panel_refresh_interval_sec", settings.panelRefreshIntervalSeconds)
+            putBoolean("compass_auto_calibration_enabled", settings.compassAutoCalibrationEnabled)
+            putFloat("compass_calibration_offset_deg", settings.compassCalibrationOffsetDegrees)
+            putString("bottom_nav_order", normalizeBottomNavOrder(settings.bottomNavOrder).joinToString(","))
+            putString("smtp_host", settings.serviceIntegration.smtpHost)
+            putInt("smtp_port", settings.serviceIntegration.smtpPort)
+            putString("smtp_username", settings.serviceIntegration.smtpUsername)
+            putString("smtp_password", SecureSecretStore.encrypt(settings.serviceIntegration.smtpPassword))
+            putString("smtp_from_email", settings.serviceIntegration.smtpFromEmail)
+            putBoolean("smtp_use_tls", settings.serviceIntegration.smtpUseTls)
+            putBoolean("smtp_enabled", settings.serviceIntegration.smtpEnabled)
+        }
     }
 
     fun persistProfile() {
         val profile = uiState.value.profile
-        prefs.edit()
-            .putInt("profile_height_cm", profile.heightCm.coerceIn(100, 240))
-            .putInt("profile_weight_kg", profile.weightKg.coerceIn(30, 200))
-            .putInt("profile_age", profile.age.coerceIn(10, 110))
-            .putString("profile_preferences", profile.preferences)
-            .putString("profile_share_recipients", profile.shareRecipientEmails.joinToString(";"))
-            .apply()
+        prefs.edit {
+            putInt("profile_height_cm", profile.heightCm.coerceIn(100, 240))
+            putInt("profile_weight_kg", profile.weightKg.coerceIn(30, 200))
+            putInt("profile_age", profile.age.coerceIn(10, 110))
+            putString("profile_preferences", profile.preferences)
+            putString("profile_share_recipients", profile.shareRecipientEmails.joinToString(";"))
+        }
     }
 }

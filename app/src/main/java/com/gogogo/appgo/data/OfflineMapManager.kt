@@ -219,10 +219,34 @@ data class OfflineMapRegionItem(
     val bounds: OfflineBounds get() = OfflineBounds(north = north, south = south, east = east, west = west)
 }
 
+enum class OfflineLimitViolation {
+    NONE,
+    OPENFREEMAP_TILE_LIMIT,
+    OPENFREEMAP_SIZE_LIMIT,
+}
+
 /**
  * Pure JVM estimator for offline bounding boxes and approximate Slippy-map tile counts.
  */
 object OfflineMapEstimator {
+
+    const val OPENFREEMAP_MAX_OFFLINE_TILES = 3_000L
+    const val OPENFREEMAP_MAX_OFFLINE_MB = 50.0
+
+    fun validateDownloadLimit(
+        basemap: OfflineBasemapOption,
+        estimate: OfflineTileEstimate,
+    ): OfflineLimitViolation {
+        if (basemap == OfflineBasemapOption.OPENFREEMAP_VECTOR) {
+            if (estimate.tileCount > OPENFREEMAP_MAX_OFFLINE_TILES) {
+                return OfflineLimitViolation.OPENFREEMAP_TILE_LIMIT
+            }
+            if (estimate.estimatedMb > OPENFREEMAP_MAX_OFFLINE_MB) {
+                return OfflineLimitViolation.OPENFREEMAP_SIZE_LIMIT
+            }
+        }
+        return OfflineLimitViolation.NONE
+    }
 
     fun boundsFromCenterRadius(centerLat: Double, centerLon: Double, radiusKm: Int): OfflineBounds {
         val safeRadius = radiusKm.coerceIn(1, 50)
@@ -452,6 +476,23 @@ class OfflineMapManager(private val context: Context) {
             maxZoom = request.maxZoom,
             basemap = request.basemap,
         )
+        when (OfflineMapEstimator.validateDownloadLimit(request.basemap, estimate)) {
+            OfflineLimitViolation.OPENFREEMAP_TILE_LIMIT -> {
+                onError(
+                    "OpenFreeMap 单次离线下载上限为 ${OfflineMapEstimator.OPENFREEMAP_MAX_OFFLINE_TILES} 瓦片" +
+                        "（当前约 ${estimate.tileCount}），请缩小范围或降低最大缩放级别",
+                )
+                return
+            }
+            OfflineLimitViolation.OPENFREEMAP_SIZE_LIMIT -> {
+                onError(
+                    "OpenFreeMap 单次离线下载上限为 ${OfflineMapEstimator.OPENFREEMAP_MAX_OFFLINE_MB.toInt()} MB" +
+                        "（预计 ${"%.1f".format(estimate.estimatedMb)} MB），请缩小范围或降低最大缩放级别",
+                )
+                return
+            }
+            OfflineLimitViolation.NONE -> Unit
+        }
         val targetBounds = estimate.bounds
         val safeMin = request.minZoom.coerceIn(6, request.basemap.maxSupportedZoom)
         val safeMax = request.maxZoom.coerceIn(safeMin, request.basemap.maxSupportedZoom)
@@ -818,82 +859,5 @@ class OfflineMapManager(private val context: Context) {
         private const val KEY_MIN_ZOOM = "min_zoom"
         private const val KEY_MAX_ZOOM = "max_zoom"
         private const val KEY_CREATED_AT = "created_at"
-
-        val OSM_STYLE_JSON = """
-            {
-              "version": 8,
-              "sources": {
-                "osm-raster": {
-                  "type": "raster",
-                  "tiles": ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
-                  "tileSize": 256,
-                  "maxzoom": 19,
-                  "attribution": "© OpenStreetMap contributors"
-                }
-              },
-              "layers": [
-                { "id": "osm-layer", "type": "raster", "source": "osm-raster" }
-              ]
-            }
-        """.trimIndent()
-
-        val OPENTOPO_STYLE_JSON = """
-            {
-              "version": 8,
-              "sources": {
-                "opentopo-raster": {
-                  "type": "raster",
-                  "tiles": [
-                    "https://a.tile.opentopomap.org/{z}/{x}/{y}.png",
-                    "https://b.tile.opentopomap.org/{z}/{x}/{y}.png",
-                    "https://c.tile.opentopomap.org/{z}/{x}/{y}.png"
-                  ],
-                  "tileSize": 256,
-                  "maxzoom": 17,
-                  "attribution": "© OpenTopoMap (CC-BY-SA), © OpenStreetMap contributors"
-                }
-              },
-              "layers": [
-                { "id": "opentopo-layer", "type": "raster", "source": "opentopo-raster" }
-              ]
-            }
-        """.trimIndent()
-
-        /**
-         * Outdoor composite basemap combining OpenTopoMap (contour lines, elevation labels,
-         * hillshade) with Waymarked Trails transparent hiking route overlay.
-         * Downloaded offline regions automatically cache both sources together.
-         */
-        val OPENTOPO_HIKING_STYLE_JSON = """
-            {
-              "version": 8,
-              "sources": {
-                "opentopo-raster": {
-                  "type": "raster",
-                  "tiles": [
-                    "https://a.tile.opentopomap.org/{z}/{x}/{y}.png",
-                    "https://b.tile.opentopomap.org/{z}/{x}/{y}.png",
-                    "https://c.tile.opentopomap.org/{z}/{x}/{y}.png"
-                  ],
-                  "tileSize": 256,
-                  "maxzoom": 17,
-                  "attribution": "© OpenTopoMap (CC-BY-SA), © OpenStreetMap"
-                },
-                "hiking-trails": {
-                  "type": "raster",
-                  "tiles": [
-                    "https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png"
-                  ],
-                  "tileSize": 256,
-                  "maxzoom": 17,
-                  "attribution": "© Waymarked Trails (CC-BY-SA)"
-                }
-              },
-              "layers": [
-                { "id": "opentopo-layer", "type": "raster", "source": "opentopo-raster" },
-                { "id": "hiking-trails-layer", "type": "raster", "source": "hiking-trails", "paint": { "raster-opacity": 0.9 } }
-              ]
-            }
-        """.trimIndent()
     }
 }

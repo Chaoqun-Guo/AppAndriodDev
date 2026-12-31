@@ -143,15 +143,15 @@ object TrackCleaner {
             var nextIdx = i + 1
             while (nextIdx <= points.lastIndex && (isSpike[nextIdx] || alts[nextIdx] == null)) nextIdx++
 
+            val prevAlt = if (prevIdx >= 0) alts[prevIdx] else null
+            val nextAlt = if (nextIdx <= points.lastIndex) alts[nextIdx] else null
             val replacement = when {
-                prevIdx >= 0 && nextIdx <= points.lastIndex -> {
-                    val a0 = alts[prevIdx]!!
-                    val a1 = alts[nextIdx]!!
+                prevAlt != null && nextAlt != null -> {
                     val frac = (i - prevIdx).toDouble() / (nextIdx - prevIdx).toDouble()
-                    a0 + (a1 - a0) * frac
+                    prevAlt + (nextAlt - prevAlt) * frac
                 }
-                prevIdx >= 0 -> alts[prevIdx]!!
-                nextIdx <= points.lastIndex -> alts[nextIdx]!!
+                prevAlt != null -> prevAlt
+                nextAlt != null -> nextAlt
                 else -> continue
             }
             result[i] = points[i].copy(altitudeMeters = replacement)

@@ -1,5 +1,6 @@
 package com.gogogo.appgo.ui.coordinator
 
+import androidx.core.content.edit
 import android.app.Application
 import android.content.ClipData
 import android.content.Intent
@@ -122,7 +123,7 @@ class TrackHistoryCoordinator(
                 }
                 val resolved = runCatching { resolveAddressText(tempLocation) }.getOrDefault("")
                 if (resolved.isNotBlank()) {
-                    locationCachePrefs.edit().putString(item.name, resolved).apply()
+                    locationCachePrefs.edit { putString(item.name, resolved) }
                     uiState.update { state ->
                         state.copy(
                             gpsLogFiles = state.gpsLogFiles.map { f ->
@@ -135,13 +136,16 @@ class TrackHistoryCoordinator(
         }
     }
 
+    private fun s(resId: Int, vararg args: Any): String =
+        com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, resId, *args)
+
     fun selectFile(fileName: String) {
         scope.launch {
             val count = gpsLogRepository.countTrackPoints(fileName)
             uiState.update {
                 it.copy(
                     gpsLogSelectedFile = fileName,
-                    historyStatus = "已选中 $fileName（$count 个轨迹点）",
+                    historyStatus = s(com.gogogo.appgo.R.string.th_selected, fileName, count),
                     historyStatusIsError = false,
                 )
             }
@@ -157,7 +161,7 @@ class TrackHistoryCoordinator(
                         it.copy(
                             gpsLogDetail = detail,
                             gpsLogDetailLoading = false,
-                            historyStatus = "已加载轨迹预览：$fileName（${detail.points.size} 点）",
+                            historyStatus = s(com.gogogo.appgo.R.string.th_preview_loaded, fileName, detail.points.size),
                             historyStatusIsError = false,
                         )
                     }
@@ -166,7 +170,7 @@ class TrackHistoryCoordinator(
                     uiState.update {
                         it.copy(
                             gpsLogDetailLoading = false,
-                            historyStatus = "解析 GPX 失败: ${err.message ?: "格式异常"}",
+                            historyStatus = s(com.gogogo.appgo.R.string.th_parse_fail, err.message ?: s(com.gogogo.appgo.R.string.coord_err_format)),
                             historyStatusIsError = true,
                         )
                     }
@@ -206,7 +210,7 @@ class TrackHistoryCoordinator(
             ).onSuccess {
                 uiState.update {
                     it.copy(
-                        historyStatus = "已更新航点「${newName.trim().ifBlank { updatedWpts[waypointIndex].name }}」",
+                        historyStatus = s(com.gogogo.appgo.R.string.th_wp_updated, newName.trim().ifBlank { updatedWpts[waypointIndex].name }),
                         historyStatusIsError = false,
                     )
                 }
@@ -214,7 +218,7 @@ class TrackHistoryCoordinator(
             }.onFailure { err ->
                 uiState.update {
                     it.copy(
-                        historyStatus = "更新航点失败: ${err.message ?: "写入异常"}",
+                        historyStatus = s(com.gogogo.appgo.R.string.th_wp_update_fail, err.message ?: s(com.gogogo.appgo.R.string.coord_err_write)),
                         historyStatusIsError = true,
                     )
                 }
@@ -237,7 +241,7 @@ class TrackHistoryCoordinator(
             ).onSuccess {
                 uiState.update {
                     it.copy(
-                        historyStatus = "已删除航点「$targetName」",
+                        historyStatus = s(com.gogogo.appgo.R.string.th_wp_deleted, targetName),
                         historyStatusIsError = false,
                     )
                 }
@@ -245,7 +249,7 @@ class TrackHistoryCoordinator(
             }.onFailure { err ->
                 uiState.update {
                     it.copy(
-                        historyStatus = "删除航点失败: ${err.message ?: "写入异常"}",
+                        historyStatus = s(com.gogogo.appgo.R.string.th_wp_delete_fail, err.message ?: s(com.gogogo.appgo.R.string.coord_err_write)),
                         historyStatusIsError = true,
                     )
                 }
@@ -259,7 +263,7 @@ class TrackHistoryCoordinator(
         val cleanResult = TrackCleaner.clean(currentDetail.points)
         if (!cleanResult.hasActionableFixes) {
             uiState.update {
-                it.copy(historyStatus = "轨迹质量良好，未检测到漂移飞点、重复点或海拔毛刺", historyStatusIsError = false)
+                it.copy(historyStatus = s(com.gogogo.appgo.R.string.th_clean_ok), historyStatusIsError = false)
             }
             return
         }
@@ -271,11 +275,11 @@ class TrackHistoryCoordinator(
                 waypoints = currentDetail.waypoints,
             ).onSuccess { remaining ->
                 val summary = buildString {
-                    append("已清理 ${cleanResult.removedSpikes} 个飞点、${cleanResult.removedDuplicates} 个重复点")
+                    append(s(com.gogogo.appgo.R.string.th_clean_summary, cleanResult.removedSpikes, cleanResult.removedDuplicates))
                     if (cleanResult.repairedAltitudeSpikes > 0) {
-                        append("，并平滑修复 ${cleanResult.repairedAltitudeSpikes} 个海拔毛刺")
+                        append(s(com.gogogo.appgo.R.string.th_clean_alt_suffix, cleanResult.repairedAltitudeSpikes))
                     }
-                    append("（保留 $remaining 点）")
+                    append(s(com.gogogo.appgo.R.string.th_clean_remain, remaining))
                 }
                 uiState.update {
                     it.copy(
@@ -287,7 +291,7 @@ class TrackHistoryCoordinator(
                 refreshFiles()
             }.onFailure { err ->
                 uiState.update {
-                    it.copy(historyStatus = "清理失败: ${err.message ?: "写入异常"}", historyStatusIsError = true)
+                    it.copy(historyStatus = s(com.gogogo.appgo.R.string.th_clean_fail, err.message ?: s(com.gogogo.appgo.R.string.coord_err_write)), historyStatusIsError = true)
                 }
             }
         }
@@ -303,20 +307,20 @@ class TrackHistoryCoordinator(
             endFraction = endFraction,
         )
         if (edited.points.size < 2) {
-            uiState.update { it.copy(historyStatus = "裁剪后轨迹点不足，请扩大范围", historyStatusIsError = true) }
+            uiState.update { it.copy(historyStatus = s(com.gogogo.appgo.R.string.th_trim_too_short), historyStatusIsError = true) }
             return
         }
-        val baseName = fileName.removeSuffix(".gpx") + "_裁剪"
+        val baseName = fileName.removeSuffix(".gpx") + s(com.gogogo.appgo.R.string.th_trim_suffix)
         scope.launch {
             gpsLogRepository.saveTrackAsNewFile(
                 desiredName = baseName,
-                trackName = "${currentDetail.trackName} (裁剪)",
+                trackName = s(com.gogogo.appgo.R.string.th_trim_label, currentDetail.trackName),
                 points = edited.points,
                 waypoints = edited.waypoints,
             ).onSuccess { newName ->
                 uiState.update {
                     it.copy(
-                        historyStatus = "已保存裁剪副本：$newName（${edited.points.size} 点）",
+                        historyStatus = s(com.gogogo.appgo.R.string.th_trim_saved, newName, edited.points.size),
                         historyStatusIsError = false,
                     )
                 }
@@ -324,7 +328,7 @@ class TrackHistoryCoordinator(
                 openDetail(newName)
             }.onFailure { err ->
                 uiState.update {
-                    it.copy(historyStatus = "裁剪保存失败: ${err.message ?: "写入异常"}", historyStatusIsError = true)
+                    it.copy(historyStatus = s(com.gogogo.appgo.R.string.th_trim_fail, err.message ?: s(com.gogogo.appgo.R.string.coord_err_write)), historyStatusIsError = true)
                 }
             }
         }
@@ -332,7 +336,7 @@ class TrackHistoryCoordinator(
 
     fun mergeTracks(fileNames: List<String>, mergedNameInput: String) {
         if (fileNames.size < 2) {
-            uiState.update { it.copy(historyStatus = "请至少选择 2 条轨迹进行合并", historyStatusIsError = true) }
+            uiState.update { it.copy(historyStatus = s(com.gogogo.appgo.R.string.th_merge_need_two), historyStatusIsError = true) }
             return
         }
         scope.launch {
@@ -344,10 +348,10 @@ class TrackHistoryCoordinator(
             }
             val merged = TrackEditor.merge(loaded)
             if (merged.points.isEmpty()) {
-                uiState.update { it.copy(historyStatus = "所选轨迹无有效坐标点，无法合并", historyStatusIsError = true) }
+                uiState.update { it.copy(historyStatus = s(com.gogogo.appgo.R.string.th_merge_empty), historyStatusIsError = true) }
                 return@launch
             }
-            val defaultName = "合并_${java.time.LocalDate.now().toString().replace("-", "")}"
+            val defaultName = s(com.gogogo.appgo.R.string.hist_merge_prefix, java.time.LocalDate.now().toString().replace("-", ""))
             val desired = mergedNameInput.trim().ifBlank { defaultName }
             gpsLogRepository.saveTrackAsNewFile(
                 desiredName = desired,
@@ -357,14 +361,14 @@ class TrackHistoryCoordinator(
             ).onSuccess { newName ->
                 uiState.update {
                     it.copy(
-                        historyStatus = "已合并 ${loaded.size} 条轨迹 -> $newName（${merged.points.size} 点，${merged.waypoints.size} 航点）",
+                        historyStatus = s(com.gogogo.appgo.R.string.th_merge_done, loaded.size, newName, merged.points.size, merged.waypoints.size),
                         historyStatusIsError = false,
                     )
                 }
                 refreshFiles()
             }.onFailure { err ->
                 uiState.update {
-                    it.copy(historyStatus = "合并失败: ${err.message ?: "写入异常"}", historyStatusIsError = true)
+                    it.copy(historyStatus = s(com.gogogo.appgo.R.string.th_merge_fail, err.message ?: s(com.gogogo.appgo.R.string.coord_err_write)), historyStatusIsError = true)
                 }
             }
         }
@@ -384,18 +388,18 @@ class TrackHistoryCoordinator(
                     clipData = ClipData.newRawUri(pngFile.name, uri)
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
-                val chooser = Intent.createChooser(sendIntent, "分享轨迹海报").apply {
+                val chooser = Intent.createChooser(sendIntent, s(com.gogogo.appgo.R.string.th_poster_chooser)).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
                 app.startActivity(chooser)
                 pngFile.name
             }.onSuccess { posterName ->
                 uiState.update {
-                    it.copy(historyStatus = "已生成离线轨迹海报：$posterName", historyStatusIsError = false)
+                    it.copy(historyStatus = s(com.gogogo.appgo.R.string.th_poster_ok, posterName), historyStatusIsError = false)
                 }
             }.onFailure { err ->
                 uiState.update {
-                    it.copy(historyStatus = "生成海报失败: ${err.message ?: "未知错误"}", historyStatusIsError = true)
+                    it.copy(historyStatus = s(com.gogogo.appgo.R.string.th_poster_fail, err.message ?: s(com.gogogo.appgo.R.string.coord_err_unknown)), historyStatusIsError = true)
                 }
             }
         }
@@ -407,11 +411,11 @@ class TrackHistoryCoordinator(
                 .onSuccess { newName ->
                     val cached = locationCachePrefs.getString(oldName, null)
                     if (cached != null) {
-                        locationCachePrefs.edit().remove(oldName).putString(newName, cached).apply()
+                        locationCachePrefs.edit { remove(oldName); putString(newName, cached) }
                     }
                     uiState.update {
                         it.copy(
-                            historyStatus = if (newName == oldName) "文件名未变化" else "重命名成功: $oldName -> $newName",
+                            historyStatus = if (newName == oldName) s(com.gogogo.appgo.R.string.th_rename_same) else s(com.gogogo.appgo.R.string.th_rename_ok, oldName, newName),
                             historyStatusIsError = false,
                             gpsLogCurrentFile = if (it.gpsLogCurrentFile == oldName) newName else it.gpsLogCurrentFile,
                             gpsLogSelectedFile = if (it.gpsLogSelectedFile == oldName) newName else it.gpsLogSelectedFile,
@@ -426,7 +430,7 @@ class TrackHistoryCoordinator(
                 }
                 .onFailure { throwable ->
                     uiState.update {
-                        it.copy(historyStatus = "重命名失败: ${throwable.message ?: "未知错误"}", historyStatusIsError = true)
+                        it.copy(historyStatus = s(com.gogogo.appgo.R.string.th_rename_fail, throwable.message ?: s(com.gogogo.appgo.R.string.coord_err_unknown)), historyStatusIsError = true)
                     }
                 }
         }
@@ -439,7 +443,7 @@ class TrackHistoryCoordinator(
         scope.launch {
             gpsLogRepository.deleteFile(fileName)
                 .onSuccess {
-                    locationCachePrefs.edit().remove(fileName).apply()
+                    locationCachePrefs.edit { remove(fileName) }
                     val wasCurrent = uiState.value.gpsLogCurrentFile == fileName
                     val wasRef = uiState.value.referenceRouteFileName == fileName
                     if (wasCurrent) {
@@ -447,7 +451,7 @@ class TrackHistoryCoordinator(
                     }
                     uiState.update {
                         it.copy(
-                            historyStatus = "删除成功: $fileName",
+                            historyStatus = s(com.gogogo.appgo.R.string.th_delete_ok, fileName),
                             historyStatusIsError = false,
                             gpsLogCurrentFile = if (wasCurrent) null else it.gpsLogCurrentFile,
                             gpsLogPointCount = if (wasCurrent) 0 else it.gpsLogPointCount,
@@ -468,7 +472,7 @@ class TrackHistoryCoordinator(
                 }
                 .onFailure { throwable ->
                     uiState.update {
-                        it.copy(historyStatus = "删除失败: ${throwable.message ?: "未知错误"}", historyStatusIsError = true)
+                        it.copy(historyStatus = s(com.gogogo.appgo.R.string.th_delete_fail, throwable.message ?: s(com.gogogo.appgo.R.string.coord_err_unknown)), historyStatusIsError = true)
                     }
                 }
         }
@@ -488,19 +492,19 @@ class TrackHistoryCoordinator(
                             clipData = ClipData.newRawUri(file.name, uri)
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
-                        val chooser = Intent.createChooser(sendIntent, "分享 GPX 轨迹").apply {
+                        val chooser = Intent.createChooser(sendIntent, s(com.gogogo.appgo.R.string.th_share_chooser)).apply {
                             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         }
                         app.startActivity(chooser)
                     }.onFailure { err ->
                         uiState.update {
-                            it.copy(historyStatus = "分享失败: ${err.message ?: "无法打开分享面板"}", historyStatusIsError = true)
+                            it.copy(historyStatus = s(com.gogogo.appgo.R.string.th_share_fail, err.message ?: s(com.gogogo.appgo.R.string.th_share_err_panel)), historyStatusIsError = true)
                         }
                     }
                 }
                 .onFailure { err ->
                     uiState.update {
-                        it.copy(historyStatus = "分享失败: ${err.message ?: "文件不存在"}", historyStatusIsError = true)
+                        it.copy(historyStatus = s(com.gogogo.appgo.R.string.th_share_fail, err.message ?: s(com.gogogo.appgo.R.string.th_share_err_missing)), historyStatusIsError = true)
                     }
                 }
         }
@@ -511,12 +515,12 @@ class TrackHistoryCoordinator(
             gpsLogRepository.exportToInternal(fileName)
                 .onSuccess { target ->
                     uiState.update {
-                        it.copy(historyStatus = "已导出至应用目录: ${target.absolutePath}", historyStatusIsError = false)
+                        it.copy(historyStatus = s(com.gogogo.appgo.R.string.th_export_internal_ok, target.absolutePath), historyStatusIsError = false)
                     }
                 }
                 .onFailure { throwable ->
                     uiState.update {
-                        it.copy(historyStatus = "导出失败: ${throwable.message ?: "未知错误"}", historyStatusIsError = true)
+                        it.copy(historyStatus = s(com.gogogo.appgo.R.string.th_export_fail, throwable.message ?: s(com.gogogo.appgo.R.string.coord_err_unknown)), historyStatusIsError = true)
                     }
                 }
         }
@@ -525,25 +529,25 @@ class TrackHistoryCoordinator(
     fun exportFileToUri(fileName: String, uri: Uri) {
         scope.launch {
             val streamResult = withContext(Dispatchers.IO) {
-                runCatching { app.contentResolver.openOutputStream(uri) ?: error("无法打开导出目标") }
+                runCatching { app.contentResolver.openOutputStream(uri) ?: error(s(com.gogogo.appgo.R.string.th_export_err_open)) }
             }
             streamResult.fold(
                 onSuccess = { out ->
                     gpsLogRepository.exportToStream(fileName, out)
                         .onSuccess {
                             uiState.update {
-                                it.copy(historyStatus = "导出成功: $fileName", historyStatusIsError = false)
+                                it.copy(historyStatus = s(com.gogogo.appgo.R.string.th_export_ok, fileName), historyStatusIsError = false)
                             }
                         }
                         .onFailure { err ->
                             uiState.update {
-                                it.copy(historyStatus = "导出失败: ${err.message ?: "未知错误"}", historyStatusIsError = true)
+                                it.copy(historyStatus = s(com.gogogo.appgo.R.string.th_export_fail, err.message ?: s(com.gogogo.appgo.R.string.coord_err_unknown)), historyStatusIsError = true)
                             }
                         }
                 },
                 onFailure = { err ->
                     uiState.update {
-                        it.copy(historyStatus = "导出失败: ${err.message ?: "无法写入所选位置"}", historyStatusIsError = true)
+                        it.copy(historyStatus = s(com.gogogo.appgo.R.string.th_export_fail, err.message ?: s(com.gogogo.appgo.R.string.th_export_err_write)), historyStatusIsError = true)
                     }
                 },
             )
@@ -554,16 +558,16 @@ class TrackHistoryCoordinator(
         scope.launch {
             val name = withContext(Dispatchers.IO) { queryDisplayName(uri) ?: "imported.gpx" }
             val streamResult = withContext(Dispatchers.IO) {
-                runCatching { app.contentResolver.openInputStream(uri) ?: error("无法读取所选文件") }
+                runCatching { app.contentResolver.openInputStream(uri) ?: error(s(com.gogogo.appgo.R.string.th_import_err_read)) }
             }
             streamResult.fold(
                 onSuccess = { input ->
                     gpsLogRepository.importFromStream(name, input, convertGcj02ToWgs84)
                         .onSuccess { result ->
-                            val convTag = if (result.convertedFromGcj02) " · 已转 WGS-84" else ""
+                            val convTag = if (result.convertedFromGcj02) s(com.gogogo.appgo.R.string.th_import_gcj_tag) else ""
                             uiState.update {
                                 it.copy(
-                                    historyStatus = "导入成功 (${result.importFormat.label}${convTag}): ${result.fileItem.name}（${result.pointCount} 个轨迹点）",
+                                    historyStatus = s(com.gogogo.appgo.R.string.th_import_ok, result.importFormat.label, convTag, result.fileItem.name, result.pointCount),
                                     historyStatusIsError = false,
                                     gpsLogSelectedFile = result.fileItem.name,
                                 )
@@ -572,13 +576,13 @@ class TrackHistoryCoordinator(
                         }
                         .onFailure { err ->
                             uiState.update {
-                                it.copy(historyStatus = "导入失败: ${err.message ?: "未知错误"}", historyStatusIsError = true)
+                                it.copy(historyStatus = s(com.gogogo.appgo.R.string.th_import_fail, err.message ?: s(com.gogogo.appgo.R.string.coord_err_unknown)), historyStatusIsError = true)
                             }
                         }
                 },
                 onFailure = { err ->
                     uiState.update {
-                        it.copy(historyStatus = "导入失败: ${err.message ?: "未知错误"}", historyStatusIsError = true)
+                        it.copy(historyStatus = s(com.gogogo.appgo.R.string.th_import_fail, err.message ?: s(com.gogogo.appgo.R.string.coord_err_unknown)), historyStatusIsError = true)
                     }
                 },
             )
@@ -590,10 +594,10 @@ class TrackHistoryCoordinator(
         scope.launch {
             gpsLogRepository.importFromPath(path, convertGcj02ToWgs84)
                 .onSuccess { result ->
-                    val convTag = if (result.convertedFromGcj02) " · 已转 WGS-84" else ""
+                    val convTag = if (result.convertedFromGcj02) s(com.gogogo.appgo.R.string.th_import_gcj_tag) else ""
                     uiState.update {
                         it.copy(
-                            historyStatus = "导入成功 (${result.importFormat.label}${convTag}): ${result.fileItem.name}（${result.pointCount} 个轨迹点）",
+                            historyStatus = s(com.gogogo.appgo.R.string.th_import_ok, result.importFormat.label, convTag, result.fileItem.name, result.pointCount),
                             historyStatusIsError = false,
                             gpsLogSelectedFile = result.fileItem.name,
                         )
@@ -602,7 +606,7 @@ class TrackHistoryCoordinator(
                 }
                 .onFailure { throwable ->
                     uiState.update {
-                        it.copy(historyStatus = "导入失败: ${throwable.message ?: "未知错误"}", historyStatusIsError = true)
+                        it.copy(historyStatus = s(com.gogogo.appgo.R.string.th_import_fail, throwable.message ?: s(com.gogogo.appgo.R.string.coord_err_unknown)), historyStatusIsError = true)
                     }
                 }
         }

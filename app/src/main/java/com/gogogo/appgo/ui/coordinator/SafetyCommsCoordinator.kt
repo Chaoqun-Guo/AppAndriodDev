@@ -1,5 +1,6 @@
 package com.gogogo.appgo.ui.coordinator
 
+import androidx.core.content.edit
 import android.app.Application
 import android.content.Context
 import android.net.Uri
@@ -64,13 +65,13 @@ class SafetyCommsCoordinator(
         val recipients = validRecipients(state)
         if (!smtp.smtpConfigured) {
             uiState.update {
-                it.copy(shareEmailStatus = "请先在「我的 → SMTP 邮件服务」完成配置", shareEmailStatusIsError = true)
+                it.copy(shareEmailStatus = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.sos_mail_need_smtp), shareEmailStatusIsError = true)
             }
             return
         }
         if (recipients.isEmpty()) {
             uiState.update {
-                it.copy(shareEmailStatus = "请先在「我的 → 共享联系人邮箱」添加有效收件人", shareEmailStatusIsError = true)
+                it.copy(shareEmailStatus = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.sos_mail_need_contacts), shareEmailStatusIsError = true)
             }
             return
         }
@@ -78,12 +79,12 @@ class SafetyCommsCoordinator(
         dispatchEmail(
             smtp = smtp,
             recipients = recipients,
-            subject = "【SOS 求助】AppGo 户外位置共享",
+            subject = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.sos_mail_subject),
             body = buildSosMessage(),
-            pendingMsg = "正在发送求助邮件...",
-            successMsg = "求助邮件已发送给 ${recipients.size} 位联系人",
-            failPrefix = "发送失败",
-            failFallback = "请检查网络或改用短信",
+            pendingMsg = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.sos_mail_sending),
+            successMsg = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.sos_mail_sent, recipients.size),
+            failPrefix = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.sos_mail_fail_prefix),
+            failFallback = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.sos_mail_fail_hint),
         )
     }
 
@@ -93,13 +94,13 @@ class SafetyCommsCoordinator(
         val recipients = validRecipients(state)
         if (!smtp.smtpConfigured) {
             uiState.update {
-                it.copy(shareEmailStatus = "请先填写完整的 SMTP 配置（主机、端口、账号、密码、发件人）", shareEmailStatusIsError = true)
+                it.copy(shareEmailStatus = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.smtp_need_full), shareEmailStatusIsError = true)
             }
             return
         }
         if (recipients.isEmpty()) {
             uiState.update {
-                it.copy(shareEmailStatus = "请先在上方添加至少一个有效的共享联系人邮箱", shareEmailStatusIsError = true)
+                it.copy(shareEmailStatus = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.smtp_need_contacts), shareEmailStatusIsError = true)
             }
             return
         }
@@ -107,12 +108,12 @@ class SafetyCommsCoordinator(
         dispatchEmail(
             smtp = smtp,
             recipients = recipients,
-            subject = "AppGo SMTP 测试邮件",
-            body = "这是一封来自 AppGo 的 SMTP 测试邮件，说明邮件发送配置已正常工作。",
-            pendingMsg = "正在发送测试邮件...",
-            successMsg = "测试邮件已发送（${recipients.size} 位收件人）",
-            failPrefix = "测试邮件发送失败",
-            failFallback = "未知错误",
+            subject = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.smtp_test_subject),
+            body = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.smtp_test_body),
+            pendingMsg = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.smtp_test_sending),
+            successMsg = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.smtp_test_sent, recipients.size),
+            failPrefix = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.smtp_test_fail_prefix),
+            failFallback = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.coord_err_unknown),
         )
     }
 
@@ -211,19 +212,33 @@ class SafetyCommsCoordinator(
                         .toString()
                         .toByteArray(Charsets.UTF_8)
                 }
-                val out = app.contentResolver.openOutputStream(uri) ?: error("无法写入目标文件")
+                val out = app.contentResolver.openOutputStream(uri)
+                    ?: error(com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.backup_err_open_out))
                 out.use { AppBackupManager.exportToZip(app.filesDir, it, extraConfigEntries = extras).getOrThrow() }
             }
             result.onSuccess { summary ->
                 uiState.update {
                     it.copy(
-                        backupStatus = "备份成功：${summary.gpxCount} 条轨迹、${summary.photoCount} 张航点照片、${summary.configCount} 项配置（不含加密密码）",
+                        backupStatus = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(
+                            app,
+                            com.gogogo.appgo.R.string.backup_ok,
+                            summary.gpxCount,
+                            summary.photoCount,
+                            summary.configCount,
+                        ),
                         backupStatusIsError = false,
                     )
                 }
             }.onFailure { err ->
                 uiState.update {
-                    it.copy(backupStatus = "备份失败: ${err.message ?: "未知错误"}", backupStatusIsError = true)
+                    it.copy(
+                        backupStatus = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(
+                            app,
+                            com.gogogo.appgo.R.string.backup_fail,
+                            err.message ?: com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.coord_err_unknown),
+                        ),
+                        backupStatusIsError = true,
+                    )
                 }
             }
         }
@@ -232,7 +247,8 @@ class SafetyCommsCoordinator(
     fun restoreBackupFromUri(uri: Uri) {
         scope.launch(Dispatchers.IO) {
             val result = runCatching {
-                val input = app.contentResolver.openInputStream(uri) ?: error("无法读取备份文件")
+                val input = app.contentResolver.openInputStream(uri)
+                    ?: error(com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.backup_err_open_in))
                 val restoredConfigs = mutableMapOf<String, String>()
                 val summary = input.use {
                     AppBackupManager.restoreFromZip(
@@ -244,9 +260,9 @@ class SafetyCommsCoordinator(
                 restoredConfigs["app_config.json"]?.let { applyRestoredAppConfig(it) }
                 restoredConfigs["weather_favorites.json"]?.let { favRaw ->
                     app.getSharedPreferences("region_weather_cache", Context.MODE_PRIVATE)
-                        .edit()
-                        .putString("favorite_weather_locations_json", favRaw)
-                        .apply()
+                        .edit {
+                        putString("favorite_weather_locations_json", favRaw)
+                    }
                 }
                 restoredConfigs["baro_cal.json"]?.let { raw ->
                     runCatching {
@@ -273,10 +289,10 @@ class SafetyCommsCoordinator(
                         val itemsJson = o.optString("items_json", "")
                         if (itemsJson.isNotBlank()) {
                             app.getSharedPreferences("appgo_gear_checklist", Context.MODE_PRIVATE)
-                                .edit()
-                                .putString("items_json", itemsJson)
-                                .putString("active_template", o.optString("active_template", "DAY_HIKE"))
-                                .apply()
+                                .edit {
+                                putString("items_json", itemsJson)
+                                putString("active_template", o.optString("active_template", "DAY_HIKE"))
+                            }
                         }
                     }
                 }
@@ -289,14 +305,27 @@ class SafetyCommsCoordinator(
                 persistSettings()
                 uiState.update {
                     it.copy(
-                        backupStatus = "恢复成功：${summary.gpxCount} 条轨迹、${summary.photoCount} 张航点照片、${summary.configCount} 项配置",
+                        backupStatus = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(
+                            app,
+                            com.gogogo.appgo.R.string.restore_ok,
+                            summary.gpxCount,
+                            summary.photoCount,
+                            summary.configCount,
+                        ),
                         backupStatusIsError = false,
                     )
                 }
                 onBackupRestored()
             }.onFailure { err ->
                 uiState.update {
-                    it.copy(backupStatus = "恢复失败: ${err.message ?: "文件损坏或格式不符"}", backupStatusIsError = true)
+                    it.copy(
+                        backupStatus = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(
+                            app,
+                            com.gogogo.appgo.R.string.restore_fail,
+                            err.message ?: com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.restore_err_corrupt),
+                        ),
+                        backupStatusIsError = true,
+                    )
                 }
             }
         }

@@ -80,6 +80,7 @@ fun RoutePlannerCard(
     onUpdateEnd: (NavTarget?) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val sem = appSemanticColors()
     var activeSearchSlot by remember { mutableStateOf<PlannerSlot?>(null) }
     var searchText by remember { mutableStateOf("") }
@@ -114,9 +115,9 @@ fun RoutePlannerCard(
             searching = false
             res.onSuccess { list ->
                 results = list
-                if (list.isEmpty()) searchErr = "未找到匹配地点"
+                if (list.isEmpty()) searchErr = resources.getString(R.string.planner_no_place)
             }.onFailure { err ->
-                searchErr = err.message ?: "搜索失败"
+                searchErr = err.message ?: resources.getString(R.string.planner_search_fail)
             }
         }
     }

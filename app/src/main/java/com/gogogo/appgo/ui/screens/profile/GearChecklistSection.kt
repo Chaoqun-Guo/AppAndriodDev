@@ -1,5 +1,6 @@
 package com.gogogo.appgo.ui.screens.profile
 
+import androidx.core.content.edit
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -60,8 +61,8 @@ internal fun GearChecklistSection(
     val context = LocalContext.current
     val sem = appSemanticColors()
     val prefs = remember(context) { context.getSharedPreferences(GEAR_PREFS, Context.MODE_PRIVATE) }
-    val isZh = remember(context) {
-        val cfg = context.resources.configuration
+    val cfg = androidx.compose.ui.platform.LocalConfiguration.current
+    val isZh = remember(cfg) {
         val locale = if (cfg.locales.isEmpty) Locale.getDefault() else cfg.locales[0]
         locale.language.startsWith("zh")
     }
@@ -79,10 +80,10 @@ internal fun GearChecklistSection(
     fun persist(next: List<GearItem>, tpl: GearTemplate = activeTemplate) {
         items = next
         activeTemplate = tpl
-        prefs.edit()
-            .putString(KEY_ITEMS, GearChecklist.toJson(next))
-            .putString(KEY_TEMPLATE, tpl.name)
-            .apply()
+        prefs.edit {
+            putString(KEY_ITEMS, GearChecklist.toJson(next))
+            putString(KEY_TEMPLATE, tpl.name)
+        }
     }
 
     fun submitNewItem() {

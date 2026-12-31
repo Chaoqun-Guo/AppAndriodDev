@@ -10,6 +10,8 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.toColorInt
 import com.gogogo.appgo.ui.common.formatDateTime
 import com.gogogo.appgo.ui.common.formatDistance
 import com.gogogo.appgo.ui.common.formatDuration
@@ -31,26 +33,26 @@ object TrackPosterRenderer {
     ): File {
         val width = 1080
         val height = 1440
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val bitmap = createBitmap(width, height)
         val canvas = Canvas(bitmap)
 
         // OLED dark forest gradient backdrop
         val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = LinearGradient(
                 0f, 0f, 0f, height.toFloat(),
-                Color.parseColor("#0B110C"),
-                Color.parseColor("#132016"),
+                "#0B110C".toColorInt(),
+                "#132016".toColorInt(),
                 Shader.TileMode.CLAMP,
             )
         }
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bgPaint)
 
         // Accent brand pill
-        val accentGreen = Color.parseColor("#81C784")
-        val textWhite = Color.parseColor("#EAF2EB")
-        val textMuted = Color.parseColor("#9EB0A1")
-        val cardFill = Color.parseColor("#172219")
-        val borderStroke = Color.parseColor("#2E3E31")
+        val accentGreen = "#81C784".toColorInt()
+        val textWhite = "#EAF2EB".toColorInt()
+        val textMuted = "#9EB0A1".toColorInt()
+        val cardFill = "#172219".toColorInt()
+        val borderStroke = "#2E3E31".toColorInt()
 
         val brandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = accentGreen
@@ -92,7 +94,7 @@ object TrackPosterRenderer {
 
         // Subtle graticule lines inside map card
         val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#1FFFFFFF")
+            color = "#1FFFFFFF".toColorInt()
             strokeWidth = 1.5f
         }
         for (i in 1..4) {
@@ -132,7 +134,7 @@ object TrackPosterRenderer {
                 if (idx == 0 || idx in detail.segmentBreakIndices) trackPath.moveTo(x, y) else trackPath.lineTo(x, y)
             }
             val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#4481C784")
+                color = "#4481C784".toColorInt()
                 style = Paint.Style.STROKE
                 strokeWidth = 22f
                 strokeCap = Paint.Cap.ROUND
@@ -148,8 +150,8 @@ object TrackPosterRenderer {
             canvas.drawPath(trackPath, glowPaint)
             canvas.drawPath(trackPath, linePaint)
 
-            val startPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#66BB6A") }
-            val endPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#EF5350") }
+            val startPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = "#66BB6A".toColorInt() }
+            val endPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = "#EF5350".toColorInt() }
             canvas.drawCircle(px(pts.first().longitude), py(pts.first().latitude), 14f, startPaint)
             canvas.drawCircle(px(pts.last().longitude), py(pts.last().latitude), 14f, endPaint)
         }
@@ -226,8 +228,8 @@ object TrackPosterRenderer {
             val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 shader = LinearGradient(
                     0f, chartTop, 0f, chartBottom,
-                    Color.parseColor("#5581C784"),
-                    Color.parseColor("#0081C784"),
+                    "#5581C784".toColorInt(),
+                    "#0081C784".toColorInt(),
                     Shader.TileMode.CLAMP,
                 )
             }
@@ -243,7 +245,7 @@ object TrackPosterRenderer {
 
         // Footer watermark
         val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#7E9181")
+            color = "#7E9181".toColorInt()
             textSize = 24f
             textAlign = Paint.Align.CENTER
         }

@@ -34,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import com.gogogo.appgo.R
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.core.net.toUri
 import com.gogogo.appgo.domain.safety.SosSignalController
 import com.gogogo.appgo.ui.theme.appSemanticColors
 
@@ -49,6 +50,7 @@ fun SosDialog(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val signalController = remember(context) { SosSignalController(context) }
     var torchActive by remember { mutableStateOf(false) }
     var whistleActive by remember { mutableStateOf(false) }
@@ -74,7 +76,7 @@ fun SosDialog(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        "紧急求助 / 位置共享",
+                        stringResource(R.string.sos_dialog_title),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = appSemanticColors().danger,
@@ -116,11 +118,11 @@ fun SosDialog(
                 // Channel 1: SMS (works even with no mobile data!)
                 Button(
                     onClick = {
-                        val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:")).apply {
+                        val intent = Intent(Intent.ACTION_SENDTO, "smsto:".toUri()).apply {
                             putExtra("sms_body", message)
                         }
                         runCatching { context.startActivity(intent) }.onFailure {
-                            Toast.makeText(context, "未找到可用短信应用", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, resources.getString(R.string.sos_no_sms_app), Toast.LENGTH_SHORT).show()
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = com.gogogo.appgo.ui.theme.appSemanticColors().sosSurface),
@@ -167,7 +169,7 @@ fun SosDialog(
                                 torchActive = false
                             } else {
                                 if (!signalController.hasFlashlight()) {
-                                    Toast.makeText(context, "当前设备未检测到可用闪光灯", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, resources.getString(R.string.sos_no_torch), Toast.LENGTH_SHORT).show()
                                 } else {
                                     torchActive = true
                                     signalController.startMorseTorch {
@@ -216,7 +218,7 @@ fun SosDialog(
                         onClick = {
                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             cm.setPrimaryClip(ClipData.newPlainText("AppGo SOS", message))
-                            Toast.makeText(context, "已复制求助位置信息", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, resources.getString(R.string.sos_copied), Toast.LENGTH_SHORT).show()
                         },
                     ) { Text(stringResource(R.string.sos_copy_info)) }
                     OutlinedButton(
@@ -224,10 +226,10 @@ fun SosDialog(
                         onClick = {
                             val share = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"
-                                putExtra(Intent.EXTRA_SUBJECT, "AppGo 户外求助 / 位置共享")
+                                putExtra(Intent.EXTRA_SUBJECT, resources.getString(R.string.sos_share_subject))
                                 putExtra(Intent.EXTRA_TEXT, message)
                             }
-                            runCatching { context.startActivity(Intent.createChooser(share, "分享位置信息")) }
+                            runCatching { context.startActivity(Intent.createChooser(share, resources.getString(R.string.sos_share_chooser))) }
                         },
                     ) { Text(stringResource(R.string.sos_system_share)) }
                 }

@@ -167,11 +167,11 @@ fun OfflineMapPickerDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("地图选点 / 框选区域", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.omp_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     OutlinedButton(
                         onClick = onDismiss,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                    ) { Text("取消") }
+                    ) { Text(androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.action_cancel)) }
                 }
 
                 // Mode toggle
@@ -189,7 +189,14 @@ fun OfflineMapPickerDialog(
                                     // Clean start for two-corner picking
                                 }
                             },
-                            label = { Text(mode.label) },
+                            label = {
+                                Text(
+                                    androidx.compose.ui.res.stringResource(
+                                        if (mode == PickerMode.POINT_RADIUS) com.gogogo.appgo.R.string.omp_mode_point
+                                        else com.gogogo.appgo.R.string.omp_mode_box,
+                                    ),
+                                )
+                            },
                             border = if (pickerMode == mode) {
                                 BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
                             } else null,
@@ -203,7 +210,7 @@ fun OfflineMapPickerDialog(
                                     cornerB = LatLng(vb.south, vb.east)
                                 }
                             },
-                            label = { Text("框选当前视野") },
+                            label = { Text(androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.omp_fit_viewport)) },
                         )
                         if (cornerA != null || cornerB != null) {
                             AssistChip(
@@ -211,7 +218,7 @@ fun OfflineMapPickerDialog(
                                     cornerA = null
                                     cornerB = null
                                 },
-                                label = { Text("重选角点") },
+                                label = { Text(androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.omp_reset_corners)) },
                             )
                         }
                     }
@@ -244,7 +251,7 @@ fun OfflineMapPickerDialog(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("半径", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.omp_radius), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         listOf(2, 3, 5, 10, 20, 30).forEach { r ->
                             AssistChip(
                                 onClick = { radiusKm = r },
@@ -258,14 +265,16 @@ fun OfflineMapPickerDialog(
                 }
 
                 Text(
-                    text = when (pickerMode) {
-                        PickerMode.POINT_RADIUS -> "点击地图任意位置移动中心点，绿色虚线框为将要下载的范围。"
-                        PickerMode.TWO_CORNER_BOX -> when {
-                            cornerA == null -> "请点击地图选择矩形第 1 个角点（或点“框选当前视野”）。"
-                            cornerB == null -> "已设第 1 个角点，请再点击地图选择对角点。"
-                            else -> "已框选矩形区域，可点“重选角点”或继续点击调整。"
-                        }
-                    },
+                    text = androidx.compose.ui.res.stringResource(
+                        when (pickerMode) {
+                            PickerMode.POINT_RADIUS -> com.gogogo.appgo.R.string.omp_hint_point
+                            PickerMode.TWO_CORNER_BOX -> when {
+                                cornerA == null -> com.gogogo.appgo.R.string.omp_hint_box_1
+                                cornerB == null -> com.gogogo.appgo.R.string.omp_hint_box_2
+                                else -> com.gogogo.appgo.R.string.omp_hint_box_done
+                            }
+                        },
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary,
                 )
@@ -352,6 +361,9 @@ fun OfflineMapPickerDialog(
                         .clip(RoundedCornerShape(com.gogogo.appgo.ui.theme.AppRadii.MD)),
                 )
 
+                val pickerViolation = if (estimate != null) {
+                    OfflineMapEstimator.validateDownloadLimit(selectedBasemap, estimate)
+                } else com.gogogo.appgo.data.OfflineLimitViolation.NONE
                 if (activeBounds != null && estimate != null) {
                     Surface(
                         shape = RoundedCornerShape(10.dp),
@@ -364,19 +376,55 @@ fun OfflineMapPickerDialog(
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             Text(
-                                "中心 ${"%.4f".format(activeBounds.centerLat)}, ${"%.4f".format(activeBounds.centerLon)} · 约半径 ${activeBounds.approxRadiusKm()}km",
+                                androidx.compose.ui.res.stringResource(
+                                    com.gogogo.appgo.R.string.omp_center_summary,
+                                    activeBounds.centerLat,
+                                    activeBounds.centerLon,
+                                    activeBounds.approxRadiusKm(),
+                                ),
                                 style = MaterialTheme.typography.labelSmall,
                             )
                             Text(
-                                "预计 ${estimate.tileCount} 瓦片 · 约 ${"%.1f".format(estimate.estimatedMb)} MB（Z$minZoom~Z$maxZoom）" +
-                                    if (estimate.tileCount > 2500) " · 建议缩小范围" else "",
+                                androidx.compose.ui.res.stringResource(
+                                    com.gogogo.appgo.R.string.omp_est_summary,
+                                    estimate.tileCount.toInt(),
+                                    estimate.estimatedMb,
+                                    minZoom,
+                                    maxZoom,
+                                ) + if (estimate.tileCount > 2500) androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.omp_est_shrink) else "",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (estimate.tileCount > 2500) appSemanticColors().warn else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            when (pickerViolation) {
+                                com.gogogo.appgo.data.OfflineLimitViolation.OPENFREEMAP_TILE_LIMIT -> Text(
+                                    androidx.compose.ui.res.stringResource(
+                                        com.gogogo.appgo.R.string.om_openfreemap_tile_limit,
+                                        OfflineMapEstimator.OPENFREEMAP_MAX_OFFLINE_TILES.toInt(),
+                                        estimate.tileCount.toInt(),
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                                com.gogogo.appgo.data.OfflineLimitViolation.OPENFREEMAP_SIZE_LIMIT -> Text(
+                                    androidx.compose.ui.res.stringResource(
+                                        com.gogogo.appgo.R.string.om_openfreemap_size_limit,
+                                        OfflineMapEstimator.OPENFREEMAP_MAX_OFFLINE_MB.toInt(),
+                                        estimate.estimatedMb,
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                                com.gogogo.appgo.data.OfflineLimitViolation.NONE -> Unit
+                            }
                             val dem = previewDem
                             if (dem != null && dem.hasData) {
                                 Text(
-                                    "区域海拔 ${dem.minElevation?.roundToInt() ?: "--"}~${dem.maxElevation?.roundToInt() ?: "--"}m · 高差 ${dem.reliefMeters?.roundToInt() ?: "--"}m（下载后离线可用）",
+                                    androidx.compose.ui.res.stringResource(
+                                        com.gogogo.appgo.R.string.omp_dem_summary,
+                                        dem.minElevation?.roundToInt()?.toString() ?: "--",
+                                        dem.maxElevation?.roundToInt()?.toString() ?: "--",
+                                        dem.reliefMeters?.roundToInt()?.toString() ?: "--",
+                                    ),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = appSemanticColors().safe,
                                     fontWeight = FontWeight.SemiBold,
@@ -384,11 +432,11 @@ fun OfflineMapPickerDialog(
                                 ElevationTrendChart(
                                     profile = remember(dem) { dem.crossSectionProfile(CrossSectionAxis.WEST_EAST, samples = 20) },
                                     chartHeight = 48.dp,
-                                    title = "西→东高度趋势",
+                                    title = androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.omp_trend_we),
                                 )
                             } else if (previewDemLoading) {
                                 Text(
-                                    "正在预估区域海拔与高度趋势…",
+                                    androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.omp_dem_loading),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -407,10 +455,10 @@ fun OfflineMapPickerDialog(
                             )
                         }
                     },
-                    enabled = activeBounds != null,
+                    enabled = activeBounds != null && pickerViolation == com.gogogo.appgo.data.OfflineLimitViolation.NONE,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text("确认选区并回填")
+                    Text(androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.omp_confirm))
                 }
             }
         }

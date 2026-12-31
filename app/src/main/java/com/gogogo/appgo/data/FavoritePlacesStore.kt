@@ -1,5 +1,6 @@
 package com.gogogo.appgo.data
 
+import androidx.core.content.edit
 import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -109,9 +110,9 @@ object FavoritePlacesStore {
     private fun persist(context: Context, items: List<FavoritePlace>) {
         context.applicationContext
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putString(KEY_LIST, encodeJson(items))
-            .apply()
+            .edit {
+            putString(KEY_LIST, encodeJson(items))
+        }
         _placesFlow.value = items
         loaded = true
     }

@@ -818,6 +818,7 @@ internal fun AddWaypointDialog(
     onSave: (WaypointCategory, String, String, String?) -> Unit,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
     var category by remember { mutableStateOf(WaypointCategory.WATER) }
     var name by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
@@ -851,9 +852,9 @@ internal fun AddWaypointDialog(
             pendingPhotoName = null
             Toast.makeText(
                 context,
-                context.getString(
+                resources.getString(
                     com.gogogo.appgo.R.string.wp_cam_err,
-                    it.message ?: context.getString(com.gogogo.appgo.R.string.wp_cam_err_unknown),
+                    it.message ?: resources.getString(com.gogogo.appgo.R.string.wp_cam_err_unknown),
                 ),
                 Toast.LENGTH_SHORT,
             ).show()
@@ -866,7 +867,7 @@ internal fun AddWaypointDialog(
         if (granted) {
             launchCamera()
         } else {
-            Toast.makeText(context, context.getString(com.gogogo.appgo.R.string.wp_cam_no_perm), Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, resources.getString(com.gogogo.appgo.R.string.wp_cam_no_perm), Toast.LENGTH_SHORT).show()
         }
     }
 

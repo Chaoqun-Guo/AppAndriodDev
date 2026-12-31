@@ -1,5 +1,6 @@
 package com.gogogo.appgo.data
 
+import androidx.core.content.edit
 import android.content.Context
 import com.gogogo.appgo.domain.navigation.GpxNamePreset
 import com.gogogo.appgo.domain.navigation.GpxNameToken
@@ -68,7 +69,7 @@ object MapOverlayPrefsStore {
     fun setContoursVisible(context: Context, visible: Boolean) {
         contoursLoaded = true
         _contoursVisibleFlow.value = visible
-        prefs(context).edit().putBoolean(KEY_CONTOURS_VISIBLE, visible).apply()
+        prefs(context).edit { putBoolean(KEY_CONTOURS_VISIBLE, visible) }
     }
 
     // --- Record module ---
@@ -76,47 +77,47 @@ object MapOverlayPrefsStore {
         parseBasemap(prefs(context).getString(KEY_REC_BASEMAP, null))
 
     fun setRecordBasemap(context: Context, basemap: TrackMapBasemap) {
-        prefs(context).edit().putString(KEY_REC_BASEMAP, basemap.name).apply()
+        prefs(context).edit { putString(KEY_REC_BASEMAP, basemap.name) }
     }
 
     fun getRecordHeadingUp(context: Context): Boolean = prefs(context).getBoolean(KEY_REC_HEADING_UP, false)
     fun setRecordHeadingUp(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_REC_HEADING_UP, enabled).apply()
+        prefs(context).edit { putBoolean(KEY_REC_HEADING_UP, enabled) }
     }
 
     fun getRecordMapToolsExpanded(context: Context): Boolean = prefs(context).getBoolean(KEY_REC_MAP_TOOLS_EXP, false)
     fun setRecordMapToolsExpanded(context: Context, expanded: Boolean) {
-        prefs(context).edit().putBoolean(KEY_REC_MAP_TOOLS_EXP, expanded).apply()
+        prefs(context).edit { putBoolean(KEY_REC_MAP_TOOLS_EXP, expanded) }
     }
 
     fun getRecordSheetExpanded(context: Context): Boolean = prefs(context).getBoolean(KEY_REC_SHEET_EXP, false)
     fun setRecordSheetExpanded(context: Context, expanded: Boolean) {
-        prefs(context).edit().putBoolean(KEY_REC_SHEET_EXP, expanded).apply()
+        prefs(context).edit { putBoolean(KEY_REC_SHEET_EXP, expanded) }
     }
 
     fun getRecordNamingExpanded(context: Context): Boolean = prefs(context).getBoolean(KEY_REC_NAMING_EXP, false)
     fun setRecordNamingExpanded(context: Context, expanded: Boolean) {
-        prefs(context).edit().putBoolean(KEY_REC_NAMING_EXP, expanded).apply()
+        prefs(context).edit { putBoolean(KEY_REC_NAMING_EXP, expanded) }
     }
 
     fun getRecordBuilderExpanded(context: Context): Boolean = prefs(context).getBoolean(KEY_REC_BUILDER_EXP, false)
     fun setRecordBuilderExpanded(context: Context, expanded: Boolean) {
-        prefs(context).edit().putBoolean(KEY_REC_BUILDER_EXP, expanded).apply()
+        prefs(context).edit { putBoolean(KEY_REC_BUILDER_EXP, expanded) }
     }
 
     fun getRecordTimeExpanded(context: Context): Boolean = prefs(context).getBoolean(KEY_REC_TIME_EXP, false)
     fun setRecordTimeExpanded(context: Context, expanded: Boolean) {
-        prefs(context).edit().putBoolean(KEY_REC_TIME_EXP, expanded).apply()
+        prefs(context).edit { putBoolean(KEY_REC_TIME_EXP, expanded) }
     }
 
     fun getRecordCustomSamplingExpanded(context: Context): Boolean = prefs(context).getBoolean(KEY_REC_CUSTOM_SAMPLING_EXP, false)
     fun setRecordCustomSamplingExpanded(context: Context, expanded: Boolean) {
-        prefs(context).edit().putBoolean(KEY_REC_CUSTOM_SAMPLING_EXP, expanded).apply()
+        prefs(context).edit { putBoolean(KEY_REC_CUSTOM_SAMPLING_EXP, expanded) }
     }
 
     fun getRecordRefDrawerExpanded(context: Context): Boolean = prefs(context).getBoolean(KEY_REC_REF_DRAWER_EXP, false)
     fun setRecordRefDrawerExpanded(context: Context, expanded: Boolean) {
-        prefs(context).edit().putBoolean(KEY_REC_REF_DRAWER_EXP, expanded).apply()
+        prefs(context).edit { putBoolean(KEY_REC_REF_DRAWER_EXP, expanded) }
     }
 
     fun getRecordActivity(context: Context): String {
@@ -125,24 +126,24 @@ object MapOverlayPrefsStore {
     }
 
     fun setRecordActivity(context: Context, activity: String) {
-        prefs(context).edit().putString(KEY_REC_ACTIVITY, activity).apply()
+        prefs(context).edit { putString(KEY_REC_ACTIVITY, activity) }
     }
 
     fun getRecordCustomTokens(context: Context): List<GpxNameToken> =
         decodeTokens(prefs(context).getString(KEY_REC_CUSTOM_TOKENS, null))
 
     fun setRecordCustomTokens(context: Context, tokens: List<GpxNameToken>) {
-        prefs(context).edit().putString(KEY_REC_CUSTOM_TOKENS, encodeTokens(tokens)).apply()
+        prefs(context).edit { putString(KEY_REC_CUSTOM_TOKENS, encodeTokens(tokens)) }
     }
 
     fun getRecordKeepScreenOn(context: Context): Boolean = prefs(context).getBoolean(KEY_REC_KEEP_SCREEN_ON, false)
     fun setRecordKeepScreenOn(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_REC_KEEP_SCREEN_ON, enabled).apply()
+        prefs(context).edit { putBoolean(KEY_REC_KEEP_SCREEN_ON, enabled) }
     }
 
     fun getRecordHudToolsExpanded(context: Context): Boolean = prefs(context).getBoolean(KEY_REC_HUD_TOOLS_EXP, false)
     fun setRecordHudToolsExpanded(context: Context, expanded: Boolean) {
-        prefs(context).edit().putBoolean(KEY_REC_HUD_TOOLS_EXP, expanded).apply()
+        prefs(context).edit { putBoolean(KEY_REC_HUD_TOOLS_EXP, expanded) }
     }
 
     // --- Navigation module ---
@@ -150,32 +151,32 @@ object MapOverlayPrefsStore {
         parseBasemap(prefs(context).getString(KEY_NAV_BASEMAP, null))
 
     fun setNavBasemap(context: Context, basemap: TrackMapBasemap) {
-        prefs(context).edit().putString(KEY_NAV_BASEMAP, basemap.name).apply()
+        prefs(context).edit { putString(KEY_NAV_BASEMAP, basemap.name) }
     }
 
     fun getNavHeadingUp(context: Context): Boolean = prefs(context).getBoolean(KEY_NAV_HEADING_UP, false)
     fun setNavHeadingUp(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_NAV_HEADING_UP, enabled).apply()
+        prefs(context).edit { putBoolean(KEY_NAV_HEADING_UP, enabled) }
     }
 
     fun getNavAutoZoom(context: Context): Boolean = prefs(context).getBoolean(KEY_NAV_AUTO_ZOOM, true)
     fun setNavAutoZoom(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_NAV_AUTO_ZOOM, enabled).apply()
+        prefs(context).edit { putBoolean(KEY_NAV_AUTO_ZOOM, enabled) }
     }
 
     fun getNavMapToolsExpanded(context: Context): Boolean = prefs(context).getBoolean(KEY_NAV_MAP_TOOLS_EXP, false)
     fun setNavMapToolsExpanded(context: Context, expanded: Boolean) {
-        prefs(context).edit().putBoolean(KEY_NAV_MAP_TOOLS_EXP, expanded).apply()
+        prefs(context).edit { putBoolean(KEY_NAV_MAP_TOOLS_EXP, expanded) }
     }
 
     fun getNavSheetExpanded(context: Context): Boolean = prefs(context).getBoolean(KEY_NAV_SHEET_EXP, false)
     fun setNavSheetExpanded(context: Context, expanded: Boolean) {
-        prefs(context).edit().putBoolean(KEY_NAV_SHEET_EXP, expanded).apply()
+        prefs(context).edit { putBoolean(KEY_NAV_SHEET_EXP, expanded) }
     }
 
     fun getNavHudToolsExpanded(context: Context): Boolean = prefs(context).getBoolean(KEY_NAV_HUD_TOOLS_EXP, false)
     fun setNavHudToolsExpanded(context: Context, expanded: Boolean) {
-        prefs(context).edit().putBoolean(KEY_NAV_HUD_TOOLS_EXP, expanded).apply()
+        prefs(context).edit { putBoolean(KEY_NAV_HUD_TOOLS_EXP, expanded) }
     }
 
     // --- Pure testable helpers ---

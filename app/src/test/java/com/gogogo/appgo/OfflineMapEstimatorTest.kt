@@ -125,4 +125,38 @@ class OfflineMapEstimatorTest {
         assertTrue("Expected ~1114 tiles (z+1 shift!), got ${estCq.tileCount}", estCq.tileCount in 900L..1400L)
         assertTrue("Expected ~11-16 MB, got ${estCq.estimatedMb}", estCq.estimatedMb in 9.0..18.0)
     }
+
+    @Test
+    fun validateDownloadLimit_enforcesOpenFreeMapTileAndSizeCaps() {
+        val dummyBounds = com.gogogo.appgo.data.OfflineBounds(39.95, 39.90, 116.38, 116.30)
+        assertEquals(
+            com.gogogo.appgo.data.OfflineLimitViolation.NONE,
+            OfflineMapEstimator.validateDownloadLimit(
+                OfflineBasemapOption.OPENFREEMAP_VECTOR,
+                com.gogogo.appgo.data.OfflineTileEstimate(tileCount = 500, estimatedMb = 35.0, bounds = dummyBounds),
+            ),
+        )
+        assertEquals(
+            com.gogogo.appgo.data.OfflineLimitViolation.OPENFREEMAP_TILE_LIMIT,
+            OfflineMapEstimator.validateDownloadLimit(
+                OfflineBasemapOption.OPENFREEMAP_VECTOR,
+                com.gogogo.appgo.data.OfflineTileEstimate(tileCount = 3001, estimatedMb = 45.0, bounds = dummyBounds),
+            ),
+        )
+        assertEquals(
+            com.gogogo.appgo.data.OfflineLimitViolation.OPENFREEMAP_SIZE_LIMIT,
+            OfflineMapEstimator.validateDownloadLimit(
+                OfflineBasemapOption.OPENFREEMAP_VECTOR,
+                com.gogogo.appgo.data.OfflineTileEstimate(tileCount = 800, estimatedMb = 50.1, bounds = dummyBounds),
+            ),
+        )
+        // Raster baselines are not subject to OpenFreeMap's specific 50MB vector policy check here
+        assertEquals(
+            com.gogogo.appgo.data.OfflineLimitViolation.NONE,
+            OfflineMapEstimator.validateDownloadLimit(
+                OfflineBasemapOption.OPENTOPO_HIKING,
+                com.gogogo.appgo.data.OfflineTileEstimate(tileCount = 4770, estimatedMb = 41.8, bounds = dummyBounds),
+            ),
+        )
+    }
 }

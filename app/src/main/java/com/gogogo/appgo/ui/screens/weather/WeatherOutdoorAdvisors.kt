@@ -200,6 +200,7 @@ internal fun HikingLayeringAdvisorCard(
     var layerIntensity by rememberSaveable { mutableStateOf(HikeIntensity.MODERATE.name) }
     var layerExpanded by rememberSaveable { mutableStateOf(false) }
     val localCtx = LocalContext.current
+    val localRes = androidx.compose.ui.platform.LocalResources.current
     val currentIntensity = HikeIntensity.entries.firstOrNull { it.name == layerIntensity } ?: HikeIntensity.MODERATE
     val plan = remember(snapshot, currentIntensity) {
         HikingLayerAdvisor.recommend(
@@ -282,7 +283,7 @@ internal fun HikingLayeringAdvisorCard(
                 stringResource(R.string.layer_none)
             } else {
                 plan.accessories.joinToString(" · ") { acc ->
-                    localCtx.getString(
+                    localRes.getString(
                         when (acc) {
                             LayerAccessoryKind.BEANIE_GLOVES_BUFF -> R.string.layer_acc_winter
                             LayerAccessoryKind.LIGHT_GLOVES_BEANIE -> R.string.layer_acc_cold

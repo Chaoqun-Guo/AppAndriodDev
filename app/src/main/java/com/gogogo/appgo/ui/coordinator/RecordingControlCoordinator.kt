@@ -55,7 +55,7 @@ class RecordingControlCoordinator(
         if (!hasInputName) {
             uiState.update {
                 it.copy(
-                    gpsLogStatus = "请先输入记录名称并创建文件",
+                    gpsLogStatus = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.rec_err_need_name_create),
                     gpsLogStatusIsError = true,
                 )
             }
@@ -75,7 +75,7 @@ class RecordingControlCoordinator(
         if (state.gpsLogFileName.isBlank()) {
             uiState.update {
                 it.copy(
-                    gpsLogStatus = "请先输入记录名称",
+                    gpsLogStatus = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.rec_err_need_name),
                     gpsLogStatusIsError = true,
                 )
             }
@@ -89,11 +89,11 @@ class RecordingControlCoordinator(
         if (location == null) {
             uiState.update {
                 it.copy(
-                    gpsLogStatus = if (hasLocationPermission()) {
-                        "当前无定位信号，请移至开阔处重试"
-                    } else {
-                        "缺少位置权限，请先授权"
-                    },
+                    gpsLogStatus = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(
+                        app,
+                        if (hasLocationPermission()) com.gogogo.appgo.R.string.rec_err_no_gps
+                        else com.gogogo.appgo.R.string.rec_err_no_perm,
+                    ),
                     gpsLogStatusIsError = true,
                 )
             }
@@ -117,7 +117,7 @@ class RecordingControlCoordinator(
         if (!hasLocationPermission()) {
             uiState.update {
                 it.copy(
-                    gpsLogStatus = "缺少位置权限，请先授予位置权限后再开始自动记录",
+                    gpsLogStatus = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.rec_err_no_perm_auto),
                     gpsLogStatusIsError = true,
                 )
             }
@@ -142,7 +142,7 @@ class RecordingControlCoordinator(
                     gpsRecordStep = GpsRecordStep.AUTO_RUNNING,
                     gpsLogMode = GpsLogMode.AUTO,
                     gpsLogCurrentFile = fileName,
-                    gpsLogStatus = "正在启动后台记录服务...",
+                    gpsLogStatus = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.rec_starting_service),
                     gpsLogStatusIsError = false,
                 )
             }
@@ -154,7 +154,7 @@ class RecordingControlCoordinator(
         uiState.update {
             it.copy(
                 gpsLogAutoRunning = false,
-                gpsLogStatus = "自动记录已停止",
+                gpsLogStatus = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.rec_auto_stopped),
                 gpsLogStatusIsError = false,
             )
         }
@@ -171,7 +171,7 @@ class RecordingControlCoordinator(
         uiState.update {
             it.copy(
                 gpsLogAutoRunning = false,
-                gpsLogStatus = "记录已结束并保存",
+                gpsLogStatus = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.rec_finished_saved),
                 gpsLogStatusIsError = false,
                 gpsLogCurrentFile = null,
                 gpsLogFileName = "",
@@ -189,7 +189,7 @@ class RecordingControlCoordinator(
             it.copy(
                 gpsLogPeriodSeconds = 5,
                 gpsLogFrequencyPerPeriod = 1,
-                gpsLogStatus = "已切换省电采样模式（5秒/次）",
+                gpsLogStatus = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.rec_power_saving_on),
                 gpsLogStatusIsError = false,
             )
         }
@@ -215,7 +215,7 @@ class RecordingControlCoordinator(
         if (loc == null) {
             uiState.update {
                 it.copy(
-                    gpsLogStatus = "当前无定位信号，无法标记航点",
+                    gpsLogStatus = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.rec_wp_no_gps),
                     gpsLogStatusIsError = true,
                 )
             }
@@ -246,7 +246,7 @@ class RecordingControlCoordinator(
                     uiState.update {
                         it.copy(
                             gpsLogLiveWaypoints = it.gpsLogLiveWaypoints + waypoint,
-                            gpsLogStatus = "已标记航点「${waypoint.name}」（${category.label}）",
+                            gpsLogStatus = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.rec_wp_saved, waypoint.name, category.label),
                             gpsLogStatusIsError = false,
                         )
                     }
@@ -254,7 +254,11 @@ class RecordingControlCoordinator(
                 .onFailure { err ->
                     uiState.update {
                         it.copy(
-                            gpsLogStatus = "标记航点失败: ${err.message ?: "写入异常"}",
+                            gpsLogStatus = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(
+                                app,
+                                com.gogogo.appgo.R.string.rec_wp_fail,
+                                err.message ?: com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.coord_err_write),
+                            ),
                             gpsLogStatusIsError = true,
                         )
                     }
@@ -282,9 +286,9 @@ class RecordingControlCoordinator(
                         gpsLogLivePoints = existingDetail?.points ?: emptyList(),
                         gpsLogLiveWaypoints = existingDetail?.waypoints ?: emptyList(),
                         gpsLogStatus = if (created.alreadyExisted) {
-                            "已打开已有文件: ${created.fileItem.name}（已有 ${created.pointCount} 点）"
+                            com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.rec_opened_existing, created.fileItem.name, created.pointCount)
                         } else {
-                            "已创建 GPX 文件: ${created.fileItem.name}"
+                            com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.rec_created_gpx, created.fileItem.name)
                         },
                         gpsLogStatusIsError = false,
                     )
@@ -295,7 +299,11 @@ class RecordingControlCoordinator(
             onFailure = { err ->
                 uiState.update {
                     it.copy(
-                        gpsLogStatus = "创建失败: ${err.message ?: "未知错误"}",
+                        gpsLogStatus = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(
+                            app,
+                            com.gogogo.appgo.R.string.rec_create_fail,
+                            err.message ?: com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.coord_err_unknown),
+                        ),
                         gpsLogStatusIsError = true,
                     )
                 }
@@ -333,7 +341,13 @@ class RecordingControlCoordinator(
                     it.copy(
                         gpsLogPointCount = nextCount,
                         gpsLogLivePoints = it.gpsLogLivePoints + point,
-                        gpsLogStatus = "已记录点 #$nextCount (${String.format(Locale.US, "%.6f", location.latitude)}, ${String.format(Locale.US, "%.6f", location.longitude)})",
+                        gpsLogStatus = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(
+                            app,
+                            com.gogogo.appgo.R.string.rec_pt_saved,
+                            nextCount,
+                            String.format(Locale.US, "%.6f", location.latitude),
+                            String.format(Locale.US, "%.6f", location.longitude),
+                        ),
                         gpsLogStatusIsError = false,
                     )
                 }
@@ -341,7 +355,11 @@ class RecordingControlCoordinator(
             .onFailure { err ->
                 uiState.update {
                     it.copy(
-                        gpsLogStatus = "写入失败: ${err.message ?: "GPX 结构异常"}",
+                        gpsLogStatus = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(
+                            app,
+                            com.gogogo.appgo.R.string.rec_pt_fail,
+                            err.message ?: com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.rec_err_gpx_struct),
+                        ),
                         gpsLogStatusIsError = true,
                     )
                 }

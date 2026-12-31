@@ -1,0 +1,74 @@
+AppGo - Third-Party Notices & Data Attributions
+(Open-source, non-commercial personal/public-benefit project)
+
+================================
+1. BUNDLED OPEN-SOURCE SOFTWARE
+================================
+
+MapLibre Native for Android (13.8.0)
+License: BSD-2-Clause License
+Copyright (c) MapLibre contributors
+https://github.com/maplibre/maplibre-native
+
+BRouter Pure-Java Routing Engine (1.7.10) & Profiles
+License: MIT License (since v1.5.0)
+Copyright (c) Arndt Brenschede & BRouter contributors
+https://github.com/abrensch/brouter
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the Software, and to permit persons to whom the Software is furnished to do
+so, subject to the following conditions:
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+
+OkHttp (4.12.0) - Square, Inc.
+License: Apache License 2.0
+https://www.apache.org/licenses/LICENSE-2.0
+
+AndroidX / Jetpack Compose / Material 3 / Kotlin stdlib
+License: Apache License 2.0
+https://www.apache.org/licenses/LICENSE-2.0
+
+================================
+2. EXTERNAL OPEN DATA & SERVICES
+================================
+
+OpenStreetMap
+(c) OpenStreetMap contributors - ODbL 1.0
+https://www.openstreetmap.org/copyright
+
+OpenTopoMap
+Map data: (c) OpenStreetMap contributors (ODbL), SRTM
+Map style: (c) OpenTopoMap (CC-BY-SA 3.0)
+https://opentopomap.org/about
+
+Waymarked Trails (Hiking)
+(c) Waymarked Trails (CC-BY-SA 3.0 DE)
+(c) OpenStreetMap contributors (ODbL)
+Non-commercial open-source use only.
+https://hiking.waymarkedtrails.org/help/legal
+
+OpenFreeMap
+OpenFreeMap (c) OpenMapTiles | Data from OpenStreetMap (ODbL)
+Offline limit enforced in AppGo: <= 3,000 tiles, <= 50 MB, <= 4 parallel.
+https://openfreemap.org/
+
+AWS Open Data Terrarium DEM (Mapzen / Tilezen Joerd)
+Sources: USGS, NASA, Copernicus, and contributors.
+https://github.com/tilezen/joerd/blob/master/docs/attribution.md
+
+Open-Meteo (Weather, Geocoding & Elevation)
+Weather data by Open-Meteo.com (CC BY 4.0)
+Free API endpoint is strictly for non-commercial use.
+https://open-meteo.com/en/terms
+
+BRouter Public Server & .rd5 Elevation Segments
+Routing by BRouter (brouter.de)
+Data (c) OpenStreetMap contributors (ODbL), SRTM / Sonny LiDAR
+https://brouter.de/

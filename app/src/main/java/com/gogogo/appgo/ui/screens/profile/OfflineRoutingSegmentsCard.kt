@@ -47,6 +47,7 @@ fun OfflineRoutingSegmentsCard(
     currentLongitude: Double?,
 ) {
     val context = LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val scope = rememberCoroutineScope()
     val sem = appSemanticColors()
     var downloaded by remember { mutableStateOf(BRouterSegmentManager.listDownloaded(context)) }
@@ -137,7 +138,7 @@ fun OfflineRoutingSegmentsCard(
                             CompactOutlinedButton(onClick = {
                                 BRouterSegmentManager.delete(context, tile.fileName)
                                 refreshList()
-                                statusText = context.getString(R.string.om_rd5_deleted, tile.fileName)
+                                statusText = resources.getString(R.string.om_rd5_deleted, tile.fileName)
                                 statusIsError = false
                             }) {
                                 Text(stringResource(R.string.action_delete), color = sem.danger, style = MaterialTheme.typography.labelLarge)
@@ -151,7 +152,7 @@ fun OfflineRoutingSegmentsCard(
                                     activeFile = tile.fileName
                                     dlBytes = 0L
                                     totalBytes = -1L
-                                    statusText = context.getString(R.string.om_rd5_downloading, tile.fileName)
+                                    statusText = resources.getString(R.string.om_rd5_downloading, tile.fileName)
                                     statusIsError = false
                                     scope.launch {
                                         val res = BRouterSegmentManager.downloadTile(
@@ -166,7 +167,7 @@ fun OfflineRoutingSegmentsCard(
                                         activeFile = null
                                         refreshList()
                                         res.onSuccess { seg ->
-                                            statusText = context.getString(
+                                            statusText = resources.getString(
                                                 R.string.om_rd5_dl_ok,
                                                 seg.fileName,
                                                 BRouterSegmentManager.formatSizeMb(seg.sizeBytes),
@@ -237,7 +238,7 @@ fun OfflineRoutingSegmentsCard(
                                 val tile = BRouterSegmentTileHelper.tileForCoordinate(hit.latitude, hit.longitude)
                                 remoteTile = hit.name to tile
                             } else {
-                                statusText = context.getString(R.string.nav_dest_not_found)
+                                statusText = resources.getString(R.string.nav_dest_not_found)
                                 statusIsError = true
                             }
                         }
@@ -297,7 +298,7 @@ fun OfflineRoutingSegmentsCard(
                                 activeFile = tile.fileName
                                 dlBytes = 0L
                                 totalBytes = -1L
-                                statusText = context.getString(R.string.om_rd5_downloading, tile.fileName)
+                                statusText = resources.getString(R.string.om_rd5_downloading, tile.fileName)
                                 statusIsError = false
                                 scope.launch {
                                     val res = BRouterSegmentManager.downloadTile(
@@ -312,7 +313,7 @@ fun OfflineRoutingSegmentsCard(
                                     activeFile = null
                                     refreshList()
                                     res.onSuccess { seg ->
-                                        statusText = context.getString(
+                                        statusText = resources.getString(
                                             R.string.om_rd5_dl_ok,
                                             seg.fileName,
                                             BRouterSegmentManager.formatSizeMb(seg.sizeBytes),

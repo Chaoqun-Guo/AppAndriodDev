@@ -44,8 +44,9 @@ object TrackCompareAnalyzer {
         var dist = 0.0
         var prev: GpsTrackPoint? = null
         points.forEach { pt ->
-            if (prev != null) {
-                dist += ReplayDomain.haversineMeters(prev!!.latitude, prev!!.longitude, pt.latitude, pt.longitude)
+            val p = prev
+            if (p != null) {
+                dist += ReplayDomain.haversineMeters(p.latitude, p.longitude, pt.latitude, pt.longitude)
             }
             val alt = pt.altitudeMeters
             if (alt != null && alt.isFinite()) {

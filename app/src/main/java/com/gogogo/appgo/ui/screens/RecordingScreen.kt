@@ -171,6 +171,7 @@ fun RecordingScreen(
     }
 
     val context = LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val focusManager = LocalFocusManager.current
     var kmlStatusNotice by remember { mutableStateOf("") }
 
@@ -194,11 +195,11 @@ fun RecordingScreen(
                 context.contentResolver.openOutputStream(uri)?.use { out ->
                     out.write(kmlBytes)
                     out.flush()
-                } ?: error("无法写入 KML 文件")
+                } ?: error(resources.getString(R.string.hist_kml_write_err))
             }.onSuccess {
-                kmlStatusNotice = "已导出 KML：${detail.trackName}.kml"
+                kmlStatusNotice = resources.getString(R.string.hist_kml_ok, detail.trackName)
             }.onFailure { err ->
-                kmlStatusNotice = "导出 KML 失败：${err.message ?: "未知错误"}"
+                kmlStatusNotice = resources.getString(R.string.hist_kml_fail, err.message ?: resources.getString(R.string.hist_err_unknown))
             }
         }
     }
@@ -476,7 +477,7 @@ fun RecordingScreen(
                     onValueChange = onImportPathChange,
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    label = { Text("本地路径") },
+                    label = { Text(stringResource(R.string.hist_local_path)) },
                     placeholder = { Text("/sdcard/Download/route.gpx") },
                 )
                 OutlinedButton(
@@ -488,7 +489,8 @@ fun RecordingScreen(
             }
         }
 
-        if (uiState.historyStatus.isNotBlank() && !uiState.historyStatus.startsWith("已选中 ")) {
+        val selectedPrefix = stringResource(R.string.th_selected_prefix)
+        if (uiState.historyStatus.isNotBlank() && !uiState.historyStatus.startsWith(selectedPrefix)) {
             Text(
                 uiState.historyStatus,
                 style = MaterialTheme.typography.bodySmall,
@@ -560,7 +562,7 @@ fun RecordingScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            "已选 $selectedCount 项",
+                            stringResource(R.string.hist_selected_count, selectedCount),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -588,17 +590,17 @@ fun RecordingScreen(
                             enabled = selectedCount >= 2,
                             onClick = {
                                 mergeSelectedNames = batchSelectedNames
-                                mergeOutputName = "合并_${java.time.LocalDate.now().toString().replace("-", "")}"
+                                mergeOutputName = resources.getString(R.string.hist_merge_prefix, java.time.LocalDate.now().toString().replace("-", ""))
                                 mergeDialogVisible = true
                             },
-                            label = { Text("合并($selectedCount)") },
+                            label = { Text(stringResource(R.string.hist_merge_count, selectedCount)) },
                         )
                         AssistChip(
                             enabled = selectedCount >= 1,
                             onClick = { pendingBatchDeleteVisible = true },
                             label = {
                                 Text(
-                                    "删除($selectedCount)",
+                                    stringResource(R.string.hist_delete_count, selectedCount),
                                     color = if (selectedCount >= 1) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             },
@@ -652,7 +654,7 @@ fun RecordingScreen(
                         AssistChip(
                             onClick = {
                                 mergeSelectedNames = emptySet()
-                                mergeOutputName = "合并_${java.time.LocalDate.now().toString().replace("-", "")}"
+                                mergeOutputName = resources.getString(R.string.hist_merge_prefix, java.time.LocalDate.now().toString().replace("-", ""))
                                 mergeDialogVisible = true
                             },
                             label = { Text(stringResource(R.string.history_merge_btn)) },
@@ -677,17 +679,17 @@ fun RecordingScreen(
             if (searchQuery.isNotBlank()) {
                 AppEmptyState(
                     iconSymbol = "🔎",
-                    title = "未找到匹配轨迹",
-                    description = "没有名称或地点包含「$searchQuery」的历史记录。",
-                    actionLabel = "清除搜索",
+                    title = stringResource(R.string.hist_search_empty_title),
+                    description = stringResource(R.string.hist_search_empty_desc, searchQuery),
+                    actionLabel = stringResource(R.string.hist_search_clear),
                     onAction = { searchQuery = "" },
                 )
             } else {
                 AppEmptyState(
                     iconSymbol = "🥾",
-                    title = "暂无 GPX 历史文件",
-                    description = "前往「记录」开始录制，或展开上方「导入轨迹文件」。",
-                    actionLabel = "刷新列表",
+                    title = stringResource(R.string.hist_empty_title),
+                    description = stringResource(R.string.hist_empty_desc),
+                    actionLabel = stringResource(R.string.hist_empty_refresh),
                     onAction = onRefreshFiles,
                 )
             }
@@ -774,7 +776,7 @@ fun RecordingScreen(
                                         text = if (cleanLocLabel.isNotBlank()) {
                                             "📍 $cleanLocLabel"
                                         } else {
-                                            "📍 暂无位置信息（空轨迹）"
+                                            stringResource(R.string.hist_no_location_empty)
                                         },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = if (item.locationLabel.isNotBlank()) {
@@ -965,8 +967,8 @@ fun RecordingScreen(
         val toDelete = batchSelectedNames.filter { name -> visibleFiles.any { it.name == name } }
         AlertDialog(
             onDismissRequest = { pendingBatchDeleteVisible = false },
-            title = { Text("批量删除轨迹") },
-            text = { Text("确定要删除选中的 ${toDelete.size} 条 GPX 轨迹吗？删除后可在底部提示条点击「撤销」。") },
+            title = { Text(stringResource(R.string.hist_batch_del_title)) },
+            text = { Text(stringResource(R.string.hist_batch_del_body, toDelete.size)) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -990,7 +992,7 @@ fun RecordingScreen(
         AlertDialog(
             onDismissRequest = { pendingDeleteFile = null },
             title = { Text(stringResource(R.string.history_delete_title)) },
-            text = { Text("确定要删除 GPX 文件「$fileName」吗？删除后可在底部提示条点击「撤销」。") },
+            text = { Text(stringResource(R.string.hist_single_del_body, fileName)) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -1011,7 +1013,7 @@ fun RecordingScreen(
     if (mergeDialogVisible) {
         AlertDialog(
             onDismissRequest = { mergeDialogVisible = false },
-            title = { Text("合并多条 GPX 轨迹") },
+            title = { Text(stringResource(R.string.hist_merge_dialog_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
@@ -1019,10 +1021,10 @@ fun RecordingScreen(
                         onValueChange = { mergeOutputName = it },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        label = { Text("新轨迹名称（不含 .gpx）") },
+                        label = { Text(stringResource(R.string.hist_merge_name_label)) },
                     )
                     Text(
-                        "勾选至少 2 条轨迹（自动按时间排序并去重航点）：",
+                        stringResource(R.string.hist_merge_hint),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1077,7 +1079,7 @@ fun RecordingScreen(
                         mergeDialogVisible = false
                         onMergeTracks(chosen, outName)
                     },
-                ) { Text("合并（${mergeSelectedNames.size}）") }
+                ) { Text(stringResource(R.string.hist_merge_confirm, mergeSelectedNames.size)) }
             },
             dismissButton = {
                 OutlinedButton(onClick = { mergeDialogVisible = false }) {

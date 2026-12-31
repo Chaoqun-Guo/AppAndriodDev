@@ -107,6 +107,7 @@ fun NavigationScreen(
     onDownloadRouteCorridor: () -> Unit,
 ) {
     val context = LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val scope = rememberCoroutineScope()
     val sem = appSemanticColors()
     val unitSystem = uiState.settings.unitSystem
@@ -208,16 +209,16 @@ fun NavigationScreen(
             else -> NavTravelMode.HIKE
         }
         val modeText = when (prof) {
-            BRouterProfile.CAR_FAST -> context.getString(R.string.nav_mode_drive)
-            BRouterProfile.FASTBIKE -> context.getString(R.string.nav_mode_bike)
-            else -> context.getString(R.string.nav_mode_hike)
+            BRouterProfile.CAR_FAST -> resources.getString(R.string.nav_mode_drive)
+            BRouterProfile.FASTBIKE -> resources.getString(R.string.nav_mode_bike)
+            else -> resources.getString(R.string.nav_mode_hike)
         }
-        val rName = pendingRouteName.ifBlank { context.getString(R.string.nav_target_pin_default) }
+        val rName = pendingRouteName.ifBlank { resources.getString(R.string.nav_target_pin_default) }
         onStartAdHocNavigation(rName, chosen.points, travelMode, prof)
         destStatus = when {
-            chosen.fromLocalEngine -> context.getString(R.string.nav_dest_routed_local_ok, modeText, rName, chosen.points.size)
-            chosen.fromCache -> context.getString(R.string.nav_dest_routed_cache_ok, modeText, rName, chosen.points.size)
-            else -> context.getString(R.string.nav_dest_routed_mode_ok, modeText, rName, chosen.points.size)
+            chosen.fromLocalEngine -> resources.getString(R.string.nav_dest_routed_local_ok, modeText, rName, chosen.points.size)
+            chosen.fromCache -> resources.getString(R.string.nav_dest_routed_cache_ok, modeText, rName, chosen.points.size)
+            else -> resources.getString(R.string.nav_dest_routed_mode_ok, modeText, rName, chosen.points.size)
         }
         destStatusIsError = false
         candidateRoutes = emptyList()
@@ -243,12 +244,12 @@ fun NavigationScreen(
             else -> NavTravelMode.HIKE
         }
         val modeText = when (activeProfile) {
-            BRouterProfile.CAR_FAST -> context.getString(R.string.nav_mode_drive)
-            BRouterProfile.FASTBIKE -> context.getString(R.string.nav_mode_bike)
-            else -> context.getString(R.string.nav_mode_hike)
+            BRouterProfile.CAR_FAST -> resources.getString(R.string.nav_mode_drive)
+            BRouterProfile.FASTBIKE -> resources.getString(R.string.nav_mode_bike)
+            else -> resources.getString(R.string.nav_mode_hike)
         }
         routingBusy = true
-        destStatus = context.getString(R.string.map_snap_trail_loading)
+        destStatus = resources.getString(R.string.map_snap_trail_loading)
         destStatusIsError = false
         scope.launch {
             val res = OfflineRouteCache.fetchCandidatesWithCache(
@@ -272,9 +273,9 @@ fun NavigationScreen(
                     onStartAdHocNavigation(routeName, chosen.points, travelMode, activeProfile)
                     candidateRoutes = emptyList()
                     destStatus = when {
-                        chosen.fromLocalEngine -> context.getString(R.string.nav_dest_routed_local_ok, modeText, routeName, chosen.points.size)
-                        chosen.fromCache -> context.getString(R.string.nav_dest_routed_cache_ok, modeText, routeName, chosen.points.size)
-                        else -> context.getString(R.string.nav_dest_routed_mode_ok, modeText, routeName, chosen.points.size)
+                        chosen.fromLocalEngine -> resources.getString(R.string.nav_dest_routed_local_ok, modeText, routeName, chosen.points.size)
+                        chosen.fromCache -> resources.getString(R.string.nav_dest_routed_cache_ok, modeText, routeName, chosen.points.size)
+                        else -> resources.getString(R.string.nav_dest_routed_mode_ok, modeText, routeName, chosen.points.size)
                     }
                     destStatusIsError = false
                 } else {
@@ -282,12 +283,12 @@ fun NavigationScreen(
                     selectedCandidateIdx = 0
                     sheetExpanded = true
                     recenterTrigger += 1
-                    destStatus = context.getString(R.string.nav_cand_ready_hint, list.size, modeText)
+                    destStatus = resources.getString(R.string.nav_cand_ready_hint, list.size, modeText)
                     destStatusIsError = false
                 }
             }.onFailure { err ->
                 fallbackTarget?.let { TargetGuidanceStore.save(context, it) }
-                destStatus = context.getString(R.string.nav_dest_route_fallback, err.message ?: "")
+                destStatus = resources.getString(R.string.nav_dest_route_fallback, err.message ?: "")
                 destStatusIsError = true
                 if (!autoConfirmInPlace) sheetExpanded = true
             }
@@ -310,7 +311,10 @@ fun NavigationScreen(
                 listOf(orig, dest)
             }
             savedTarget != null && currentLatLon != null && (candidateRoutes.isNotEmpty() || hasRoute || inPlace) -> {
-                listOf(currentLatLon, savedTarget!!.latitude to savedTarget!!.longitude)
+                val targetSnapshot = savedTarget
+                if (targetSnapshot != null) {
+                    listOf(currentLatLon, targetSnapshot.latitude to targetSnapshot.longitude)
+                } else emptyList()
             }
             else -> emptyList()
         }
@@ -318,7 +322,7 @@ fun NavigationScreen(
             val rName = lastRoutedName.ifBlank {
                 uiState.referenceRouteFileName?.removeSuffix(".gpx")
                     ?: savedTarget?.name
-                    ?: context.getString(R.string.nav_target_pin_default)
+                    ?: resources.getString(R.string.nav_target_pin_default)
             }
             routeWaypoints(
                 routeName = rName,
@@ -342,12 +346,12 @@ fun NavigationScreen(
     fun routeToTarget(target: NavTarget) {
         val origin = currentLatLon
         if (origin == null) {
-            destStatus = context.getString(R.string.nav_dest_no_gps)
+            destStatus = resources.getString(R.string.nav_dest_no_gps)
             destStatusIsError = true
             return
         }
         routeWaypoints(
-            routeName = target.name.ifBlank { context.getString(R.string.nav_target_pin_default) },
+            routeName = target.name.ifBlank { resources.getString(R.string.nav_target_pin_default) },
             waypoints = listOf(origin, target.latitude to target.longitude),
             fallbackTarget = target,
         )
@@ -358,22 +362,22 @@ fun NavigationScreen(
         val viasNonNull = plannerVias.filterNotNull()
         val endStop = if (plannerLoopEnabled) null else plannerEnd
         if (startCoord == null) {
-            destStatus = context.getString(R.string.nav_dest_no_gps)
+            destStatus = resources.getString(R.string.nav_dest_no_gps)
             destStatusIsError = true
             return
         }
         if ((!plannerLoopEnabled && endStop == null) || (plannerLoopEnabled && viasNonNull.isEmpty())) {
-            destStatus = context.getString(R.string.nav_plan_need_end)
+            destStatus = resources.getString(R.string.nav_plan_need_end)
             destStatusIsError = true
             return
         }
         val ordered = buildList {
             add(startCoord)
             viasNonNull.forEach { add(it.latitude to it.longitude) }
-            if (plannerLoopEnabled) add(startCoord) else add(endStop!!.latitude to endStop.longitude)
+            if (plannerLoopEnabled || endStop == null) add(startCoord) else add(endStop.latitude to endStop.longitude)
         }
-        val label = if (plannerLoopEnabled) context.getString(R.string.nav_plan_loop)
-        else endStop!!.name.ifBlank { context.getString(R.string.nav_target_pin_default) }
+        val label = if (plannerLoopEnabled || endStop == null) resources.getString(R.string.nav_plan_loop)
+        else endStop.name.ifBlank { resources.getString(R.string.nav_target_pin_default) }
         routeWaypoints(routeName = label, waypoints = ordered, fallbackTarget = endStop ?: viasNonNull.last())
     }
 
@@ -385,7 +389,7 @@ fun NavigationScreen(
             TargetGuidanceStore.save(context, parsed)
             searchResults = emptyList()
             recenterTrigger += 1
-            destStatus = context.getString(
+            destStatus = resources.getString(
                 R.string.nav_dest_picked,
                 parsed.name.ifBlank { String.format(Locale.US, "%.4f, %.4f", parsed.latitude, parsed.longitude) },
             )
@@ -401,11 +405,11 @@ fun NavigationScreen(
             res.onSuccess { list ->
                 searchResults = list
                 if (list.isEmpty()) {
-                    destStatus = context.getString(R.string.nav_dest_not_found)
+                    destStatus = resources.getString(R.string.nav_dest_not_found)
                     destStatusIsError = true
                 }
             }.onFailure { err ->
-                destStatus = err.message ?: context.getString(R.string.nav_dest_not_found)
+                destStatus = err.message ?: resources.getString(R.string.nav_dest_not_found)
                 destStatusIsError = true
             }
         }
@@ -417,7 +421,7 @@ fun NavigationScreen(
         scope.launch {
             val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmm"))
             val rawName = uiState.referenceRouteFileName?.removeSuffix(".gpx")?.take(16).orEmpty()
-                .ifBlank { context.getString(R.string.nav_planner_default_name) }
+                .ifBlank { resources.getString(R.string.nav_planner_default_name) }
             val fileName = "${rawName}_$stamp"
             val nowMs = System.currentTimeMillis()
             val stamped = pts.mapIndexed { idx, p -> p.copy(timestampMillis = nowMs + idx * 1000L) }
@@ -427,10 +431,10 @@ fun NavigationScreen(
                 points = stamped,
                 waypoints = emptyList(),
             ).onSuccess { saved ->
-                destStatus = context.getString(R.string.map_saved_planned_gpx, saved)
+                destStatus = resources.getString(R.string.map_saved_planned_gpx, saved)
                 destStatusIsError = false
             }.onFailure { err ->
-                destStatus = err.message ?: context.getString(R.string.nav_save_failed)
+                destStatus = err.message ?: resources.getString(R.string.nav_save_failed)
                 destStatusIsError = true
             }
         }
@@ -439,11 +443,11 @@ fun NavigationScreen(
     val plannerPins = remember(plannerMode, plannerStart, plannerVias, plannerEnd) {
         if (!plannerMode) emptyList()
         else buildList {
-            plannerStart?.let { add(PlannerPin(context.getString(R.string.nav_pin_start), it.latitude, it.longitude, PlannerPinRole.START)) }
+            plannerStart?.let { add(PlannerPin(resources.getString(R.string.nav_pin_start), it.latitude, it.longitude, PlannerPinRole.START)) }
             plannerVias.forEachIndexed { idx, v ->
-                if (v != null) add(PlannerPin(context.getString(R.string.nav_pin_via, idx + 1), v.latitude, v.longitude, PlannerPinRole.VIA))
+                if (v != null) add(PlannerPin(resources.getString(R.string.nav_pin_via, idx + 1), v.latitude, v.longitude, PlannerPinRole.VIA))
             }
-            plannerEnd?.let { add(PlannerPin(context.getString(R.string.nav_pin_end), it.latitude, it.longitude, PlannerPinRole.END)) }
+            plannerEnd?.let { add(PlannerPin(resources.getString(R.string.nav_pin_end), it.latitude, it.longitude, PlannerPinRole.END)) }
         }
     }
 
@@ -522,7 +526,7 @@ fun NavigationScreen(
                     targetPickEnabled = false
                     sheetExpanded = true
                 }
-                destStatus = context.getString(R.string.nav_dest_picked, picked.name)
+                destStatus = resources.getString(R.string.nav_dest_picked, picked.name)
                 destStatusIsError = false
             },
             modifier = Modifier.fillMaxSize(),
@@ -890,7 +894,7 @@ fun NavigationScreen(
                                         targetPickEnabled = true
                                         sheetExpanded = false
                                     }
-                                    destStatus = context.getString(R.string.nav_detour_pick_hint)
+                                    destStatus = resources.getString(R.string.nav_detour_pick_hint)
                                     destStatusIsError = false
                                 },
                                 onCompareRoadRoute = {
@@ -1044,7 +1048,7 @@ fun NavigationScreen(
                                                     TargetGuidanceStore.save(context, tgt)
                                                     searchResults = emptyList()
                                                     recenterTrigger += 1
-                                                    destStatus = context.getString(R.string.nav_dest_picked, loc.name)
+                                                    destStatus = resources.getString(R.string.nav_dest_picked, loc.name)
                                                     destStatusIsError = false
                                                 }
                                                 .padding(horizontal = 8.dp, vertical = 6.dp),
@@ -1063,87 +1067,23 @@ fun NavigationScreen(
                                     }
                                 }
                                 savedTarget?.let { tgt ->
-                                    Surface(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = MaterialTheme.colorScheme.surfaceContainer,
-                                    ) {
-                                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            val label = tgt.name.ifBlank { String.format(Locale.US, "%.4f, %.4f", tgt.latitude, tgt.longitude) }
-                                            val distTxt = currentLatLon?.let { (lat, lon) ->
-                                                val g = TargetGuidanceCalculator.compute(lat, lon, tgt, uiState.currentSpeedMps)
-                                                " · ${formatDistance(g.distanceMeters, unitSystem)} · ${g.bearingDeg.toInt()}°${azimuthDirection(g.bearingDeg)}"
-                                            } ?: ""
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            ) {
-                                                Text(
-                                                    "◆ $label$distTxt",
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                    modifier = Modifier.weight(1f),
-                                                )
-                                                Text(
-                                                    text = "★ ${stringResource(R.string.nav_fav_save_btn)}",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = sem.warn,
-                                                    modifier = Modifier
-                                                        .clip(RoundedCornerShape(6.dp))
-                                                        .clickable {
-                                                            FavoritePlacesStore.addOrUpdate(context, label, tgt.latitude, tgt.longitude)
-                                                            destStatus = context.getString(R.string.nav_fav_saved, label)
-                                                            destStatusIsError = false
-                                                        }
-                                                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                                                )
-                                                Text(
-                                                    text = stringResource(R.string.nav_dest_btn_clear),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    modifier = Modifier
-                                                        .clip(RoundedCornerShape(6.dp))
-                                                        .clickable { TargetGuidanceStore.clear(context) }
-                                                        .padding(horizontal = 4.dp, vertical = 2.dp),
-                                                )
-                                            }
-                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                Button(
-                                                    modifier = Modifier
-                                                        .weight(1f)
-                                                        .height(44.dp),
-                                                    shape = RoundedCornerShape(12.dp),
-                                                    enabled = !routingBusy,
-                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                                                    onClick = { routeToTarget(tgt) },
-                                                ) {
-                                                    Text(
-                                                        stringResource(
-                                                            if (routingBusy) R.string.map_snap_trail_loading else R.string.nav_dest_btn_start_mode,
-                                                            selectedModeLabel,
-                                                        ),
-                                                        maxLines = 1,
-                                                    )
-                                                }
-                                                if (uiState.gpsLogLivePoints.size >= 2) {
-                                                    OutlinedButton(
-                                                        modifier = Modifier
-                                                            .weight(1f)
-                                                            .height(44.dp),
-                                                        shape = RoundedCornerShape(12.dp),
-                                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                                                        onClick = onStartTrackBack,
-                                                    ) {
-                                                        Text(stringResource(R.string.nav_action_trackback), maxLines = 1)
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
+                                    SelectedTargetSummaryCard(
+                                        target = tgt,
+                                        currentLatLon = currentLatLon,
+                                        currentSpeedMps = uiState.currentSpeedMps,
+                                        unitSystem = unitSystem,
+                                        routingBusy = routingBusy,
+                                        selectedModeLabel = selectedModeLabel,
+                                        canTrackBack = uiState.gpsLogLivePoints.size >= 2,
+                                        onSaveFavorite = { label ->
+                                            FavoritePlacesStore.addOrUpdate(context, label, tgt.latitude, tgt.longitude)
+                                            destStatus = resources.getString(R.string.nav_fav_saved, label)
+                                            destStatusIsError = false
+                                        },
+                                        onClearTarget = { TargetGuidanceStore.clear(context) },
+                                        onStartRoute = { routeToTarget(tgt) },
+                                        onStartTrackBack = onStartTrackBack,
+                                    )
                                 }
                             }
 
@@ -1222,7 +1162,7 @@ fun NavigationScreen(
                 favoritesSheetVisible = false
                 sheetExpanded = true
                 recenterTrigger += 1
-                destStatus = context.getString(R.string.nav_dest_picked, fav.name)
+                destStatus = resources.getString(R.string.nav_dest_picked, fav.name)
                 destStatusIsError = false
             },
             onEdit = { fav ->

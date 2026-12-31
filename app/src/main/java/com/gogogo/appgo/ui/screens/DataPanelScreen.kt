@@ -116,6 +116,7 @@ fun DataPanelScreen(
     onShowMessage: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
     var calibrationExpanded by rememberSaveable { mutableStateOf(false) }
     var locationDetailsExpanded by rememberSaveable { mutableStateOf(false) }
     var mapDialogVisible by rememberSaveable { mutableStateOf(false) }
@@ -169,7 +170,7 @@ fun DataPanelScreen(
     fun copyText(label: String, content: String) {
         val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         cb?.setPrimaryClip(ClipData.newPlainText(label, content))
-        val msg = context.getString(R.string.panel_copied, label)
+        val msg = resources.getString(R.string.panel_copied, label)
         copiedNotice = msg
         onShowMessage(msg)
     }
@@ -517,18 +518,18 @@ fun DataPanelScreen(
                                     modifier = Modifier.weight(1f),
                                     contentPadding = compact,
                                     onClick = {
-                                        copyText(context.getString(R.string.panel_copy_dd), "${"%.6f".format(currentLatLon.first)}, ${"%.6f".format(currentLatLon.second)}")
+                                        copyText(resources.getString(R.string.panel_copy_dd), "${"%.6f".format(currentLatLon.first)}, ${"%.6f".format(currentLatLon.second)}")
                                     },
                                 ) { Text("DD", style = MaterialTheme.typography.labelMedium) }
                                 OutlinedButton(
                                     modifier = Modifier.weight(1f),
                                     contentPadding = compact,
-                                    onClick = { copyText(context.getString(R.string.panel_copy_dms), dmsText) },
+                                    onClick = { copyText(resources.getString(R.string.panel_copy_dms), dmsText) },
                                 ) { Text("DMS", style = MaterialTheme.typography.labelMedium) }
                                 OutlinedButton(
                                     modifier = Modifier.weight(1f),
                                     contentPadding = compact,
-                                    onClick = { copyText(context.getString(R.string.panel_copy_utm), utmText) },
+                                    onClick = { copyText(resources.getString(R.string.panel_copy_utm), utmText) },
                                 ) { Text("UTM", style = MaterialTheme.typography.labelMedium) }
                                 OutlinedButton(
                                     modifier = Modifier.weight(1f),
@@ -537,7 +538,7 @@ fun DataPanelScreen(
                                         val osm = "https://www.openstreetmap.org/?mlat=${"%.6f".format(currentLatLon.first)}&mlon=${"%.6f".format(currentLatLon.second)}#map=15/${"%.5f".format(currentLatLon.first)}/${"%.5f".format(currentLatLon.second)}"
                                         val altText = com.gogogo.appgo.ui.common.formatAltitude(uiState.currentAltitude, uiState.settings.unitSystem)
                                         copyText(
-                                            context.getString(R.string.panel_copy_sos_label),
+                                            resources.getString(R.string.panel_copy_sos_label),
                                             "${uiState.currentAddressText}\nWGS-84: ${"%.6f".format(currentLatLon.first)}, ${"%.6f".format(currentLatLon.second)}\nUTM: $utmText\nAlt: $altText\n$osm",
                                         )
                                     },
@@ -638,6 +639,7 @@ fun DataPanelScreen(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                 val targetCtx = LocalContext.current
+                val targetRes = androidx.compose.ui.platform.LocalResources.current
                 androidx.compose.runtime.LaunchedEffect(targetCtx) {
                     com.gogogo.appgo.data.TargetGuidanceStore.load(targetCtx)
                 }
@@ -692,7 +694,7 @@ fun DataPanelScreen(
                         val cardinalPair = CoordFormatter.cardinal16(uiState.azimuthDegree)
                         val shortDir = cardinalPair.substringBefore(" (")
                         val engDir = cardinalPair.substringAfter(" (", "").removeSuffix(")")
-                        val isZh = LocalContext.current.resources.configuration.locales[0].language.startsWith("zh", ignoreCase = true)
+                        val isZh = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language.startsWith("zh", ignoreCase = true)
                         Text(
                             text = "${uiState.azimuthDegree.roundToInt()}° · ${if (isZh) shortDir else engDir}",
                             style = MaterialTheme.typography.titleSmall,
@@ -754,7 +756,7 @@ fun DataPanelScreen(
                                             OutlinedButton(
                                                 onClick = {
                                                     val label = targetNameInput.trim().ifBlank {
-                                                        targetCtx.getString(R.string.tgt_default_camp)
+                                                        targetRes.getString(R.string.tgt_default_camp)
                                                     }
                                                     com.gogogo.appgo.data.TargetGuidanceStore.save(
                                                         targetCtx,
@@ -810,7 +812,7 @@ fun DataPanelScreen(
                                             val parsed = com.gogogo.appgo.domain.navigation.TargetGuidanceCalculator
                                                 .parseCoordinateOrGeoUri(targetCoordInput, targetNameInput)
                                             if (parsed == null) {
-                                                targetInputError = targetCtx.getString(R.string.tgt_error_invalid)
+                                                targetInputError = targetRes.getString(R.string.tgt_error_invalid)
                                             } else {
                                                 com.gogogo.appgo.data.TargetGuidanceStore.save(targetCtx, parsed)
                                                 targetDialogVisible = false

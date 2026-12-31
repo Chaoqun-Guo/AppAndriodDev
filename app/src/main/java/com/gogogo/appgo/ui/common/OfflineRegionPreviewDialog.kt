@@ -118,6 +118,7 @@ fun OfflineRegionPreviewDialog(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val sem = appSemanticColors()
@@ -145,7 +146,7 @@ fun OfflineRegionPreviewDialog(
             if (loaded != null) {
                 demGrid = loaded
             } else {
-                demError = "离线高程暂未缓存，联网打开一次即可永久离线使用"
+                demError = resources.getString(com.gogogo.appgo.R.string.orp_dem_missing)
             }
         }
     }
@@ -208,7 +209,14 @@ fun OfflineRegionPreviewDialog(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(region.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text(
-                            "${region.styleLabel} · Z${region.minZoom}~Z${region.maxZoom} · $sizeText · 半径 ${region.radiusKm}km",
+                            androidx.compose.ui.res.stringResource(
+                                com.gogogo.appgo.R.string.orp_region_meta,
+                                region.styleLabel,
+                                region.minZoom,
+                                region.maxZoom,
+                                sizeText,
+                                region.radiusKm,
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -216,7 +224,7 @@ fun OfflineRegionPreviewDialog(
                     OutlinedButton(
                         onClick = onDismiss,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                    ) { Text("关闭") }
+                    ) { Text(androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.about_dialog_close)) }
                 }
 
                 // Elevation summary strip
@@ -234,33 +242,39 @@ fun OfflineRegionPreviewDialog(
                         val grid = demGrid
                         if (grid != null && grid.hasData) {
                             Text(
-                                "中心 ${grid.centerElevation?.roundToInt() ?: "--"}m · 最低 ${grid.minElevation?.roundToInt() ?: "--"}m · 最高 ${grid.maxElevation?.roundToInt() ?: "--"}m · 高差 ${grid.reliefMeters?.roundToInt() ?: "--"}m",
+                                androidx.compose.ui.res.stringResource(
+                                    com.gogogo.appgo.R.string.orp_dem_stats,
+                                    grid.centerElevation?.roundToInt()?.toString() ?: "--",
+                                    grid.minElevation?.roundToInt()?.toString() ?: "--",
+                                    grid.maxElevation?.roundToInt()?.toString() ?: "--",
+                                    grid.reliefMeters?.roundToInt()?.toString() ?: "--",
+                                ),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.weight(1f),
                             )
                             Text(
-                                "离线DEM",
+                                androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.map_ele_source_offline_dem),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = sem.safe,
                                 fontWeight = FontWeight.Bold,
                             )
                         } else if (demLoading) {
                             Text(
-                                "正在拉取区域 DEM 高程网格并缓存到离线…",
+                                androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.orp_dem_fetching),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary,
                             )
                         } else {
                             Text(
-                                demError.ifBlank { "暂无本地高程数据" },
+                                demError.ifBlank { androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.orp_dem_no_local) },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = sem.warn,
                                 modifier = Modifier.weight(1f),
                             )
                             Text(
-                                "重试",
+                                androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.orp_retry),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary,
@@ -273,7 +287,7 @@ fun OfflineRegionPreviewDialog(
                                             val fetched = OfflineElevationCache.ensureForRegion(context, region, forceRefresh = true)
                                             demLoading = false
                                             if (fetched != null) demGrid = fetched
-                                            else demError = "无法获取 DEM，请检查网络"
+                                            else demError = resources.getString(com.gogogo.appgo.R.string.orp_dem_fetch_fail)
                                         }
                                     }
                                     .padding(horizontal = 6.dp, vertical = 2.dp),
@@ -372,8 +386,9 @@ fun OfflineRegionPreviewDialog(
                     )
 
                     // Active cross-section line (hidden when user draws a custom route)
-                    val transectFeatures = if (demGrid != null && drawnPoints.size < 2) {
-                        val (a, b) = demGrid!!.crossSectionEndpoints(selectedAxis)
+                    val activeGrid = demGrid
+                    val transectFeatures = if (activeGrid != null && drawnPoints.size < 2) {
+                        val (a, b) = activeGrid.crossSectionEndpoints(selectedAxis)
                         listOf(
                             Feature.fromGeometry(
                                 LineString.fromLngLats(
@@ -419,10 +434,13 @@ fun OfflineRegionPreviewDialog(
                         val localEle = terrariumCached ?: demGrid?.sampleAt(latLng.latitude, latLng.longitude)
                         if (localEle != null) {
                             tappedElevation = localEle
-                            tappedSourceLabel = if (terrariumCached != null) "Terrarium离线" else "离线DEM"
+                            tappedSourceLabel = resources.getString(
+                                if (terrariumCached != null) com.gogogo.appgo.R.string.orp_src_terrarium_offline
+                                else com.gogogo.appgo.R.string.map_ele_source_offline_dem,
+                            )
                         } else {
                             tappedElevation = null
-                            tappedSourceLabel = "查询中…"
+                            tappedSourceLabel = resources.getString(com.gogogo.appgo.R.string.orp_src_querying)
                             scope.launch {
                                 val terrarium = TerrariumElevationTileCache.lookupElevation(context, latLng.latitude, latLng.longitude)
                                 val resolved = terrarium?.meters
@@ -431,8 +449,8 @@ fun OfflineRegionPreviewDialog(
                                     tappedElevation = resolved
                                     tappedSourceLabel = when {
                                         terrarium != null -> terrarium.sourceLabel
-                                        resolved != null -> "在线DEM"
-                                        else -> "无数据"
+                                        resolved != null -> resources.getString(com.gogogo.appgo.R.string.orp_src_online_dem)
+                                        else -> resources.getString(com.gogogo.appgo.R.string.orp_src_none)
                                     }
                                 }
                             }
@@ -525,13 +543,13 @@ fun OfflineRegionPreviewDialog(
                             .padding(end = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        MapControlCircleButton(label = "+", contentDescription = "放大地图") {
+                        MapControlCircleButton(label = "+", contentDescription = androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.map_cd_zoom_in)) {
                             mapInstance?.animateCamera(CameraUpdateFactory.zoomIn())
                         }
-                        MapControlCircleButton(label = "−", contentDescription = "缩小地图") {
+                        MapControlCircleButton(label = "−", contentDescription = androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.map_cd_zoom_out)) {
                             mapInstance?.animateCamera(CameraUpdateFactory.zoomOut())
                         }
-                        MapControlCircleButton(label = "⌖", contentDescription = "居中显示离线区域") {
+                        MapControlCircleButton(label = "⌖", contentDescription = androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.orp_cd_center)) {
                             val b = LatLngBounds.Builder()
                                 .include(LatLng(region.north, region.east))
                                 .include(LatLng(region.south, region.west))
@@ -540,7 +558,9 @@ fun OfflineRegionPreviewDialog(
                         }
                         MapControlCircleButton(
                             label = "✎",
-                            contentDescription = if (drawMode) "退出划线测距" else "开启划线查看剖面",
+                            contentDescription = androidx.compose.ui.res.stringResource(
+                                if (drawMode) com.gogogo.appgo.R.string.map_cd_draw_exit else com.gogogo.appgo.R.string.orp_cd_draw_enter,
+                            ),
                             active = drawMode,
                         ) { drawMode = !drawMode }
                     }
@@ -563,17 +583,24 @@ fun OfflineRegionPreviewDialog(
                                 val distLabel = if (drawnDistanceMeters >= 1000.0) "${"%.2f".format(drawnDistanceMeters / 1000.0)}km" else "${drawnDistanceMeters.roundToInt()}m"
                                 val text = buildString {
                                     if (drawMode || drawnPoints.isNotEmpty()) {
-                                        append(if (drawnPoints.isEmpty()) "点图画线看剖面" else "${drawnPoints.size}点·$distLabel")
+                                        append(
+                                            if (drawnPoints.isEmpty()) resources.getString(com.gogogo.appgo.R.string.orp_draw_hint)
+                                            else resources.getString(com.gogogo.appgo.R.string.orp_draw_stats, drawnPoints.size, distLabel),
+                                        )
                                     }
                                     if (tappedPoint != null) {
                                         if (isNotEmpty()) append(" · ")
-                                        append(tappedElevation?.let { "海拔 ${it.roundToInt()}m ($tappedSourceLabel)" } ?: tappedSourceLabel)
+                                        val ele = tappedElevation
+                                        append(
+                                            if (ele != null) "${resources.getString(com.gogogo.appgo.R.string.map_ele_value, ele.roundToInt())} ($tappedSourceLabel)"
+                                            else tappedSourceLabel,
+                                        )
                                     }
                                 }
                                 Text(text, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
                                 if (drawnPoints.isNotEmpty()) {
                                     Text(
-                                        "清空",
+                                        androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.orp_draw_clear),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.error,
                                         modifier = Modifier
@@ -612,7 +639,8 @@ fun OfflineRegionPreviewDialog(
                                 onClick = { showContours = !showContours },
                                 label = {
                                     Text(
-                                        if (demGrid != null) "等高线 ${contourInterval}m" else "等高线",
+                                        if (demGrid != null) androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.orp_contour_interval, contourInterval)
+                                        else androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.orp_contour_label),
                                         style = MaterialTheme.typography.labelSmall,
                                     )
                                 },
@@ -624,7 +652,7 @@ fun OfflineRegionPreviewDialog(
                                     color = MaterialTheme.colorScheme.primaryContainer,
                                 ) {
                                     Text(
-                                        "当前：自定义划线高度趋势",
+                                        androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.orp_custom_profile_badge),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -645,7 +673,11 @@ fun OfflineRegionPreviewDialog(
                         ElevationTrendChart(
                             profile = activeProfile,
                             chartHeight = 76.dp,
-                            title = if (drawnPoints.size >= 2) "划线高度趋势" else "高度趋势 · ${selectedAxis.label}剖面",
+                            title = if (drawnPoints.size >= 2) {
+                                androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.orp_chart_custom)
+                            } else {
+                                androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.orp_chart_axis, selectedAxis.label)
+                            },
                             onScrubPointChanged = { scrubPoint = it },
                         )
                     }

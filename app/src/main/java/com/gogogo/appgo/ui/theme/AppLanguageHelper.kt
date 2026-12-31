@@ -1,5 +1,6 @@
 package com.gogogo.appgo.ui.theme
 
+import androidx.core.content.edit
 import android.app.Activity
 import android.app.LocaleManager
 import android.content.Context
@@ -48,9 +49,9 @@ object AppLanguageHelper {
             return
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit()
-            .putString(KEY_TAG, tag)
-            .apply()
+            .edit {
+            putString(KEY_TAG, tag)
+        }
         (context as? Activity)?.recreate()
     }
 
@@ -67,5 +68,11 @@ object AppLanguageHelper {
             setLayoutDirection(locale)
         }
         return base.createConfigurationContext(config)
+    }
+
+    /** Returns a Context whose resources match the active in-app language (safe for Coordinators/Services). */
+    fun localizedString(context: Context, resId: Int, vararg args: Any): String {
+        val ctx = wrapBaseContext(context)
+        return if (args.isEmpty()) ctx.getString(resId) else ctx.getString(resId, *args)
     }
 }

@@ -111,10 +111,11 @@ internal fun OfflineMapSection(
     }
 
     val ctx = androidx.compose.ui.platform.LocalContext.current
+    val res = androidx.compose.ui.platform.LocalResources.current
     fun runPlaceSearch() {
         val clean = placeSearchQuery.trim()
         if (clean.length < 2) {
-            placeSearchError = ctx.getString(R.string.om_err_short_query)
+            placeSearchError = res.getString(R.string.om_err_short_query)
             placeSearchResults = emptyList()
             return
         }
@@ -125,11 +126,11 @@ internal fun OfflineMapSection(
                 .onSuccess { list ->
                     placeSearching = false
                     placeSearchResults = list
-                    placeSearchError = if (list.isEmpty()) ctx.getString(R.string.om_err_not_found) else ""
+                    placeSearchError = if (list.isEmpty()) res.getString(R.string.om_err_not_found) else ""
                 }
                 .onFailure { err ->
                     placeSearching = false
-                    placeSearchError = ctx.getString(R.string.om_err_search_fail, err.message ?: ctx.getString(R.string.om_err_check_net))
+                    placeSearchError = res.getString(R.string.om_err_search_fail, err.message ?: res.getString(R.string.om_err_check_net))
                 }
         }
     }
@@ -214,11 +215,15 @@ internal fun OfflineMapSection(
                 val parsedRadius = offlineRadiusInput.toIntOrNull()?.coerceIn(1, 50) ?: 5
                 val parsedLat = offlineLatInput.toDoubleOrNull() ?: uiState.currentLatitude
                 val parsedLon = offlineLonInput.toDoubleOrNull() ?: uiState.currentLongitude
-                val estimate = if (offlineCustomBounds != null) {
-                    OfflineMapEstimator.estimateBounds(offlineCustomBounds!!, offlineMinZoom, offlineMaxZoom, offlineBasemap)
+                val customBoundsSnapshot = offlineCustomBounds
+                val estimate = if (customBoundsSnapshot != null) {
+                    OfflineMapEstimator.estimateBounds(customBoundsSnapshot, offlineMinZoom, offlineMaxZoom, offlineBasemap)
                 } else if (parsedLat != null && parsedLon != null) {
                     OfflineMapEstimator.estimate(parsedLat, parsedLon, parsedRadius, offlineMinZoom, offlineMaxZoom, offlineBasemap)
                 } else null
+                val limitViolation = if (estimate != null) {
+                    OfflineMapEstimator.validateDownloadLimit(offlineBasemap, estimate)
+                } else com.gogogo.appgo.data.OfflineLimitViolation.NONE
 
                 Surface(
                     shape = RoundedCornerShape(12.dp),
@@ -278,7 +283,7 @@ internal fun OfflineMapSection(
                                                 pickedPlaceLabel = listOfNotNull(
                                                     loc.name,
                                                     loc.displaySubtitle.takeIf { it.isNotBlank() },
-                                                    loc.elevationMeters?.let { ctx.getString(R.string.wx_elev_badge, it.toInt()) },
+                                                    loc.elevationMeters?.let { res.getString(R.string.wx_elev_badge, it.toInt()) },
                                                 ).joinToString(" · ")
                                                 placeSearchResults = emptyList()
                                             },
@@ -520,6 +525,12 @@ internal fun OfflineMapSection(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                        } else if (offlineBasemap == OfflineBasemapOption.OPENFREEMAP_VECTOR) {
+                            Text(
+                                stringResource(R.string.om_openfreemap_policy_hint),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                         if (estimate != null) {
                             val layerSuffix = if (estimate.sourceCount > 1) {
@@ -536,6 +547,27 @@ internal fun OfflineMapSection(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (estimate.tileCount > 2500) sem.warn else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            when (limitViolation) {
+                                com.gogogo.appgo.data.OfflineLimitViolation.OPENFREEMAP_TILE_LIMIT -> Text(
+                                    stringResource(
+                                        R.string.om_openfreemap_tile_limit,
+                                        OfflineMapEstimator.OPENFREEMAP_MAX_OFFLINE_TILES.toInt(),
+                                        estimate.tileCount.toInt(),
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                                com.gogogo.appgo.data.OfflineLimitViolation.OPENFREEMAP_SIZE_LIMIT -> Text(
+                                    stringResource(
+                                        R.string.om_openfreemap_size_limit,
+                                        OfflineMapEstimator.OPENFREEMAP_MAX_OFFLINE_MB.toInt(),
+                                        estimate.estimatedMb,
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                                com.gogogo.appgo.data.OfflineLimitViolation.NONE -> Unit
+                            }
                         }
 
                         CompactActionButton(
@@ -561,6 +593,7 @@ internal fun OfflineMapSection(
                                 }
                             },
                             enabled = (offlineCustomBounds != null || (parsedLat != null && parsedLon != null)) &&
+                                limitViolation == com.gogogo.appgo.data.OfflineLimitViolation.NONE &&
                                 uiState.offlineActiveDownloads.size < OfflineMapManager.MAX_CONCURRENT_DOWNLOADS,
                             modifier = Modifier.fillMaxWidth(),
                         ) {

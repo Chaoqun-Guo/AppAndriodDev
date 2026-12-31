@@ -1,5 +1,6 @@
 package com.gogogo.appgo.service
 
+import androidx.core.content.edit
 import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
@@ -110,7 +111,7 @@ class GpsRecordingService : Service() {
                 hasAltitude = location.hasAltitude(),
                 altitudeMeters = location.altitude,
                 accuracyMeters = if (location.hasAccuracy()) location.accuracy else null,
-                verticalAccuracyMeters = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && location.hasVerticalAccuracy()) {
+                verticalAccuracyMeters = if (location.hasVerticalAccuracy()) {
                     location.verticalAccuracyMeters
                 } else null,
                 strictForBaroCalibration = true,
@@ -360,18 +361,20 @@ class GpsRecordingService : Service() {
                             hasAltitude = loc.hasAltitude(),
                             altitudeMeters = loc.altitude,
                             accuracyMeters = if (loc.hasAccuracy()) loc.accuracy else null,
-                            verticalAccuracyMeters = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && loc.hasVerticalAccuracy()) {
+                            verticalAccuracyMeters = if (loc.hasVerticalAccuracy()) {
                                 loc.verticalAccuracyMeters
                             } else null,
                         )
                     ) loc.altitude else null
+                    val pressureNow = latestPressureHpa
+                    val baroOffsetNow = baroOffsetMeters
                     val (rawCandidateAlt, modeTag) = when {
-                        pressureFresh && latestPressureHpa != null && manualQnh != null ->
+                        pressureFresh && pressureNow != null && manualQnh != null ->
                             com.gogogo.appgo.domain.safety.BarometricAltimeterCalibrator
-                                .altitudeFromPressure(latestPressureHpa!!.toDouble(), manualQnh) to "BARO_MANUAL"
-                        pressureFresh && latestPressureHpa != null && msl != null && msl in 900f..1100f ->
-                            SensorManager.getAltitude(msl, latestPressureHpa!!).toDouble() to "BARO_MSL"
-                        rawBaroAlt != null && baroOffsetMeters != null -> (rawBaroAlt + baroOffsetMeters!!) to "BARO_GPS"
+                                .altitudeFromPressure(pressureNow.toDouble(), manualQnh) to "BARO_MANUAL"
+                        pressureFresh && pressureNow != null && msl != null && msl in 900f..1100f ->
+                            SensorManager.getAltitude(msl, pressureNow).toDouble() to "BARO_MSL"
+                        rawBaroAlt != null && baroOffsetNow != null -> (rawBaroAlt + baroOffsetNow) to "BARO_GPS"
                         trustedGpsAlt != null -> trustedGpsAlt to "GPS"
                         rawBaroAlt != null -> rawBaroAlt to "BARO_RAW"
                         else -> null to lastAltitudeMode
@@ -783,20 +786,20 @@ class GpsRecordingService : Service() {
 
         fun saveActiveMarker(context: Context, fileName: String, periodSeconds: Int, freq: Int) {
             context.applicationContext.getSharedPreferences(PREFS_RECOVERY, Context.MODE_PRIVATE)
-                .edit()
-                .putString(KEY_ACTIVE_FILE, fileName)
-                .putInt(KEY_ACTIVE_PERIOD, periodSeconds)
-                .putInt(KEY_ACTIVE_FREQ, freq)
-                .apply()
+                .edit {
+                putString(KEY_ACTIVE_FILE, fileName)
+                putInt(KEY_ACTIVE_PERIOD, periodSeconds)
+                putInt(KEY_ACTIVE_FREQ, freq)
+            }
         }
 
         fun clearActiveMarker(context: Context) {
             context.applicationContext.getSharedPreferences(PREFS_RECOVERY, Context.MODE_PRIVATE)
-                .edit()
-                .remove(KEY_ACTIVE_FILE)
-                .remove(KEY_ACTIVE_PERIOD)
-                .remove(KEY_ACTIVE_FREQ)
-                .apply()
+                .edit {
+                remove(KEY_ACTIVE_FILE)
+                remove(KEY_ACTIVE_PERIOD)
+                remove(KEY_ACTIVE_FREQ)
+            }
         }
 
         fun loadActiveMarker(context: Context): ActiveRecordingMarker? {

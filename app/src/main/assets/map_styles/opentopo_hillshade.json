@@ -10,7 +10,7 @@
       ],
       "tileSize": 256,
       "maxzoom": 17,
-      "attribution": "© OpenTopoMap (CC-BY-SA), © OpenStreetMap"
+      "attribution": "© OpenTopoMap (CC-BY-SA 3.0), © OpenStreetMap contributors (ODbL), SRTM"
     },
     "terrarium-dem": {
       "type": "raster-dem",
@@ -20,7 +20,7 @@
       ],
       "tileSize": 256,
       "maxzoom": 15,
-      "attribution": "© AWS Open Data Terrarium DEM"
+      "attribution": "© AWS Open Data / Mapzen Tilezen Joerd Terrarium DEM (USGS, NASA, Copernicus)"
     },
     "hiking-trails": {
       "type": "raster",
@@ -29,7 +29,7 @@
       ],
       "tileSize": 256,
       "maxzoom": 17,
-      "attribution": "© Waymarked Trails (CC-BY-SA)"
+      "attribution": "© Waymarked Trails (CC-BY-SA 3.0 DE), © OpenStreetMap contributors (ODbL)"
     }
   },
   "layers": [

@@ -1,5 +1,6 @@
 package com.gogogo.appgo.ui
 
+import androidx.core.content.edit
 import android.Manifest
 import android.app.Application
 import android.content.ClipData
@@ -108,125 +109,6 @@ import kotlin.math.atan2
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
-
-data class OfflineDownloadTaskState(
-    val regionId: Long,
-    val name: String,
-    val percent: Int = 0,
-    val completed: Long = 0L,
-    val required: Long = 0L,
-)
-
-data class AppUiState(
-    val selectedType: ExerciseType = ExerciseType.HIKING,
-    val elapsedSeconds: Long = 0,
-    val distanceMeters: Double = 0.0,
-    val averagePaceSecondsPerKm: Int = 0,
-    val currentAltitude: Double = 0.0,
-    val hasAltitudeData: Boolean = false,
-    val altitudeSourceLabel: String = "暂无数据",
-    val totalElevationGain: Double = 0.0,
-    val currentHeartRate: Int? = null,
-    val currentSpeedMps: Double = 0.0,
-    val movementDetected: Boolean = false,
-    val azimuthDegree: Float = 0f,
-    val magneticDeclinationDegrees: Float = 0f,
-    val pitchDegree: Float = 0f,
-    val rollDegree: Float = 0f,
-    val currentLatitude: Double? = null,
-    val currentLongitude: Double? = null,
-    val currentAddressText: String = "",
-    val weather: WeatherSnapshot = WeatherSnapshot(source = "Open-Meteo（等待定位获取）"),
-    val weatherHourly24h: List<WeatherHourlyPoint> = emptyList(),
-    val weatherForecast3d: List<WeatherDailyForecast> = emptyList(),
-    val weatherForecast7d: List<WeatherDailyForecast> = emptyList(),
-    val weatherLoading: Boolean = false,
-    val weatherError: String = "",
-    val regionWeathers: List<RegionWeatherEntry> = emptyList(),
-    val selectedWeatherRegionId: Long? = null, // null = 当前位置
-    val favoriteWeatherLocations: List<FavoriteWeatherLocation> = emptyList(),
-    val selectedFavoriteLocationId: Long? = null,
-    val weatherSearchQuery: String = "",
-    val weatherSearchResults: List<WeatherLocationResult> = emptyList(),
-    val weatherSearching: Boolean = false,
-    val weatherSearchError: String = "",
-    val previewWeatherLocation: FavoriteWeatherLocation? = null,
-    val isPreviewWeatherActive: Boolean = false,
-    val hasLocationPermission: Boolean = false,
-    val hasLocationFix: Boolean = false,
-    val locationAccuracyMeters: Float? = null,
-    val gyroWorkStatus: SensorWorkStatus = SensorWorkStatus.BAD,
-    val azimuthWorkStatus: SensorWorkStatus = SensorWorkStatus.BAD,
-    val compassWorkStatus: SensorWorkStatus = SensorWorkStatus.BAD,
-    val altitudeWorkStatus: SensorWorkStatus = SensorWorkStatus.BAD,
-    val compassCalibrationMode: Boolean = false,
-    val profile: UserProfile = UserProfile(),
-    val settings: AppSettings = AppSettings(),
-    val shareEmailStatus: String = "",
-    val shareEmailStatusIsError: Boolean = false,
-    val shareEmailSending: Boolean = false,
-    val gpsLogMode: GpsLogMode = GpsLogMode.MANUAL,
-    val gpsRecordStep: GpsRecordStep = GpsRecordStep.SELECT_MODE,
-    val gpsLogFileName: String = "",
-    val gpsLogDateTime: LocalDateTime = LocalDateTime.now(),
-    val gpsLogCurrentFile: String? = null,
-    val gpsLogStatus: String = "",
-    val gpsLogStatusIsError: Boolean = false,
-    val historyStatus: String = "",
-    val historyStatusIsError: Boolean = false,
-    val gpsLogAutoRunning: Boolean = false,
-    val gpsLogPeriodSeconds: Int = 5,
-    val gpsLogFrequencyPerPeriod: Int = 1,
-    val gpsLogPointCount: Int = 0,
-    val gpsLogFiles: List<GpsLogFileItem> = emptyList(),
-    val gpsLogSelectedFile: String? = null,
-    val gpsLogDetail: GpxTrackDetail? = null,
-    val gpsLogDetailLoading: Boolean = false,
-    val gpsLogLivePoints: List<GpsTrackPoint> = emptyList(),
-    val gpsLogLiveWaypoints: List<GpsWaypoint> = emptyList(),
-    val referenceRouteFileName: String? = null,
-    val referenceRoutePoints: List<GpsTrackPoint> = emptyList(),
-    val referenceRouteWaypoints: List<GpsWaypoint> = emptyList(),
-    val nearbyWaypointHint: String = "",
-    val offRouteThresholdMeters: Int = 20,
-    val offRouteDistanceMeters: Double? = null,
-    val routeProgress: RouteProgress? = null,
-    val navSnapshot: com.gogogo.appgo.domain.navigation.NavigationSnapshot? = null,
-    val navManeuvers: List<com.gogogo.appgo.domain.navigation.NavManeuver> = emptyList(),
-    val isOffRoute: Boolean = false,
-    val offRouteAlertEnabled: Boolean = true,
-    val batteryPercent: Int? = null,
-    val lowBatteryWarning: Boolean = false,
-    val isOffline: Boolean = false,
-    val batteryOptimizationIgnored: Boolean = false,
-    val trackBackActive: Boolean = false,
-    val trackBackGuidance: TrackBackGuidance? = null,
-    val permissionStatuses: List<AppPermissionStatus> = emptyList(),
-    val offlineRegions: List<OfflineMapRegionItem> = emptyList(),
-    val offlineRegionElevations: Map<Long, ElevationSummary> = emptyMap(),
-    val offlineActiveDownloads: Map<Long, OfflineDownloadTaskState> = emptyMap(),
-    val offlineMapDownloading: Boolean = false,
-    val offlineMapProgressPercent: Int = 0,
-    val offlineMapStatus: String = "",
-    val offlineMapStatusIsError: Boolean = false,
-    val gpsLogImportPath: String = "",
-    val bleHeartRate: BleHeartRateState = BleHeartRateState(),
-    val barometricTrend: BarometricTrend = BarometricTrend(),
-    val currentPressureHpa: Float? = null,
-    val pendingRecoveryFileName: String? = null,
-    val gpsLogAutoPaused: Boolean = false,
-    val backupStatus: String = "",
-    val backupStatusIsError: Boolean = false,
-    val savedGpxPresets: List<SavedGpxPreset> = emptyList(),
-)
-
-data class AppPermissionStatus(
-    val permission: String,
-    val label: String,
-    val description: String,
-    val granted: Boolean,
-    val requestableDirectly: Boolean = true,
-)
 
 class AppViewModel(application: Application) : AndroidViewModel(application) {
     val appSessionStartMillis: Long = System.currentTimeMillis()
@@ -393,14 +275,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             val manualQnh = com.gogogo.appgo.data.BarometricCalibrationStore.getCustomQnhOrNull(getApplication())
             val mslFresh = (now - latestSeaLevelPressureMillis) in 0L..MSL_MAX_AGE_MS
             val mslPressure = latestSeaLevelPressureHpa?.takeIf { mslFresh && it in 900f..1100f }
+            val pressureNow = latestPressureHpa
+            val baroOffsetNow = barometricAltitudeOffsetMeters
             val calibratedBaroAlt = when {
-                latestPressureHpa != null && manualQnh != null ->
+                pressureNow != null && manualQnh != null ->
                     com.gogogo.appgo.domain.safety.BarometricAltimeterCalibrator
-                        .altitudeFromPressure(latestPressureHpa!!.toDouble(), manualQnh)
-                latestPressureHpa != null && mslPressure != null ->
-                    SensorManager.getAltitude(mslPressure, latestPressureHpa!!).toDouble()
-                rawBaroAlt != null && barometricAltitudeOffsetMeters != null ->
-                    rawBaroAlt + barometricAltitudeOffsetMeters!!
+                        .altitudeFromPressure(pressureNow.toDouble(), manualQnh)
+                pressureNow != null && mslPressure != null ->
+                    SensorManager.getAltitude(mslPressure, pressureNow).toDouble()
+                rawBaroAlt != null && baroOffsetNow != null ->
+                    rawBaroAlt + baroOffsetNow
                 else -> null
             }
             val fallbackGpsAlt = if (AltitudeSmoother.shouldTrustAltitudeFix(
@@ -521,7 +405,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             val trendChanged = updatedSamples.size != baroSamples.size
             if (trendChanged) {
                 baroSamples = updatedSamples
-                prefs.edit().putString("baro_history_samples", BarometricTrendAnalyzer.encode(updatedSamples)).apply()
+                prefs.edit { putString("baro_history_samples", BarometricTrendAnalyzer.encode(updatedSamples)) }
             }
             val rawAlt = SensorManager.getAltitude(SensorManager.PRESSURE_STANDARD_ATMOSPHERE, pressure).toDouble()
             val manualQnh = com.gogogo.appgo.data.BarometricCalibrationStore.getCustomQnhOrNull(getApplication())
@@ -743,8 +627,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         gpsLogMode = if (session.isRunning) GpsLogMode.AUTO else state.gpsLogMode,
                     )
                 }
-                if (needLoadExisting && loadTargetFile != null) {
-                    val fileName = loadTargetFile!!
+                val fileName = loadTargetFile
+                if (needLoadExisting && fileName != null) {
                     gpsLogRepository.readFileDetail(fileName).onSuccess { detail ->
                         _uiState.update { st ->
                             if (st.gpsLogCurrentFile == fileName) {
@@ -850,13 +734,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun saveCustomGpxPreset(preset: SavedGpxPreset) {
         val current = _uiState.value.savedGpxPresets.filterNot { it.name.equals(preset.name, ignoreCase = true) }
         val updated = current + preset
-        prefs.edit().putString("saved_gpx_presets", GpxNamePreset.encodePresets(updated)).apply()
+        prefs.edit { putString("saved_gpx_presets", GpxNamePreset.encodePresets(updated)) }
         _uiState.update { it.copy(savedGpxPresets = updated) }
     }
 
     fun deleteCustomGpxPreset(name: String) {
         val updated = _uiState.value.savedGpxPresets.filterNot { it.name == name }
-        prefs.edit().putString("saved_gpx_presets", GpxNamePreset.encodePresets(updated)).apply()
+        prefs.edit { putString("saved_gpx_presets", GpxNamePreset.encodePresets(updated)) }
         _uiState.update { it.copy(savedGpxPresets = updated) }
     }
 
@@ -1273,10 +1157,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     if (msl != null && msl in 900f..1100f) {
                         latestSeaLevelPressureHpa = msl
                         latestSeaLevelPressureMillis = now
-                        prefs.edit()
-                            .putFloat("last_sea_level_pressure_hpa", msl)
-                            .putLong("last_sea_level_pressure_ts", now)
-                            .apply()
+                        prefs.edit {
+                            putFloat("last_sea_level_pressure_hpa", msl)
+                            putLong("last_sea_level_pressure_ts", now)
+                        }
                     }
                     val pressureNow = latestPressureHpa
                     val manualQnhNow = com.gogogo.appgo.data.BarometricCalibrationStore.getCustomQnhOrNull(getApplication())

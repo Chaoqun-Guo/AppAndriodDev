@@ -66,6 +66,7 @@ internal fun BarometerTrendSectionCard(
     unitSystem: com.gogogo.appgo.model.UnitSystem = com.gogogo.appgo.model.UnitSystem.METRIC,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
     var qnhHpa by remember {
         mutableStateOf(com.gogogo.appgo.data.BarometricCalibrationStore.loadQnh(context))
     }
@@ -326,7 +327,7 @@ internal fun BarometerTrendSectionCard(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        val startLabel = samples.firstOrNull()?.let { fmtTime(it.timestampMillis) } ?: "起点"
+                        val startLabel = samples.firstOrNull()?.let { fmtTime(it.timestampMillis) } ?: stringResource(R.string.panel_chart_start)
                         val midLabel = if (samples.size >= 3) fmtTime(samples[samples.size / 2].timestampMillis) else ""
                         Text(startLabel, style = MaterialTheme.typography.labelSmall, color = chartColors.axisText)
                         if (midLabel.isNotBlank()) {
@@ -515,7 +516,7 @@ internal fun BarometerTrendSectionCard(
                             else -> null
                         }
                         if (nextQnh == null) {
-                            calError = context.getString(R.string.baro_cal_error_invalid)
+                            calError = resources.getString(R.string.baro_cal_error_invalid)
                         } else {
                             qnhHpa = nextQnh
                             com.gogogo.appgo.data.BarometricCalibrationStore.saveQnh(context, nextQnh)

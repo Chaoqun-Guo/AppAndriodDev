@@ -147,6 +147,7 @@ internal fun GpxTrackDetailView(
     var reportDialogVisible by remember { mutableStateOf(false) }
     val reverseScope = androidx.compose.runtime.rememberCoroutineScope()
     val reverseCtx = LocalContext.current
+    val reverseRes = androidx.compose.ui.platform.LocalResources.current
     var trimRange by remember(detail.fileName) { mutableStateOf(0f..1f) }
     var selectedBasemap by rememberSaveable { mutableStateOf(TrackMapBasemap.OPENTOPO_HIKING) }
     var moreStatsExpanded by rememberSaveable { mutableStateOf(false) }
@@ -927,18 +928,18 @@ internal fun GpxTrackDetailView(
                 onClick = {
                     reverseScope.launch {
                         val base = detail.fileName.removeSuffix(".gpx")
-                        val outName = "${base}_${reverseCtx.getString(R.string.det_reverse_suffix)}"
+                        val outName = "${base}_${reverseRes.getString(R.string.det_reverse_suffix)}"
                         val res = com.gogogo.appgo.data.GpsLogRepositoryProvider.get(reverseCtx)
                             .saveTrackAsNewFile(
                                 desiredName = outName,
-                                trackName = "${detail.trackName.ifBlank { base }} (${reverseCtx.getString(R.string.det_reverse_suffix)})",
+                                trackName = "${detail.trackName.ifBlank { base }} (${reverseRes.getString(R.string.det_reverse_suffix)})",
                                 points = detail.points.reversed(),
                                 waypoints = detail.waypoints.reversed(),
                             )
                         res.onSuccess { saved ->
                             android.widget.Toast.makeText(
                                 reverseCtx,
-                                reverseCtx.getString(R.string.det_reverse_saved, saved),
+                                reverseRes.getString(R.string.det_reverse_saved, saved),
                                 android.widget.Toast.LENGTH_SHORT,
                             ).show()
                             onDemCalibrated()
@@ -977,99 +978,27 @@ internal fun GpxTrackDetailView(
     }
 
     if (trimDialogVisible) {
-        val startIdx = (trimRange.start * detail.points.lastIndex).toInt().coerceIn(0, detail.points.lastIndex)
-        val endIdx = (trimRange.endInclusive * detail.points.lastIndex).toInt().coerceIn(startIdx + 1, detail.points.lastIndex)
-        val keptCount = (endIdx - startIdx + 1).coerceAtLeast(2)
-        AlertDialog(
-            onDismissRequest = { trimDialogVisible = false },
-            title = { Text(stringResource(R.string.det_trim_title)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        stringResource(
-                            R.string.det_trim_range,
-                            (trimRange.start * 100).roundToInt(),
-                            (trimRange.endInclusive * 100).roundToInt(),
-                            keptCount,
-                            detail.points.size,
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    RangeSlider(
-                        value = trimRange,
-                        onValueChange = { next ->
-                            if (next.endInclusive - next.start >= 0.05f) {
-                                trimRange = next
-                            }
-                        },
-                        valueRange = 0f..1f,
-                    )
-                    Text(
-                        stringResource(R.string.det_trim_note, detail.fileName.removeSuffix(".gpx")),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            },
-            confirmButton = {
-                Button(onClick = {
-                    trimDialogVisible = false
-                    onTrimTrack(trimRange.start, trimRange.endInclusive)
-                }) { Text(stringResource(R.string.det_trim_save)) }
-            },
-            dismissButton = {
-                OutlinedButton(onClick = { trimDialogVisible = false }) { Text(stringResource(R.string.action_cancel)) }
+        com.gogogo.appgo.ui.screens.history.TrimTrackDialog(
+            detail = detail,
+            initialRange = trimRange,
+            onDismiss = { trimDialogVisible = false },
+            onConfirm = { start, end ->
+                trimRange = start..end
+                trimDialogVisible = false
+                onTrimTrack(start, end)
             },
         )
     }
 
     if (confirmCleanVisible) {
-        val beforeAlts = detail.points.mapNotNull { it.altitudeMeters?.takeIf(Double::isFinite) }
-        val afterAlts = cleanPreview.cleanedPoints.mapNotNull { it.altitudeMeters?.takeIf(Double::isFinite) }
-        AlertDialog(
-            onDismissRequest = { confirmCleanVisible = false },
-            title = { Text(stringResource(R.string.det_clean_title)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        stringResource(
-                            R.string.det_clean_body_v2,
-                            cleanPreview.removedSpikes,
-                            cleanPreview.removedDuplicates,
-                            cleanPreview.repairedAltitudeSpikes,
-                            cleanPreview.cleanedPoints.size,
-                        ),
-                    )
-                    if (cleanPreview.repairedAltitudeSpikes > 0 && beforeAlts.isNotEmpty() && afterAlts.isNotEmpty()) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = appSemanticColors().safeBg,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(
-                                text = stringResource(
-                                    R.string.det_clean_alt_preview,
-                                    formatAltitude(beforeAlts.min(), unitSystem),
-                                    formatAltitude(beforeAlts.max(), unitSystem),
-                                    formatAltitude(afterAlts.min(), unitSystem),
-                                    formatAltitude(afterAlts.max(), unitSystem),
-                                ),
-                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                color = appSemanticColors().safe,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                Button(onClick = {
-                    confirmCleanVisible = false
-                    onCleanTrack()
-                }) { Text(stringResource(R.string.det_clean_confirm)) }
-            },
-            dismissButton = {
-                OutlinedButton(onClick = { confirmCleanVisible = false }) { Text(stringResource(R.string.action_cancel)) }
+        com.gogogo.appgo.ui.screens.history.ConfirmCleanTrackDialog(
+            detail = detail,
+            cleanPreview = cleanPreview,
+            unitSystem = unitSystem,
+            onDismiss = { confirmCleanVisible = false },
+            onConfirm = {
+                confirmCleanVisible = false
+                onCleanTrack()
             },
         )
     }
@@ -1084,70 +1013,10 @@ internal fun GpxTrackDetailView(
     }
 
     if (reportDialogVisible) {
-        val ctx = LocalContext.current
-        val isZh = remember(ctx) {
-            val cfg = ctx.resources.configuration
-            val locale = if (cfg.locales.isEmpty) java.util.Locale.getDefault() else cfg.locales[0]
-            locale.language.startsWith("zh")
-        }
-        val reportText = remember(detail, unitSystem, isZh) {
-            com.gogogo.appgo.domain.share.TrackReportFormatter.format(
-                detail = detail,
-                unitSystem = unitSystem,
-                isZh = isZh,
-            )
-        }
-        var copied by remember { mutableStateOf(false) }
-        AlertDialog(
-            onDismissRequest = { reportDialogVisible = false },
-            title = { Text(stringResource(R.string.report_dialog_title)) },
-            text = {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 320.dp),
-                ) {
-                    Text(
-                        text = reportText,
-                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
-                            .padding(10.dp),
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val sendIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(android.content.Intent.EXTRA_TEXT, reportText)
-                        }
-                        runCatching {
-                            ctx.startActivity(
-                                android.content.Intent.createChooser(sendIntent, ctx.getString(R.string.report_share_chooser))
-                            )
-                        }
-                    },
-                ) { Text(stringResource(R.string.action_share)) }
-            },
-            dismissButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(
-                        onClick = {
-                            val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                            cm.setPrimaryClip(android.content.ClipData.newPlainText("AppGo Trip Report", reportText))
-                            copied = true
-                        },
-                    ) { Text(stringResource(if (copied) R.string.report_copied else R.string.report_copy_btn)) }
-                    OutlinedButton(onClick = { reportDialogVisible = false }) {
-                        Text(stringResource(R.string.det_close))
-                    }
-                }
-            },
+        com.gogogo.appgo.ui.screens.history.TripReportDialog(
+            detail = detail,
+            unitSystem = unitSystem,
+            onDismiss = { reportDialogVisible = false },
         )
     }
 
@@ -1166,7 +1035,7 @@ internal fun GpxTrackDetailView(
                 onConfirm = { bounds, _, chosenBasemap ->
                     onDownloadOfflineMap(
                         OfflineDownloadRequest(
-                            name = "${detail.trackName}_沿线",
+                            name = reverseRes.getString(R.string.det_corridor_suffix, detail.trackName),
                             centerLat = bounds.centerLat,
                             centerLon = bounds.centerLon,
                             radiusKm = bounds.approxRadiusKm(),

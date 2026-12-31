@@ -69,7 +69,7 @@ internal fun AccessoriesSection(
             onToggle = { onToggleExpanded(!expanded) },
         ) {
             Text(
-                "蓝牙心率带（标准 GATT 0x180D，自动写入 GPX <hr>）",
+                stringResource(R.string.acc_ble_subtitle),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -105,7 +105,7 @@ internal fun AccessoriesSection(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("实时心率（${bleState.connectedDeviceName}）", style = MaterialTheme.typography.bodyMedium)
+                        Text(stringResource(R.string.acc_ble_live_hr, bleState.connectedDeviceName.orEmpty()), style = MaterialTheme.typography.bodyMedium)
                         Text(
                             "♥ ${bleState.heartRateBpm} bpm",
                             style = MaterialTheme.typography.titleMedium,
@@ -134,7 +134,7 @@ internal fun AccessoriesSection(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(dev.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                                     Text(
-                                        "${dev.address} · 信号 ${dev.rssi} dBm",
+                                        stringResource(R.string.acc_ble_rssi, dev.address, dev.rssi),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -168,6 +168,7 @@ internal fun EmergencyCommsSection(
     onSendTestSmtpEmail: () -> Unit,
 ) {
     val sem = appSemanticColors()
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val smtp = uiState.settings.serviceIntegration
     val recipients = uiState.profile.shareRecipientEmails
 
@@ -205,8 +206,8 @@ internal fun EmergencyCommsSection(
                         icon = ProfileIconKind.MAIL,
                         iconTint = MaterialTheme.colorScheme.primary,
                         title = stringResource(R.string.profile_contacts_title),
-                        subtitle = if (recipients.isEmpty()) "尚未添加紧急联系人邮箱" else "已保存 ${recipients.size} 位紧急联系人",
-                        badgeText = if (recipients.isNotEmpty()) "${recipients.size} 位" else null,
+                        subtitle = if (recipients.isEmpty()) stringResource(R.string.em_contacts_empty) else stringResource(R.string.em_contacts_saved, recipients.size),
+                        badgeText = if (recipients.isNotEmpty()) stringResource(R.string.em_contacts_badge, recipients.size) else null,
                         badgeFg = sem.safe,
                         badgeBg = sem.safeBg,
                         expanded = contactsDrawerExpanded,
@@ -233,10 +234,10 @@ internal fun EmergencyCommsSection(
                                     val candidate = newEmailInput.trim()
                                     when {
                                         candidate.isBlank() || !Patterns.EMAIL_ADDRESS.matcher(candidate).matches() -> {
-                                            emailError = "邮箱格式不正确"
+                                            emailError = resources.getString(R.string.em_email_invalid)
                                         }
                                         recipients.any { it.equals(candidate, ignoreCase = true) } -> {
-                                            emailError = "该邮箱已存在"
+                                            emailError = resources.getString(R.string.em_email_exists)
                                         }
                                         else -> {
                                             onUpdateProfile(uiState.profile.copy(shareRecipientEmails = recipients + candidate))
@@ -272,7 +273,7 @@ internal fun EmergencyCommsSection(
                                         onClick = {
                                             val updated = editingEmailText.trim()
                                             if (updated.isBlank() || !Patterns.EMAIL_ADDRESS.matcher(updated).matches()) {
-                                                emailError = "邮箱格式不正确"
+                                                emailError = resources.getString(R.string.em_email_invalid)
                                             } else {
                                                 val next = recipients.toMutableList().apply { this[idx] = updated }
                                                 onUpdateProfile(uiState.profile.copy(shareRecipientEmails = next))
@@ -281,13 +282,13 @@ internal fun EmergencyCommsSection(
                                                 emailError = ""
                                             }
                                         },
-                                    ) { Text("保存") }
+                                    ) { Text(stringResource(R.string.action_save)) }
                                     OutlinedButton(
                                         onClick = {
                                             editingIndex = null
                                             editingEmailText = ""
                                         },
-                                    ) { Text("取消") }
+                                    ) { Text(stringResource(R.string.action_cancel)) }
                                 }
                             } else {
                                 Surface(
@@ -315,7 +316,7 @@ internal fun EmergencyCommsSection(
                                                     val next = recipients.filterIndexed { i, _ -> i != idx }
                                                     onUpdateProfile(uiState.profile.copy(shareRecipientEmails = next))
                                                 },
-                                            ) { Text("删除", color = sem.danger, style = MaterialTheme.typography.labelLarge) }
+                                            ) { Text(stringResource(R.string.action_delete), color = sem.danger, style = MaterialTheme.typography.labelLarge) }
                                         }
                                     }
                                 }
@@ -334,7 +335,7 @@ internal fun EmergencyCommsSection(
                         iconTint = if (smtp.smtpActive) sem.safe else MaterialTheme.colorScheme.onSurfaceVariant,
                         title = stringResource(R.string.profile_smtp_title),
                         subtitle = stringResource(R.string.profile_smtp_subtitle),
-                        badgeText = if (smtp.smtpActive) "已启用" else "未启用",
+                        badgeText = stringResource(if (smtp.smtpActive) R.string.em_smtp_on else R.string.em_smtp_off),
                         badgeFg = if (smtp.smtpActive) sem.safe else sem.neutral,
                         badgeBg = if (smtp.smtpActive) sem.safeBg else sem.neutralBg,
                         expanded = smtpDrawerExpanded,
@@ -415,7 +416,7 @@ internal fun EmergencyCommsSection(
                             enabled = !uiState.shareEmailSending,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Text(if (uiState.shareEmailSending) "发送中..." else "发送测试邮件", style = MaterialTheme.typography.labelLarge)
+                            Text(stringResource(if (uiState.shareEmailSending) R.string.em_smtp_sending else R.string.em_smtp_send_test), style = MaterialTheme.typography.labelLarge)
                         }
                         if (uiState.shareEmailStatus.isNotBlank()) {
                             Text(

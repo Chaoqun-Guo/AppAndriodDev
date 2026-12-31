@@ -115,6 +115,7 @@ fun AppGoApp(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
     var currentDestination by rememberSaveable { mutableStateOf(AppDestination.PANEL) }
     var permissionRequestedOnce by rememberSaveable { mutableStateOf(false) }
     var sosDialogVisible by remember { mutableStateOf(false) }
@@ -141,6 +142,7 @@ fun AppGoApp(
     ) { _ ->
         viewModel.onAppResumed()
     }
+    var pendingBgLocationDisclosure by remember { mutableStateOf(false) }
 
     val openAppSettings = {
         val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
@@ -225,8 +227,8 @@ fun AppGoApp(
     val requestUndoableDelete: (String) -> Unit = { fileName ->
         pendingDeleteNames = pendingDeleteNames + fileName
         val label = fileName.removeSuffix(".gpx")
-        val msg = context.getString(R.string.history_deleted_single, label)
-        val undoLabel = context.getString(R.string.action_undo)
+        val msg = resources.getString(R.string.history_deleted_single, label)
+        val undoLabel = resources.getString(R.string.action_undo)
         uiScope.launch {
             val result = snackbarHostState.showSnackbar(
                 message = msg,
@@ -244,11 +246,11 @@ fun AppGoApp(
         if (batch.isNotEmpty()) {
             pendingDeleteNames = pendingDeleteNames + batch
             val msg = if (batch.size == 1) {
-                context.getString(R.string.history_deleted_single, batch.first().removeSuffix(".gpx"))
+                resources.getString(R.string.history_deleted_single, batch.first().removeSuffix(".gpx"))
             } else {
-                context.getString(R.string.history_deleted_batch, batch.size)
+                resources.getString(R.string.history_deleted_batch, batch.size)
             }
-            val undoLabel = context.getString(R.string.action_undo)
+            val undoLabel = resources.getString(R.string.action_undo)
             uiScope.launch {
                 val result = snackbarHostState.showSnackbar(
                     message = msg,
@@ -404,7 +406,13 @@ fun AppGoApp(
                     modifier = Modifier.padding(innerPadding),
                     uiState = uiState,
                     onUpdateProfile = viewModel::updateProfile,
-                    onRequestSinglePermission = { perm -> singlePermissionLauncher.launch(perm) },
+                    onRequestSinglePermission = { perm ->
+                        if (perm == Manifest.permission.ACCESS_BACKGROUND_LOCATION) {
+                            pendingBgLocationDisclosure = true
+                        } else {
+                            singlePermissionLauncher.launch(perm)
+                        }
+                    },
                     onOpenAppSettings = openAppSettings,
                     onOpenBatterySettings = openBatterySettings,
                     onRefreshOfflineRegions = viewModel::refreshOfflineRegions,
@@ -466,6 +474,27 @@ fun AppGoApp(
                     androidx.compose.material3.OutlinedButton(
                         onClick = viewModel::dismissAndFinishRecovery,
                     ) { androidx.compose.material3.Text(stringResource(R.string.recovery_action_finish)) }
+                },
+            )
+        }
+
+        if (pendingBgLocationDisclosure) {
+            AlertDialog(
+                onDismissRequest = { pendingBgLocationDisclosure = false },
+                title = { Text(stringResource(R.string.bg_loc_disclosure_title)) },
+                text = { Text(stringResource(R.string.bg_loc_disclosure_body)) },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            pendingBgLocationDisclosure = false
+                            singlePermissionLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                        },
+                    ) { Text(stringResource(R.string.bg_loc_disclosure_confirm)) }
+                },
+                dismissButton = {
+                    OutlinedButton(
+                        onClick = { pendingBgLocationDisclosure = false },
+                    ) { Text(stringResource(R.string.bg_loc_disclosure_cancel)) }
                 },
             )
         }

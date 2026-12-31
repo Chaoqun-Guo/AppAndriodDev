@@ -94,7 +94,7 @@ class OfflineMapCoordinator(
                         !it.isComplete && it.requiredResources > 0L && !activePruned.containsKey(it.id)
                     }
                     val nextStatus = if (state.offlineMapStatus.isBlank() && incompleteIdle > 0) {
-                        "检测到 $incompleteIdle 个未完成的离线区域，展开卡片可点击「续传」"
+                        com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.omc_incomplete_idle, incompleteIdle)
                     } else {
                         state.offlineMapStatus
                     }
@@ -112,7 +112,7 @@ class OfflineMapCoordinator(
             onError = { err ->
                 uiState.update {
                     it.copy(
-                        offlineMapStatus = "读取离线地图失败: $err",
+                        offlineMapStatus = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.omc_list_fail, err),
                         offlineMapStatusIsError = true,
                     )
                 }
@@ -141,7 +141,7 @@ class OfflineMapCoordinator(
         if (request.centerLat !in -85.0..85.0 || request.centerLon !in -180.0..180.0) {
             uiState.update {
                 it.copy(
-                    offlineMapStatus = "中心坐标超出有效范围（纬度 -85~85，经度 -180~180）",
+                    offlineMapStatus = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.omc_bad_coord),
                     offlineMapStatusIsError = true,
                 )
             }
@@ -157,7 +157,13 @@ class OfflineMapCoordinator(
         uiState.update {
             it.copy(
                 offlineMapDownloading = true,
-                offlineMapStatus = "正在准备下载「${safeRequest.name}」（并发 $activeAfter/${OfflineMapManager.MAX_CONCURRENT_DOWNLOADS}）...",
+                offlineMapStatus = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(
+                    app,
+                    com.gogogo.appgo.R.string.omc_preparing,
+                    safeRequest.name,
+                    activeAfter,
+                    OfflineMapManager.MAX_CONCURRENT_DOWNLOADS,
+                ),
                 offlineMapStatusIsError = false,
             )
         }
@@ -200,7 +206,15 @@ class OfflineMapCoordinator(
                         offlineActiveDownloads = nextMap,
                         offlineMapDownloading = nextMap.isNotEmpty(),
                         offlineMapProgressPercent = OfflineMapStateReducer.averageProgressPercent(nextMap, percent),
-                        offlineMapStatus = "正在并发下载 ${nextMap.size.coerceAtLeast(1)} 个区域 · 「${safeRequest.name}」$percent%（$completed/$required）",
+                        offlineMapStatus = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(
+                            app,
+                            com.gogogo.appgo.R.string.omc_progress,
+                            nextMap.size.coerceAtLeast(1),
+                            safeRequest.name,
+                            percent,
+                            completed,
+                            required,
+                        ),
                         offlineMapStatusIsError = false,
                     )
                 }
@@ -214,7 +228,7 @@ class OfflineMapCoordinator(
                         offlineActiveDownloads = nextMap,
                         offlineMapDownloading = nextMap.isNotEmpty(),
                         offlineMapProgressPercent = OfflineMapStateReducer.averageProgressPercent(nextMap, 100),
-                        offlineMapStatus = "「${safeRequest.name}」下载完成，点击“预览”查看离线等高线与高度趋势",
+                        offlineMapStatus = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.omc_done, safeRequest.name),
                         offlineMapStatusIsError = false,
                     )
                 }
@@ -229,7 +243,7 @@ class OfflineMapCoordinator(
                     state.copy(
                         offlineActiveDownloads = nextMap,
                         offlineMapDownloading = nextMap.isNotEmpty(),
-                        offlineMapStatus = "「${safeRequest.name}」下载提示: $friendly",
+                        offlineMapStatus = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.omc_err_hint, safeRequest.name, friendly),
                         offlineMapStatusIsError = true,
                     )
                 }
@@ -238,7 +252,8 @@ class OfflineMapCoordinator(
     }
 
     fun pauseRegion(regionId: Long) {
-        val taskName = uiState.value.offlineActiveDownloads[regionId]?.name ?: "该区域"
+        val taskName = uiState.value.offlineActiveDownloads[regionId]?.name
+            ?: com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.omc_region_fallback)
         offlineMapManager.pauseRegion(regionId)
         uiState.update { state ->
             val nextMap = OfflineMapStateReducer.removeTask(state.offlineActiveDownloads, regionId)
@@ -246,7 +261,7 @@ class OfflineMapCoordinator(
                 offlineActiveDownloads = nextMap,
                 offlineMapDownloading = nextMap.isNotEmpty(),
                 offlineMapProgressPercent = OfflineMapStateReducer.averageProgressPercent(nextMap),
-                offlineMapStatus = "已暂停「$taskName」（已缓存瓦片保留，可随时续传）",
+                offlineMapStatus = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.omc_paused_one, taskName),
                 offlineMapStatusIsError = false,
             )
         }
@@ -260,7 +275,7 @@ class OfflineMapCoordinator(
                 offlineActiveDownloads = emptyMap(),
                 offlineMapDownloading = false,
                 offlineMapProgressPercent = 0,
-                offlineMapStatus = "已暂停全部下载（已缓存瓦片保留在本地，可分别点击「续传」）",
+                offlineMapStatus = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.omc_paused_all),
                 offlineMapStatusIsError = false,
             )
         }
@@ -269,7 +284,8 @@ class OfflineMapCoordinator(
 
     fun resumeRegion(regionId: Long) {
         if (uiState.value.offlineActiveDownloads.containsKey(regionId)) return
-        val regionName = uiState.value.offlineRegions.firstOrNull { it.id == regionId }?.name ?: "离线区域"
+        val regionName = uiState.value.offlineRegions.firstOrNull { it.id == regionId }?.name
+            ?: com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.omc_offline_region_fallback)
         uiState.update { state ->
             val nextMap = OfflineMapStateReducer.upsertTask(
                 state.offlineActiveDownloads,
@@ -278,7 +294,7 @@ class OfflineMapCoordinator(
             state.copy(
                 offlineActiveDownloads = nextMap,
                 offlineMapDownloading = true,
-                offlineMapStatus = "正在断点续传「$regionName」（不影响其他下载任务）...",
+                offlineMapStatus = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.omc_resuming, regionName),
                 offlineMapStatusIsError = false,
             )
         }
@@ -307,7 +323,15 @@ class OfflineMapCoordinator(
                         offlineActiveDownloads = nextMap,
                         offlineMapDownloading = true,
                         offlineMapProgressPercent = OfflineMapStateReducer.averageProgressPercent(nextMap),
-                        offlineMapStatus = "正在并发下载 ${nextMap.size} 个区域 · 「$regionName」$percent%（$completed/$required）",
+                        offlineMapStatus = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(
+                            app,
+                            com.gogogo.appgo.R.string.omc_progress,
+                            nextMap.size,
+                            regionName,
+                            percent,
+                            completed,
+                            required,
+                        ),
                         offlineMapStatusIsError = false,
                     )
                 }
@@ -319,7 +343,7 @@ class OfflineMapCoordinator(
                         offlineActiveDownloads = nextMap,
                         offlineMapDownloading = nextMap.isNotEmpty(),
                         offlineMapProgressPercent = OfflineMapStateReducer.averageProgressPercent(nextMap, 100),
-                        offlineMapStatus = "「$regionName」续传完成",
+                        offlineMapStatus = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.omc_resume_done, regionName),
                         offlineMapStatusIsError = false,
                     )
                 }
@@ -332,7 +356,7 @@ class OfflineMapCoordinator(
                     state.copy(
                         offlineActiveDownloads = nextMap,
                         offlineMapDownloading = nextMap.isNotEmpty(),
-                        offlineMapStatus = "「$regionName」续传中断: $friendly",
+                        offlineMapStatus = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.omc_resume_fail, regionName, friendly),
                         offlineMapStatusIsError = true,
                     )
                 }
@@ -348,13 +372,14 @@ class OfflineMapCoordinator(
     ) {
         val state = uiState.value
         val points = state.referenceRoutePoints
+        val fallbackRoute = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.omc_ref_route_fallback)
         val routeName = state.referenceRouteFileName?.removeSuffix(".gpx")?.removeSuffix(".kml")?.trim()
-            ?.ifBlank { "参考路线" } ?: "参考路线"
+            ?.ifBlank { fallbackRoute } ?: fallbackRoute
         val bounds = com.gogogo.appgo.data.OfflineMapEstimator.boundsForTrack(points, paddingKm = paddingKm)
         if (bounds == null) {
             uiState.update {
                 it.copy(
-                    offlineMapStatus = "当前参考路线点位为空，无法生成走廊离线地图",
+                    offlineMapStatus = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.omc_corridor_empty),
                     offlineMapStatusIsError = true,
                 )
             }
@@ -362,7 +387,7 @@ class OfflineMapCoordinator(
         }
         downloadRegion(
             OfflineDownloadRequest(
-                name = "走廊_${routeName.take(18)}",
+                name = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.omc_corridor_prefix, routeName.take(18)),
                 centerLat = bounds.centerLat,
                 centerLon = bounds.centerLon,
                 radiusKm = bounds.approxRadiusKm(),
@@ -381,7 +406,7 @@ class OfflineMapCoordinator(
             onDone = {
                 uiState.update {
                     it.copy(
-                        offlineMapStatus = "已重命名离线区域为「${newName.trim()}」",
+                        offlineMapStatus = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.omc_renamed, newName.trim()),
                         offlineMapStatusIsError = false,
                     )
                 }
@@ -390,7 +415,7 @@ class OfflineMapCoordinator(
             onError = { err ->
                 uiState.update {
                     it.copy(
-                        offlineMapStatus = "重命名失败: $err",
+                        offlineMapStatus = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.omc_rename_fail, err),
                         offlineMapStatusIsError = true,
                     )
                 }
@@ -406,7 +431,7 @@ class OfflineMapCoordinator(
                 uiState.update {
                     it.copy(
                         offlineRegionElevations = it.offlineRegionElevations - regionId,
-                        offlineMapStatus = "已删除离线地图区域",
+                        offlineMapStatus = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.omc_deleted),
                         offlineMapStatusIsError = false,
                     )
                 }
@@ -415,7 +440,7 @@ class OfflineMapCoordinator(
             onError = { err ->
                 uiState.update {
                     it.copy(
-                        offlineMapStatus = "删除离线地图失败: $err",
+                        offlineMapStatus = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.omc_delete_fail, err),
                         offlineMapStatusIsError = true,
                     )
                 }

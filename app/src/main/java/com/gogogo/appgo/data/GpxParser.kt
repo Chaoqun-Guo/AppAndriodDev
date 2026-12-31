@@ -154,8 +154,8 @@ object GpxParser {
                 eleAnchor = null
             }
             point.altitudeMeters?.takeIf { it.isFinite() }?.let { ele ->
-                minEle = if (minEle == null) ele else minOf(minEle!!, ele)
-                maxEle = if (maxEle == null) ele else maxOf(maxEle!!, ele)
+                minEle = minEle?.let { minOf(it, ele) } ?: ele
+                maxEle = maxEle?.let { maxOf(it, ele) } ?: ele
                 val anchor = eleAnchor
                 if (anchor == null) {
                     eleAnchor = ele
@@ -168,7 +168,7 @@ object GpxParser {
                 }
             }
             point.speedMps?.takeIf { it.isFinite() && it >= 0.0 }?.let { spd ->
-                maxSpeed = if (maxSpeed == null) spd else max(maxSpeed!!, spd)
+                maxSpeed = maxSpeed?.let { max(it, spd) } ?: spd
             }
 
             if (index > 0 && !isSegmentBoundary) {
@@ -179,7 +179,7 @@ object GpxParser {
                     if (dtSec > 0.0) {
                         val derived = segDist / dtSec
                         if (derived.isFinite() && derived >= 0.0 && derived <= 35.0) {
-                            maxSpeed = if (maxSpeed == null) derived else max(maxSpeed!!, derived)
+                            maxSpeed = maxSpeed?.let { max(it, derived) } ?: derived
                         }
                     }
                 }

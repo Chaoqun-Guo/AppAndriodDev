@@ -51,22 +51,23 @@ class TrackNavigationCoordinator(
         if (points.size < 2) {
             uiState.update {
                 it.copy(
-                    gpsLogStatus = "当前轨迹点不足（至少需 2 个点），无法原路返航",
+                    gpsLogStatus = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.nav_tb_too_short),
                     gpsLogStatusIsError = true,
                 )
             }
             return
         }
         val reversed = points.reversed()
-        navEngine.start("原路返航（当前轨迹）", reversed)
+        val tbName = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.nav_tb_route_name)
+        navEngine.start(tbName, reversed)
         uiState.update {
             it.copy(
-                referenceRouteFileName = "原路返航（当前轨迹）",
+                referenceRouteFileName = tbName,
                 referenceRoutePoints = reversed,
                 navManeuvers = navEngine.activeManeuvers(),
                 trackBackActive = true,
                 offRouteAlertEnabled = true,
-                gpsLogStatus = "已开启原路返航，橙色虚线为返回路径（终点即起点）",
+                gpsLogStatus = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.nav_tb_started),
                 gpsLogStatusIsError = false,
             )
         }
@@ -112,7 +113,7 @@ class TrackNavigationCoordinator(
                 nearbyWaypointHint = "",
                 trackBackActive = false,
                 trackBackGuidance = null,
-                gpsLogStatus = "已开始步道导航：$routeName（${points.size} 点）",
+                gpsLogStatus = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.nav_adhoc_started, routeName, points.size),
                 gpsLogStatusIsError = false,
             )
         }
@@ -139,7 +140,7 @@ class TrackNavigationCoordinator(
                             navManeuvers = navEngine.activeManeuvers(),
                             nearbyWaypointHint = "",
                             gpsLogDetail = null,
-                            gpsLogStatus = "已加载参考导航轨迹：$fileName（${detail.points.size} 点，${detail.waypoints.size} 航点）",
+                            gpsLogStatus = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.nav_ref_loaded, fileName, detail.points.size, detail.waypoints.size),
                             gpsLogStatusIsError = false,
                         )
                     }
@@ -149,7 +150,11 @@ class TrackNavigationCoordinator(
                 .onFailure { err ->
                     uiState.update {
                         it.copy(
-                            gpsLogStatus = "加载参考轨迹失败: ${err.message ?: "格式异常"}",
+                            gpsLogStatus = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(
+                                app,
+                                com.gogogo.appgo.R.string.nav_ref_load_fail,
+                                err.message ?: com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.coord_err_format),
+                            ),
                             gpsLogStatusIsError = true,
                         )
                     }
@@ -176,7 +181,7 @@ class TrackNavigationCoordinator(
                 isOffRoute = false,
                 trackBackActive = false,
                 trackBackGuidance = null,
-                gpsLogStatus = "已清除参考导航轨迹",
+                gpsLogStatus = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.nav_ref_cleared),
                 gpsLogStatusIsError = false,
             )
         }
@@ -254,15 +259,16 @@ class TrackNavigationCoordinator(
         val isOff = snap.status == com.gogogo.appgo.domain.navigation.NavSessionStatus.OFF_ROUTE
         val navCue = when (snap.status) {
             com.gogogo.appgo.domain.navigation.NavSessionStatus.OFF_ROUTE ->
-                "偏航 ${(snap.offRouteDistanceMeters ?: 0.0).roundToInt()}m"
-            com.gogogo.appgo.domain.navigation.NavSessionStatus.ARRIVED -> "已到达终点"
+                com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.nav_cue_off_route, (snap.offRouteDistanceMeters ?: 0.0).roundToInt())
+            com.gogogo.appgo.domain.navigation.NavSessionStatus.ARRIVED ->
+                com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.nav_cue_arrived)
             com.gogogo.appgo.domain.navigation.NavSessionStatus.FOLLOWING ->
                 snap.nextManeuver?.let { m ->
                     val d = (snap.distanceToNextManeuverMeters ?: 0.0).roundToInt()
                     val rem = if (snap.remainingMeters >= 1000.0) {
                         "%.1fkm".format(snap.remainingMeters / 1000.0)
                     } else "${snap.remainingMeters.roundToInt()}m"
-                    "${d}m后${m.instruction} · 剩$rem"
+                    com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, com.gogogo.appgo.R.string.nav_cue_next, d, m.instruction, rem)
                 }
             com.gogogo.appgo.domain.navigation.NavSessionStatus.IDLE -> null
         }
@@ -313,7 +319,11 @@ class TrackNavigationCoordinator(
                         if (uiState.value.referenceRouteFileName == routeName && fetched.points.size >= 2) {
                             offRouteSinceMillis = 0L
                             navEngine.start(routeName, fetched.points, travelMode = activeTravelMode)
-                            val msg = if (fetched.fromLocalEngine) "已离线重新规划路线（本地 .rd5）" else "已自动为您重新规划路线"
+                            val msg = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(
+                                app,
+                                if (fetched.fromLocalEngine) com.gogogo.appgo.R.string.nav_reroute_local
+                                else com.gogogo.appgo.R.string.nav_reroute_online,
+                            )
                             uiState.update { cur ->
                                 cur.copy(
                                     referenceRoutePoints = fetched.points,
@@ -352,7 +362,13 @@ class TrackNavigationCoordinator(
         )
         alertedWaypointKeys = check.updatedAlertedKeys
         val hit = check.newlyEntered.firstOrNull() ?: return
-        val msg = "前方约 ${hit.distanceMeters.roundToInt()}m 到达航点：${hit.waypoint.name}（${hit.waypoint.category.label}）"
+        val msg = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(
+            app,
+            com.gogogo.appgo.R.string.nav_wp_near,
+            hit.distanceMeters.roundToInt(),
+            hit.waypoint.name,
+            hit.waypoint.category.label,
+        )
         uiState.update { it.copy(nearbyWaypointHint = msg) }
         if (state.offRouteAlertEnabled) {
             triggerOffRouteVibration()

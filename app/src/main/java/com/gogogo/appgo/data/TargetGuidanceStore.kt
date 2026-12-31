@@ -1,5 +1,6 @@
 package com.gogogo.appgo.data
 
+import androidx.core.content.edit
 import android.content.Context
 import com.gogogo.appgo.domain.navigation.NavTarget
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,18 +45,18 @@ object TargetGuidanceStore {
     }
 
     fun save(context: Context, target: NavTarget) {
-        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
-            .putBoolean(KEY_ACTIVE, true)
-            .putString(KEY_NAME, target.name.take(40))
-            .putString(KEY_LAT, target.latitude.toString())
-            .putString(KEY_LON, target.longitude.toString())
-            .apply()
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+            putBoolean(KEY_ACTIVE, true)
+            putString(KEY_NAME, target.name.take(40))
+            putString(KEY_LAT, target.latitude.toString())
+            putString(KEY_LON, target.longitude.toString())
+        }
         _targetFlow.value = target
         loaded = true
     }
 
     fun clear(context: Context) {
-        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().clear().apply()
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit { clear() }
         _targetFlow.value = null
         loaded = true
     }

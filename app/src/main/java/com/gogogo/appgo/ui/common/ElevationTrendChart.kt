@@ -75,7 +75,11 @@ fun ElevationTrendChart(
                 val activePoint = scrubIndex?.let { profile.getOrNull(it) }
                 if (activePoint != null) {
                     Text(
-                        text = "${formatDistShort(activePoint.distanceMeters)} · 海拔 ${activePoint.elevationMeters.roundToInt()} m",
+                        text = androidx.compose.ui.res.stringResource(
+                            com.gogogo.appgo.R.string.elev_scrub_label,
+                            formatDistShort(activePoint.distanceMeters),
+                            activePoint.elevationMeters.roundToInt(),
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = scrubColor,
@@ -90,7 +94,12 @@ fun ElevationTrendChart(
                 }
                 if (showSummaryLine && stats != null) {
                     Text(
-                        text = "↑${stats.gainMeters.roundToInt()}m ↓${stats.lossMeters.roundToInt()}m · 高差 ${stats.reliefMeters.roundToInt()}m",
+                        text = androidx.compose.ui.res.stringResource(
+                            com.gogogo.appgo.R.string.elev_summary_line,
+                            stats.gainMeters.roundToInt(),
+                            stats.lossMeters.roundToInt(),
+                            stats.reliefMeters.roundToInt(),
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -100,7 +109,7 @@ fun ElevationTrendChart(
 
         if (profile.size < 2 || stats == null) {
             Text(
-                text = "暂无足够高度采样数据",
+                text = androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.elev_empty),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

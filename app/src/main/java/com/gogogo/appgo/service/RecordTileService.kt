@@ -1,5 +1,6 @@
 package com.gogogo.appgo.service
 
+import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
@@ -41,6 +42,7 @@ class RecordTileService : TileService() {
                 startActivityAndCollapse(pending)
             } else {
                 @Suppress("DEPRECATION")
+                @SuppressLint("StartActivityAndCollapseDeprecated")
                 startActivityAndCollapse(openIntent)
             }
         }
@@ -52,15 +54,11 @@ class RecordTileService : TileService() {
         if (session.isRunning) {
             tile.state = Tile.STATE_ACTIVE
             tile.label = "记录中 · ${session.pointCount} 点"
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                tile.subtitle = session.fileName?.removeSuffix(".gpx") ?: "点击停止"
-            }
+            tile.subtitle = session.fileName?.removeSuffix(".gpx") ?: "点击停止"
         } else {
             tile.state = Tile.STATE_INACTIVE
             tile.label = "AppGo 记录"
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                tile.subtitle = "点击打开"
-            }
+            tile.subtitle = "点击打开"
         }
         tile.updateTile()
     }

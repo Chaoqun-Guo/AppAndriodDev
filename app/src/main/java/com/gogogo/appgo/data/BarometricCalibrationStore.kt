@@ -1,5 +1,6 @@
 package com.gogogo.appgo.data
 
+import androidx.core.content.edit
 import android.content.Context
 import com.gogogo.appgo.domain.safety.BarometricAltimeterCalibrator
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,9 +43,9 @@ object BarometricCalibrationStore {
         )
         context.applicationContext
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putFloat(KEY_QNH_HPA, clamped.toFloat())
-            .apply()
+            .edit {
+            putFloat(KEY_QNH_HPA, clamped.toFloat())
+        }
         _customQnhFlow.value = if (BarometricAltimeterCalibrator.isCustomCalibrated(clamped)) clamped else null
         loaded = true
     }

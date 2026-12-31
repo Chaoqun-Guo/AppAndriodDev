@@ -68,6 +68,7 @@ fun BatchAltitudeRepairDialog(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val cs = MaterialTheme.colorScheme
     val sem = appSemanticColors()
     val scope = rememberCoroutineScope()
@@ -157,13 +158,14 @@ fun BatchAltitudeRepairDialog(
                         }
                     }
                     doneSummary != null -> {
+                        val summaryText = doneSummary.orEmpty()
                         Surface(
                             shape = RoundedCornerShape(AppRadii.Control),
                             color = sem.safeBg,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text(
-                                text = doneSummary!!,
+                                text = summaryText,
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Medium,
                                 color = sem.safe,
@@ -325,7 +327,7 @@ fun BatchAltitudeRepairDialog(
                                             }
                                         }
                                         repairing = false
-                                        doneSummary = context.getString(
+                                        doneSummary = resources.getString(
                                             R.string.batch_repair_summary,
                                             fixedTracks,
                                             fixedAlt,

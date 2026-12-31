@@ -3,6 +3,7 @@ package com.gogogo.appgo.data
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import androidx.core.graphics.get
 import android.util.LruCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -49,7 +50,7 @@ object TerrariumElevationTileCache {
         val coord = TerrariumDemDecoder.latLonToTilePixel(latitude, longitude, zoom)
         val bmp = loadBitmapFromCache(context, coord) ?: return null
         if (coord.pixelX !in 0 until bmp.width || coord.pixelY !in 0 until bmp.height) return null
-        val argb = bmp.getPixel(coord.pixelX, coord.pixelY)
+        val argb = bmp[coord.pixelX, coord.pixelY]
         return TerrariumDemDecoder.decodeArgbPixel(argb).takeIf { it.isFinite() && it in -500.0..9000.0 }
     }
 
@@ -89,7 +90,7 @@ object TerrariumElevationTileCache {
 
     private fun readSafePixel(bmp: Bitmap, coord: SlippyTileCoord): Double? {
         if (coord.pixelX !in 0 until bmp.width || coord.pixelY !in 0 until bmp.height) return null
-        return TerrariumDemDecoder.decodeArgbPixel(bmp.getPixel(coord.pixelX, coord.pixelY))
+        return TerrariumDemDecoder.decodeArgbPixel(bmp[coord.pixelX, coord.pixelY])
             .takeIf { it.isFinite() && it in -500.0..9000.0 }
     }
 

@@ -56,9 +56,10 @@ internal fun SafetyCheckInSection(
     notificationGranted: Boolean,
 ) {
     val context = LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val sem = appSemanticColors()
-    val isZh = remember(context) {
-        val cfg = context.resources.configuration
+    val cfg = androidx.compose.ui.platform.LocalConfiguration.current
+    val isZh = remember(cfg) {
         val locale = if (cfg.locales.isEmpty) Locale.getDefault() else cfg.locales[0]
         locale.language.startsWith("zh")
     }
@@ -300,7 +301,7 @@ internal fun SafetyCheckInSection(
                         }
                         runCatching {
                             context.startActivity(
-                                Intent.createChooser(shareIntent, context.getString(R.string.checkin_share_chooser))
+                                Intent.createChooser(shareIntent, resources.getString(R.string.checkin_share_chooser))
                             )
                         }
                     },

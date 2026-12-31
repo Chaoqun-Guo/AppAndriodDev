@@ -1,5 +1,6 @@
 package com.gogogo.appgo.ui.screens
 
+import androidx.core.content.edit
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -126,9 +127,7 @@ fun HomeScreen(
     var selectedActivity by remember { mutableStateOf(com.gogogo.appgo.data.MapOverlayPrefsStore.getRecordActivity(context)) }
     var customTokens by remember { mutableStateOf(com.gogogo.appgo.data.MapOverlayPrefsStore.getRecordCustomTokens(context)) }
     var customLiteralDialogVisible by remember { mutableStateOf(false) }
-    var customLiteralInput by remember { mutableStateOf("") }
     var savePresetDialogVisible by remember { mutableStateOf(false) }
-    var savePresetNameInput by remember { mutableStateOf("") }
 
     // Persist every drawer, map option & naming preset selection across tab switches & restarts
     LaunchedEffect(
@@ -683,7 +682,7 @@ fun HomeScreen(
                                     AssistChip(
                                         onClick = {
                                             selectedTemplate = tpl
-                                            settingsPrefs.edit().putString("last_gpx_name_template", tpl.name).apply()
+                                            settingsPrefs.edit { putString("last_gpx_name_template", tpl.name) }
                                             val now = LocalDateTime.now()
                                             onDateTimeChange(now)
                                             onFileNameChange(
@@ -836,7 +835,6 @@ fun HomeScreen(
                                             }
                                             AssistChip(
                                                 onClick = {
-                                                    customLiteralInput = ""
                                                     customLiteralDialogVisible = true
                                                 },
                                                 label = { Text(stringResource(R.string.rec_add_custom_word)) },
@@ -854,7 +852,6 @@ fun HomeScreen(
                                                 modifier = Modifier.weight(1f),
                                                 enabled = customTokens.isNotEmpty(),
                                                 onClick = {
-                                                    savePresetNameInput = ""
                                                     savePresetDialogVisible = true
                                                 },
                                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
@@ -1026,52 +1023,20 @@ fun HomeScreen(
             )
         }
         GpsRecordStep.AUTO_SETUP -> {
-            AlertDialog(
-                onDismissRequest = { onStepChange(GpsRecordStep.SELECT_MODE) },
-                title = { Text(stringResource(R.string.rec_auto_setup_title)) },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(
-                                value = periodInput,
-                                onValueChange = {
-                                    periodInput = it
-                                    it.toIntOrNull()?.let(onPeriodSecondsChange)
-                                },
-                                modifier = Modifier.weight(1f),
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                label = { Text(stringResource(R.string.rec_period_sec)) },
-                            )
-                            OutlinedTextField(
-                                value = frequencyInput,
-                                onValueChange = {
-                                    frequencyInput = it
-                                    it.toIntOrNull()?.let(onFrequencyChange)
-                                },
-                                modifier = Modifier.weight(1f),
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                label = { Text(stringResource(R.string.rec_freq_per_period)) },
-                            )
-                        }
-                        Text(
-                            stringResource(R.string.rec_auto_interval_hint, "%.1f".format(effectiveInterval / 1000.0)),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+            com.gogogo.appgo.ui.screens.record.AutoSetupDialog(
+                initialPeriodInput = periodInput,
+                initialFrequencyInput = frequencyInput,
+                effectiveIntervalMillis = effectiveInterval,
+                onPeriodSecondsChange = {
+                    periodInput = it.toString()
+                    onPeriodSecondsChange(it)
                 },
-                confirmButton = {
-                    Button(onClick = onStartAutoRecord) {
-                        Text(stringResource(R.string.rec_auto_start_bg))
-                    }
+                onFrequencyChange = {
+                    frequencyInput = it.toString()
+                    onFrequencyChange(it)
                 },
-                dismissButton = {
-                    OutlinedButton(onClick = { onStepChange(GpsRecordStep.SELECT_MODE) }) {
-                        Text(stringResource(R.string.rec_btn_back))
-                    }
-                },
+                onStartAutoRecord = onStartAutoRecord,
+                onBack = { onStepChange(GpsRecordStep.SELECT_MODE) },
             )
         }
         GpsRecordStep.SELECT_MODE -> Unit
@@ -1086,67 +1051,25 @@ fun HomeScreen(
     }
 
     if (customLiteralDialogVisible) {
-        AlertDialog(
-            onDismissRequest = { customLiteralDialogVisible = false },
-            title = { Text(stringResource(R.string.rec_custom_lit_title)) },
-            text = {
-                OutlinedTextField(
-                    value = customLiteralInput,
-                    onValueChange = { customLiteralInput = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    label = { Text(stringResource(R.string.rec_custom_lit_hint)) },
-                )
+        com.gogogo.appgo.ui.screens.record.CustomLiteralTokenDialog(
+            onAdd = { literal ->
+                val next = customTokens + GpxNameToken(GpxNameTokenType.CUSTOM, literal)
+                customTokens = next
+                applyTokens(next)
+                customLiteralDialogVisible = false
             },
-            confirmButton = {
-                Button(
-                    enabled = customLiteralInput.isNotBlank(),
-                    onClick = {
-                        val next = customTokens + GpxNameToken(GpxNameTokenType.CUSTOM, customLiteralInput.trim())
-                        customTokens = next
-                        applyTokens(next)
-                        customLiteralDialogVisible = false
-                    },
-                ) { Text(stringResource(R.string.rec_custom_lit_add)) }
-            },
-            dismissButton = {
-                OutlinedButton(onClick = { customLiteralDialogVisible = false }) { Text(stringResource(R.string.action_cancel)) }
-            },
+            onDismiss = { customLiteralDialogVisible = false },
         )
     }
 
     if (savePresetDialogVisible) {
-        AlertDialog(
-            onDismissRequest = { savePresetDialogVisible = false },
-            title = { Text(stringResource(R.string.rec_save_preset_title)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        stringResource(R.string.rec_save_preset_combo, customTokens.joinToString(" + ") { it.displayLabel() }),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    OutlinedTextField(
-                        value = savePresetNameInput,
-                        onValueChange = { savePresetNameInput = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        label = { Text(stringResource(R.string.rec_save_preset_hint)) },
-                    )
-                }
+        com.gogogo.appgo.ui.screens.record.SaveGpxPresetDialog(
+            customTokens = customTokens,
+            onSave = { presetName ->
+                onSaveCustomPreset(SavedGpxPreset(presetName, customTokens))
+                savePresetDialogVisible = false
             },
-            confirmButton = {
-                Button(
-                    enabled = savePresetNameInput.isNotBlank(),
-                    onClick = {
-                        onSaveCustomPreset(SavedGpxPreset(savePresetNameInput.trim(), customTokens))
-                        savePresetDialogVisible = false
-                    },
-                ) { Text(stringResource(R.string.rec_save_preset_btn)) }
-            },
-            dismissButton = {
-                OutlinedButton(onClick = { savePresetDialogVisible = false }) { Text(stringResource(R.string.action_cancel)) }
-            },
+            onDismiss = { savePresetDialogVisible = false },
         )
     }
 }

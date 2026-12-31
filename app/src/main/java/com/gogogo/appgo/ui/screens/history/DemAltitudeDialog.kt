@@ -52,6 +52,7 @@ fun DemAltitudeDialog(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val sem = appSemanticColors()
     val scope = rememberCoroutineScope()
 
@@ -130,7 +131,7 @@ fun DemAltitudeDialog(
                         }
                     }
                     preview != null -> {
-                        val p = preview!!
+                        val p = preview ?: return@Column
                         if (p.updatedCount == 0) {
                             Surface(
                                 shape = RoundedCornerShape(AppRadii.Control),
@@ -243,7 +244,7 @@ fun DemAltitudeDialog(
                             onDismiss()
                         }.onFailure { err ->
                             saving = false
-                            errorMsg = err.message ?: context.getString(R.string.dem_cal_save_error)
+                            errorMsg = err.message ?: resources.getString(R.string.dem_cal_save_error)
                         }
                     }
                 },

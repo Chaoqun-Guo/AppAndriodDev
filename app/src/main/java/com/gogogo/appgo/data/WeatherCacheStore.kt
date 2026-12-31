@@ -1,5 +1,6 @@
 package com.gogogo.appgo.data
 
+import androidx.core.content.edit
 import android.content.Context
 import com.gogogo.appgo.model.FavoriteWeatherLocation
 import com.gogogo.appgo.model.RegionWeatherEntry
@@ -33,7 +34,7 @@ class WeatherCacheStore(context: Context) {
             put("hourly24h", encodeHourly(hourly24h))
             put("forecast7d", encodeDaily(forecast7d))
         }
-        prefs.edit().putString(KEY_CURRENT, obj.toString()).apply()
+        prefs.edit { putString(KEY_CURRENT, obj.toString()) }
     }
 
     fun loadCurrent(): CachedCurrentWeather? {
@@ -55,7 +56,7 @@ class WeatherCacheStore(context: Context) {
     fun saveAll(entries: List<RegionWeatherEntry>) {
         val arr = JSONArray()
         entries.forEach { e -> arr.put(encodeEntry(e)) }
-        prefs.edit().putString(KEY_REGIONS, arr.toString()).apply()
+        prefs.edit { putString(KEY_REGIONS, arr.toString()) }
     }
 
     fun loadAll(): Map<Long, RegionWeatherEntry> {
@@ -88,7 +89,7 @@ class WeatherCacheStore(context: Context) {
                 put("forecast7d", encodeDaily(fav.forecast7d))
             })
         }
-        prefs.edit().putString(KEY_FAVORITES, arr.toString()).apply()
+        prefs.edit { putString(KEY_FAVORITES, arr.toString()) }
     }
 
     fun loadFavorites(): List<FavoriteWeatherLocation> {

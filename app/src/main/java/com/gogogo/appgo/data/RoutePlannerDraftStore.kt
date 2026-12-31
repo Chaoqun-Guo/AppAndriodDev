@@ -1,5 +1,6 @@
 package com.gogogo.appgo.data
 
+import androidx.core.content.edit
 import android.content.Context
 import com.gogogo.appgo.domain.navigation.NavTarget
 import org.json.JSONArray
@@ -32,9 +33,9 @@ object RoutePlannerDraftStore {
     fun save(context: Context, draft: RoutePlannerDraft) {
         context.applicationContext
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putString(KEY_JSON, encodeJson(draft))
-            .apply()
+            .edit {
+            putString(KEY_JSON, encodeJson(draft))
+        }
     }
 
     fun encodeJson(draft: RoutePlannerDraft): String = JSONObject().apply {
