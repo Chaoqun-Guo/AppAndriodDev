@@ -1544,4 +1544,9 @@
     <string name="gear_mileage_meta">%1$s · %2$s km left</string>
     <string name="gear_mileage_reset_btn">Reset</string>
     <string name="gear_mileage_near_warn">Approaching wear limit — inspect condition soon.</string>
+    <string name="wpt_set_target_btn">Set Target</string>
+    <string name="wpt_set_target_toast">Compass target set to "%1$s"</string>
+    <string name="panel_night_vision_off">Red</string>
+    <string name="panel_night_vision_on">Red · ON</string>
+    <string name="panel_night_map_hint">Night filter\nTap for map</string>
 </resources>

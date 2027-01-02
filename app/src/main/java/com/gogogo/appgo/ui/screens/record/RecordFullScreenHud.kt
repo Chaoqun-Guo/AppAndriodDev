@@ -82,7 +82,6 @@ import com.gogogo.appgo.ui.common.formatDistance
 import com.gogogo.appgo.ui.common.formatDuration
 import com.gogogo.appgo.ui.common.formatMps
 import com.gogogo.appgo.ui.common.formatPace
-import com.gogogo.appgo.ui.screens.AddWaypointDialog
 import com.gogogo.appgo.ui.theme.appSemanticColors
 import kotlin.math.roundToInt
 

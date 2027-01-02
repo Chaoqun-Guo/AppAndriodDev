@@ -562,216 +562,53 @@ fun NavigationScreen(
         )
 
         // 2. Slim floating top controls (mode switcher + status + quick map chips)
-        Column(
+        NavigationTopOverlayBar(
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .fillMaxWidth()
                 .onSizeChanged { size ->
                     topOverlayHeightDp = with(density) { size.height.toDp().value.toInt() }
-                }
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.93f),
-                shadowElevation = 4.dp,
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    primaryProfiles.forEach { profile ->
-                        val active = selectedProfile == profile
-                        val label = when (profile) {
-                            BRouterProfile.CAR_FAST -> stringResource(R.string.nav_mode_drive)
-                            BRouterProfile.FASTBIKE -> stringResource(R.string.nav_mode_bike)
-                            else -> stringResource(R.string.nav_mode_hike)
-                        }
-                        Surface(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable { switchTransportProfile(profile, inPlace = false) },
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainer,
-                        ) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(vertical = 6.dp),
-                                textAlign = TextAlign.Center,
-                            )
-                        }
-                    }
-                    if (cachedRouteCount > 0) {
-                        Text(
-                            text = stringResource(R.string.nav_cache_count, cachedRouteCount),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 4.dp),
-                        )
-                    }
-                }
-            }
-
-            // Collapsible top-right toggle aligned on the same row as the top-left compass badge
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val toggleBg = when {
-                    pickingNow -> sem.warn
-                    mapToolsExpanded -> MaterialTheme.colorScheme.primary
-                    else -> com.gogogo.appgo.ui.common.MapOverlayPalette.ContainerDark
-                }
-                val toggleRim = if (pickingNow || mapToolsExpanded) {
-                    com.gogogo.appgo.ui.common.MapOverlayPalette.RimActive
+                },
+            primaryProfiles = primaryProfiles,
+            selectedProfile = selectedProfile,
+            cachedRouteCount = cachedRouteCount,
+            pickingNow = pickingNow,
+            mapToolsExpanded = mapToolsExpanded,
+            headingUpEnabled = headingUpEnabled,
+            autoZoomEnabled = autoZoomEnabled,
+            selectedBasemap = selectedBasemap,
+            hasRoute = hasRoute,
+            nav = nav,
+            status = status,
+            sheetIsOpen = sheetIsOpen,
+            unitSystem = unitSystem,
+            onSwitchProfile = { switchTransportProfile(it, inPlace = false) },
+            onToggleMapTools = { mapToolsExpanded = !mapToolsExpanded },
+            onCancelPicking = {
+                targetPickEnabled = false
+                activePlannerPickSlot = null
+            },
+            onTogglePick = {
+                if (pickingNow) {
+                    targetPickEnabled = false
+                    activePlannerPickSlot = null
                 } else {
-                    com.gogogo.appgo.ui.common.MapOverlayPalette.RimSubtle
+                    targetPickEnabled = true
+                    sheetExpanded = false
+                    mapToolsExpanded = false
                 }
-                val toggleText = when {
-                    pickingNow -> "${stringResource(R.string.nav_pick_map_on)} ▾"
-                    mapToolsExpanded -> "${stringResource(R.string.nav_map_options_close)} ▴"
-                    else -> "${stringResource(R.string.nav_map_options)} ▾"
-                }
-                Surface(
-                    modifier = Modifier
-                        .height(36.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .clickable {
-                            if (pickingNow && !mapToolsExpanded) {
-                                targetPickEnabled = false
-                                activePlannerPickSlot = null
-                            } else {
-                                mapToolsExpanded = !mapToolsExpanded
-                            }
-                        },
-                    shape = RoundedCornerShape(999.dp),
-                    color = toggleBg,
-                    border = BorderStroke(if (pickingNow || mapToolsExpanded) 1.25.dp else 1.dp, toggleRim),
-                    shadowElevation = 4.dp,
-                ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp)) {
-                        Text(
-                            text = toggleText,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = com.gogogo.appgo.ui.common.MapOverlayPalette.ForegroundLight,
-                            maxLines = 1,
-                        )
-                    }
-                }
-            }
-
-            AnimatedVisibility(
-                visible = mapToolsExpanded,
-                modifier = Modifier.padding(top = 4.dp),
-            ) {
-                MapToolsCollapsiblePanel(
-                    pickingNow = pickingNow,
-                    headingUpEnabled = headingUpEnabled,
-                    autoZoomEnabled = autoZoomEnabled,
-                    selectedBasemap = selectedBasemap,
-                    warnColor = sem.warn,
-                    onTogglePick = {
-                        if (pickingNow) {
-                            targetPickEnabled = false
-                            activePlannerPickSlot = null
-                        } else {
-                            targetPickEnabled = true
-                            sheetExpanded = false
-                            mapToolsExpanded = false
-                        }
-                    },
-                    onToggleHeadingUp = { headingUpEnabled = !headingUpEnabled },
-                    onToggleAutoZoom = { autoZoomEnabled = !autoZoomEnabled },
-                    onRecenter = {
-                        recenterTrigger += 1
-                        mapToolsExpanded = false
-                    },
-                    onSelectBasemap = { bm ->
-                        selectedBasemap = bm
-                        mapToolsExpanded = false
-                    },
-                )
-            }
-
-            // Slim floating alert strip when navigating (1 tap into full-screen HUD)
-            if (hasRoute && nav != null && status != NavSessionStatus.IDLE && !sheetIsOpen) {
-                val isOff = status == NavSessionStatus.OFF_ROUTE
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { fullScreenNavVisible = true },
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (isOff) sem.danger
-                    else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.95f),
-                    shadowElevation = 4.dp,
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = if (isOff) {
-                                stringResource(
-                                    R.string.nav_hud_off_route,
-                                    formatDistance(nav.offRouteDistanceMeters ?: 0.0, unitSystem),
-                                    nav.bearingToTargetDeg?.let { azimuthDirection(it) } ?: "--",
-                                )
-                            } else {
-                                stringResource(
-                                    R.string.nav_hud_next_turn,
-                                    formatDistance(nav.distanceToNextManeuverMeters ?: 0.0, unitSystem),
-                                    nav.nextManeuver?.instruction ?: stringResource(R.string.nav_hud_continue),
-                                )
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isOff) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onPrimaryContainer,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            text = stringResource(R.string.nav_open_fullscreen),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isOff) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(start = 8.dp),
-                        )
-                    }
-                }
-            }
-            if (pickingNow) {
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = androidx.compose.ui.graphics.Color(0xE692400E),
-                    border = BorderStroke(1.dp, androidx.compose.ui.graphics.Color(0xFFF59E0B)),
-                    shadowElevation = 3.dp,
-                ) {
-                    Text(
-                        stringResource(R.string.nav_pick_map_hint),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = androidx.compose.ui.graphics.Color.White,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                    )
-                }
-            }
-        }
+            },
+            onToggleHeadingUp = { headingUpEnabled = !headingUpEnabled },
+            onToggleAutoZoom = { autoZoomEnabled = !autoZoomEnabled },
+            onRecenter = {
+                recenterTrigger += 1
+                mapToolsExpanded = false
+            },
+            onSelectBasemap = { bm ->
+                selectedBasemap = bm
+                mapToolsExpanded = false
+            },
+            onOpenFullScreenNav = { fullScreenNavVisible = true },
+        )
 
         // 3. Clean Plan-1 Bottom Sheet (uniform 44dp controls, zero duplicate buttons)
         Surface(
@@ -1047,77 +884,35 @@ fun NavigationScreen(
                                     onUpdateEnd = { plannerEnd = it },
                                 )
                             } else {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    OutlinedTextField(
-                                        value = searchQuery,
-                                        onValueChange = { searchQuery = it },
-                                        modifier = Modifier.weight(1f),
-                                        singleLine = true,
-                                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                                        keyboardActions = KeyboardActions(onSearch = { runSearch() }),
-                                        placeholder = {
-                                            Text(stringResource(R.string.nav_search_placeholder), style = MaterialTheme.typography.bodySmall)
-                                        },
-                                    )
-                                    Button(
-                                        enabled = searchQuery.isNotBlank() && !searching,
-                                        onClick = { runSearch() },
-                                    ) {
-                                        Text(stringResource(if (searching) R.string.nav_search_busy else R.string.nav_search_btn))
-                                    }
-                                }
-                                if (searchResults.isNotEmpty()) {
-                                    searchResults.forEachIndexed { idx, loc ->
-                                        val tgt = NavTarget(loc.name, loc.latitude, loc.longitude)
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .clickable {
-                                                    TargetGuidanceStore.save(context, tgt)
-                                                    searchResults = emptyList()
-                                                    recenterTrigger += 1
-                                                    destStatus = resources.getString(R.string.nav_dest_picked, loc.name)
-                                                    destStatusIsError = false
-                                                }
-                                                .padding(horizontal = 8.dp, vertical = 6.dp),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(loc.name, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
-                                                Text(loc.displaySubtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            }
-                                            Text(stringResource(R.string.nav_dest_select), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                                        }
-                                        if (idx < searchResults.lastIndex) {
-                                            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
-                                        }
-                                    }
-                                }
-                                savedTarget?.let { tgt ->
-                                    SelectedTargetSummaryCard(
-                                        target = tgt,
-                                        currentLatLon = currentLatLon,
-                                        currentSpeedMps = uiState.currentSpeedMps,
-                                        unitSystem = unitSystem,
-                                        routingBusy = routingBusy,
-                                        selectedModeLabel = selectedModeLabel,
-                                        canTrackBack = uiState.gpsLogLivePoints.size >= 2,
-                                        onSaveFavorite = { label ->
-                                            FavoritePlacesStore.addOrUpdate(context, label, tgt.latitude, tgt.longitude)
-                                            destStatus = resources.getString(R.string.nav_fav_saved, label)
-                                            destStatusIsError = false
-                                        },
-                                        onClearTarget = { TargetGuidanceStore.clear(context) },
-                                        onStartRoute = { routeToTarget(tgt) },
-                                        onStartTrackBack = onStartTrackBack,
-                                    )
-                                }
+                                NavigationQuickSearchSection(
+                                    searchQuery = searchQuery,
+                                    searching = searching,
+                                    searchResults = searchResults,
+                                    savedTarget = savedTarget,
+                                    currentLatLon = currentLatLon,
+                                    currentSpeedMps = uiState.currentSpeedMps,
+                                    unitSystem = unitSystem,
+                                    routingBusy = routingBusy,
+                                    selectedModeLabel = selectedModeLabel,
+                                    canTrackBack = uiState.gpsLogLivePoints.size >= 2,
+                                    onSearchQueryChange = { searchQuery = it },
+                                    onRunSearch = { runSearch() },
+                                    onPickSearchResult = { loc, tgt ->
+                                        TargetGuidanceStore.save(context, tgt)
+                                        searchResults = emptyList()
+                                        recenterTrigger += 1
+                                        destStatus = resources.getString(R.string.nav_dest_picked, loc.name)
+                                        destStatusIsError = false
+                                    },
+                                    onSaveFavorite = { label, tgt ->
+                                        FavoritePlacesStore.addOrUpdate(context, label, tgt.latitude, tgt.longitude)
+                                        destStatus = resources.getString(R.string.nav_fav_saved, label)
+                                        destStatusIsError = false
+                                    },
+                                    onClearTarget = { TargetGuidanceStore.clear(context) },
+                                    onStartRoute = { routeToTarget(it) },
+                                    onStartTrackBack = onStartTrackBack,
+                                )
                             }
 
                             if (hasRoute) {
@@ -1173,95 +968,60 @@ fun NavigationScreen(
         }
     }
 
-    if (offlinePoiPickerVisible) {
-        com.gogogo.appgo.ui.common.OfflinePoiPickerDialog(
-            currentLatLon = currentLatLon,
-            currentAltMeters = if (uiState.hasAltitudeData) uiState.currentAltitude else null,
-            unitSystem = unitSystem,
-            onSelectTarget = { tgt ->
-                if (plannerMode) {
-                    if (!plannerLoopEnabled && plannerEnd == null) plannerEnd = tgt
-                    else if (plannerVias.size < 5) plannerVias = plannerVias + tgt
-                    else if (!plannerLoopEnabled) plannerEnd = tgt
-                } else {
-                    TargetGuidanceStore.save(context, tgt)
-                }
-                offlinePoiPickerVisible = false
-                sheetExpanded = true
-                recenterTrigger += 1
-                destStatus = resources.getString(R.string.nav_dest_picked, tgt.name)
-                destStatusIsError = false
-            },
-            onDismiss = { offlinePoiPickerVisible = false },
-        )
-    }
-
-    if (fullScreenNavVisible) {
-        NavigationFullScreenHud(
-            uiState = uiState,
-            basemap = selectedBasemap,
-            profile = selectedProfile,
-            headingUpEnabled = headingUpEnabled,
-            autoZoomEnabled = autoZoomEnabled,
-            savedTarget = savedTarget,
-            onToggleHeadingUp = { headingUpEnabled = !headingUpEnabled },
-            onToggleAutoZoom = { autoZoomEnabled = !autoZoomEnabled },
-            onToggleVoiceMilestones = onToggleVoiceMilestones,
-            onSwitchProfile = { next -> switchTransportProfile(next, inPlace = true) },
-            onOpenCompass = { compassDialogVisible = true },
-            onOpenSosDialog = onOpenSosDialog,
-            onStopNavigation = { clearRouteAndRoutingState() },
-            onDismiss = {
-                fullScreenNavVisible = false
-                targetPickEnabled = false
-                activePlannerPickSlot = null
-            },
-        )
-    }
-
-    if (compassDialogVisible) {
-        NavCompassFullScreenDialog(
-            uiState = uiState,
-            onClearReferenceRoute = { clearRouteAndRoutingState() },
-            onDismiss = { compassDialogVisible = false },
-        )
-    }
-
-    if (favoritesSheetVisible) {
-        FavoritePlacesSheetDialog(
-            favorites = favorites,
-            onOpenOfflinePois = {
-                favoritesSheetVisible = false
-                offlinePoiPickerVisible = true
-            },
-            onPick = { fav ->
-                val tgt = NavTarget(fav.name, fav.latitude, fav.longitude)
-                if (plannerMode) {
-                    if (!plannerLoopEnabled && plannerEnd == null) plannerEnd = tgt
-                    else if (plannerVias.size < 5) plannerVias = plannerVias + tgt
-                    else if (!plannerLoopEnabled) plannerEnd = tgt
-                } else {
-                    TargetGuidanceStore.save(context, tgt)
-                }
-                favoritesSheetVisible = false
-                sheetExpanded = true
-                recenterTrigger += 1
-                destStatus = resources.getString(R.string.nav_dest_picked, fav.name)
-                destStatusIsError = false
-            },
-            onEdit = { fav ->
-                favoritesSheetVisible = false
-                editingFavorite = fav
-            },
-            onDismiss = { favoritesSheetVisible = false },
-        )
-    }
-
-    editingFavorite?.let { fav ->
-        FavoritePlaceEditDialog(
-            context = context,
-            fav = fav,
-            onDismiss = { editingFavorite = null },
-        )
-    }
+    NavigationScreenModals(
+        context = context,
+        uiState = uiState,
+        currentLatLon = currentLatLon,
+        unitSystem = unitSystem,
+        selectedBasemap = selectedBasemap,
+        selectedProfile = selectedProfile,
+        headingUpEnabled = headingUpEnabled,
+        autoZoomEnabled = autoZoomEnabled,
+        savedTarget = savedTarget,
+        favorites = favorites,
+        offlinePoiPickerVisible = offlinePoiPickerVisible,
+        fullScreenNavVisible = fullScreenNavVisible,
+        compassDialogVisible = compassDialogVisible,
+        favoritesSheetVisible = favoritesSheetVisible,
+        editingFavorite = editingFavorite,
+        onSelectPoiOrFavorite = { tgt ->
+            if (plannerMode) {
+                if (!plannerLoopEnabled && plannerEnd == null) plannerEnd = tgt
+                else if (plannerVias.size < 5) plannerVias = plannerVias + tgt
+                else if (!plannerLoopEnabled) plannerEnd = tgt
+            } else {
+                TargetGuidanceStore.save(context, tgt)
+            }
+            offlinePoiPickerVisible = false
+            favoritesSheetVisible = false
+            sheetExpanded = true
+            recenterTrigger += 1
+            destStatus = resources.getString(R.string.nav_dest_picked, tgt.name)
+            destStatusIsError = false
+        },
+        onToggleHeadingUp = { headingUpEnabled = !headingUpEnabled },
+        onToggleAutoZoom = { autoZoomEnabled = !autoZoomEnabled },
+        onToggleVoiceMilestones = onToggleVoiceMilestones,
+        onSwitchProfile = { next -> switchTransportProfile(next, inPlace = true) },
+        onOpenCompass = { compassDialogVisible = true },
+        onOpenSosDialog = onOpenSosDialog,
+        onStopNavigation = { clearRouteAndRoutingState() },
+        onDismissFullScreenNav = {
+            fullScreenNavVisible = false
+            targetPickEnabled = false
+            activePlannerPickSlot = null
+        },
+        onDismissCompass = { compassDialogVisible = false },
+        onDismissOfflinePoi = { offlinePoiPickerVisible = false },
+        onOpenOfflinePoisFromFavs = {
+            favoritesSheetVisible = false
+            offlinePoiPickerVisible = true
+        },
+        onEditFavorite = { fav ->
+            favoritesSheetVisible = false
+            editingFavorite = fav
+        },
+        onDismissFavorites = { favoritesSheetVisible = false },
+        onDismissEditingFavorite = { editingFavorite = null },
+    )
 }

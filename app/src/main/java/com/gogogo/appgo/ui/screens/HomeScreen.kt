@@ -650,276 +650,33 @@ fun HomeScreen(
                         }
 
                         // Collapsible GPX track naming + presets card
-                        CollapsibleSectionCard(
-                            title = stringResource(R.string.rec_naming_title),
-                            subtitle = stringResource(R.string.rec_saves_as, previewName),
-                            expanded = namingDrawerExpanded,
-                            onToggle = { namingDrawerExpanded = !namingDrawerExpanded },
-                        ) {
-                            OutlinedTextField(
-                                value = uiState.gpsLogFileName,
-                                onValueChange = onFileNameChange,
-                                modifier = Modifier.fillMaxWidth(),
-                                singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
-                                label = { Text(stringResource(R.string.record_gpx_name_label)) },
-                                placeholder = { Text(previewName.removeSuffix(".gpx")) },
-                            )
-                            Text(
-                                stringResource(R.string.rec_templates_hint),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                GpxNameTemplate.entries.forEach { tpl ->
-                                    val tplDisplay = when (tpl) {
-                                        GpxNameTemplate.DATE -> stringResource(R.string.tmpl_date)
-                                        GpxNameTemplate.DATE_TIME -> stringResource(R.string.tmpl_date_time)
-                                        GpxNameTemplate.LOCATION -> stringResource(R.string.tmpl_location)
-                                        GpxNameTemplate.DATE_LOCATION -> stringResource(R.string.tmpl_date_location)
-                                    }
-                                    AssistChip(
-                                        onClick = {
-                                            selectedTemplate = tpl
-                                            settingsPrefs.edit { putString("last_gpx_name_template", tpl.name) }
-                                            val now = LocalDateTime.now()
-                                            onDateTimeChange(now)
-                                            onFileNameChange(
-                                                GpxNamePreset.build(
-                                                    template = tpl,
-                                                    dateTime = now,
-                                                    addressText = uiState.currentAddressText,
-                                                    activityTag = selectedActivity,
-                                                    fallbackLat = uiState.currentLatitude,
-                                                    fallbackLon = uiState.currentLongitude,
-                                                )
-                                            )
-                                        },
-                                        label = { Text(tplDisplay) },
-                                        border = if (selectedTemplate == tpl) {
-                                            BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
-                                        } else AssistChipDefaults.assistChipBorder(enabled = true),
-                                    )
-                                }
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                GpxNamePreset.ACTIVITY_TAGS.forEach { tag ->
-                                    val tagDisplay = when (tag) {
-                                        "徒步" -> stringResource(R.string.act_hike)
-                                        "跑步" -> stringResource(R.string.act_run)
-                                        "骑行" -> stringResource(R.string.act_bike)
-                                        "越野" -> stringResource(R.string.act_trail)
-                                        "攀登" -> stringResource(R.string.act_climb)
-                                        "露营" -> stringResource(R.string.act_camp)
-                                        else -> tag
-                                    }
-                                    AssistChip(
-                                        onClick = {
-                                            selectedActivity = tag
-                                            onFileNameChange(
-                                                GpxNamePreset.build(
-                                                    template = selectedTemplate,
-                                                    dateTime = uiState.gpsLogDateTime,
-                                                    addressText = uiState.currentAddressText,
-                                                    activityTag = tag,
-                                                    fallbackLat = uiState.currentLatitude,
-                                                    fallbackLon = uiState.currentLongitude,
-                                                )
-                                            )
-                                        },
-                                        label = { Text(tagDisplay) },
-                                        border = if (selectedActivity == tag) {
-                                            BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
-                                        } else AssistChipDefaults.assistChipBorder(enabled = true),
-                                    )
-                                }
-                            }
-                            if (uiState.savedGpxPresets.isNotEmpty()) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    uiState.savedGpxPresets.forEach { preset ->
-                                        AssistChip(
-                                            onClick = {
-                                                customTokens = preset.tokens
-                                                applyTokens(preset.tokens)
-                                            },
-                                            label = { Text("★ ${preset.name}") },
-                                            border = AssistChipDefaults.assistChipBorder(enabled = true),
-                                        )
-                                    }
-                                }
-                            }
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { builderExpanded = !builderExpanded }
-                                    .padding(vertical = 2.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    stringResource(R.string.rec_custom_tokens, customTokens.joinToString(" + ") { it.displayLabel() }),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.weight(1f),
-                                    maxLines = 1,
-                                )
-                                Text(
-                                    stringResource(if (builderExpanded) R.string.rec_hide else R.string.rec_edit),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                            AnimatedVisibility(visible = builderExpanded) {
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = MaterialTheme.colorScheme.surfaceContainer,
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(10.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .horizontalScroll(rememberScrollState()),
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        ) {
-                                            customTokens.forEachIndexed { idx, tok ->
-                                                AssistChip(
-                                                    onClick = {
-                                                        val next = customTokens.filterIndexed { i, _ -> i != idx }
-                                                        customTokens = next
-                                                        applyTokens(next)
-                                                    },
-                                                    label = { Text("${tok.displayLabel()} ×") },
-                                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
-                                                )
-                                            }
-                                        }
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .horizontalScroll(rememberScrollState()),
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        ) {
-                                            listOf(
-                                                GpxNameTokenType.DATE,
-                                                GpxNameTokenType.TIME,
-                                                GpxNameTokenType.LOCATION,
-                                                GpxNameTokenType.ACTIVITY,
-                                                GpxNameTokenType.ALTITUDE,
-                                            ).forEach { type ->
-                                                AssistChip(
-                                                    onClick = {
-                                                        val next = customTokens + GpxNameToken(type)
-                                                        customTokens = next
-                                                        applyTokens(next)
-                                                    },
-                                                    label = { Text("+ ${type.label}") },
-                                                    border = AssistChipDefaults.assistChipBorder(enabled = true),
-                                                )
-                                            }
-                                            AssistChip(
-                                                onClick = {
-                                                    customLiteralDialogVisible = true
-                                                },
-                                                label = { Text(stringResource(R.string.rec_add_custom_word)) },
-                                                border = AssistChipDefaults.assistChipBorder(enabled = true),
-                                            )
-                                        }
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            Button(
-                                                modifier = Modifier.weight(1f),
-                                                enabled = customTokens.isNotEmpty(),
-                                                onClick = { applyTokens(customTokens) },
-                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                            ) { Text(stringResource(R.string.rec_apply_tokens)) }
-                                            OutlinedButton(
-                                                modifier = Modifier.weight(1f),
-                                                enabled = customTokens.isNotEmpty(),
-                                                onClick = {
-                                                    savePresetDialogVisible = true
-                                                },
-                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                            ) { Text(stringResource(R.string.rec_save_preset)) }
-                                        }
-                                        if (uiState.savedGpxPresets.isNotEmpty()) {
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .horizontalScroll(rememberScrollState()),
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            ) {
-                                                uiState.savedGpxPresets.forEach { preset ->
-                                                    AssistChip(
-                                                        onClick = { onDeleteCustomPreset(preset.name) },
-                                                        label = { Text(stringResource(R.string.rec_delete_preset_chip, preset.name)) },
-                                                        border = AssistChipDefaults.assistChipBorder(enabled = true),
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { timeDrawerExpanded = !timeDrawerExpanded }
-                                    .padding(vertical = 2.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    stringResource(R.string.rec_timestamp, uiState.gpsLogDateTime.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Text(
-                                    stringResource(if (timeDrawerExpanded) R.string.rec_hide else R.string.rec_more),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                            AnimatedVisibility(visible = timeDrawerExpanded) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    OutlinedButton(
-                                        modifier = Modifier.weight(1f),
-                                        onClick = { onDateTimeChange(LocalDateTime.now()) },
-                                    ) { Text(stringResource(R.string.rec_refresh_time)) }
-                                    OutlinedButton(
-                                        modifier = Modifier.weight(1f),
-                                        onClick = onCreateFile,
-                                    ) { Text(stringResource(R.string.rec_precreate_file)) }
-                                }
-                            }
-                        }
+                        com.gogogo.appgo.ui.screens.record.RecordNamingPresetCard(
+                            uiState = uiState,
+                            previewName = previewName,
+                            settingsPrefs = settingsPrefs,
+                            namingDrawerExpanded = namingDrawerExpanded,
+                            onToggleNamingDrawer = { namingDrawerExpanded = !namingDrawerExpanded },
+                            builderExpanded = builderExpanded,
+                            onToggleBuilder = { builderExpanded = !builderExpanded },
+                            timeDrawerExpanded = timeDrawerExpanded,
+                            onToggleTimeDrawer = { timeDrawerExpanded = !timeDrawerExpanded },
+                            selectedTemplate = selectedTemplate,
+                            onSelectTemplate = { selectedTemplate = it },
+                            selectedActivity = selectedActivity,
+                            onSelectActivity = { selectedActivity = it },
+                            customTokens = customTokens,
+                            onCustomTokensChange = { customTokens = it },
+                            onApplyTokens = { applyTokens(it) },
+                            onOpenCustomLiteralDialog = { customLiteralDialogVisible = true },
+                            onOpenSavePresetDialog = { savePresetDialogVisible = true },
+                            onFileNameChange = onFileNameChange,
+                            onDateTimeChange = onDateTimeChange,
+                            onCreateFile = onCreateFile,
+                            onDeleteCustomPreset = onDeleteCustomPreset,
+                        )
 
                         if (uiState.referenceRouteFileName != null) {
-                            ReferenceRouteDrawer(
+                            com.gogogo.appgo.ui.screens.record.ReferenceRouteDrawer(
                                 uiState = uiState,
                                 expanded = refDrawerExpanded,
                                 onToggle = { refDrawerExpanded = !refDrawerExpanded },

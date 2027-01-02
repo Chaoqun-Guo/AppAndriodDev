@@ -54,7 +54,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -179,9 +181,22 @@ fun DataPanelScreen(
         onShowMessage(msg)
     }
 
+    var redNightVision by rememberSaveable { mutableStateOf(false) }
+
     Column(
         modifier = modifier
             .fillMaxSize()
+            .then(
+                if (redNightVision) {
+                    Modifier.drawWithContent {
+                        drawContent()
+                        drawRect(
+                            color = Color(0xFFFF2B2B),
+                            blendMode = BlendMode.Multiply,
+                        )
+                    }
+                } else Modifier,
+            )
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -229,19 +244,39 @@ fun DataPanelScreen(
                     }
                 }
             }
-            OutlinedButton(
-                onClick = onOpenSosDialog,
-                modifier = Modifier.height(com.gogogo.appgo.ui.theme.AppDimensions.CompactButtonHeight),
-                shape = RoundedCornerShape(com.gogogo.appgo.ui.theme.AppRadii.Pill),
-                border = BorderStroke(1.dp, appSemanticColors().danger),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text(
-                    stringResource(R.string.sos_button),
-                    color = appSemanticColors().danger,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                )
+                OutlinedButton(
+                    onClick = { redNightVision = !redNightVision },
+                    modifier = Modifier.height(com.gogogo.appgo.ui.theme.AppDimensions.CompactButtonHeight),
+                    shape = RoundedCornerShape(com.gogogo.appgo.ui.theme.AppRadii.Pill),
+                    border = if (redNightVision) BorderStroke(1.5.dp, Color.Black)
+                    else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                ) {
+                    Text(
+                        stringResource(if (redNightVision) R.string.panel_night_vision_on else R.string.panel_night_vision_off),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (redNightVision) FontWeight.Bold else FontWeight.Medium,
+                        color = if (redNightVision) Color.Black else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                OutlinedButton(
+                    onClick = onOpenSosDialog,
+                    modifier = Modifier.height(com.gogogo.appgo.ui.theme.AppDimensions.CompactButtonHeight),
+                    shape = RoundedCornerShape(com.gogogo.appgo.ui.theme.AppRadii.Pill),
+                    border = BorderStroke(1.dp, if (redNightVision) Color.Black else appSemanticColors().danger),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                ) {
+                    Text(
+                        stringResource(R.string.sos_button),
+                        color = if (redNightVision) Color.Black else appSemanticColors().danger,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
             }
         }
 
@@ -376,7 +411,15 @@ fun DataPanelScreen(
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center,
                         ) {
-                            if (currentLatLon != null) {
+                            if (redNightVision) {
+                                Text(
+                                    stringResource(R.string.panel_night_map_hint),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.Black,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier.padding(8.dp),
+                                )
+                            } else if (currentLatLon != null) {
                                 MapLibreTrackView(
                                     points = uiState.gpsLogLivePoints,
                                     basemap = mapBasemap,
@@ -441,123 +484,17 @@ fun DataPanelScreen(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                 // Merged compact telemetry summary strip + expandable coordinate grid inside Hero Card
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { locationDetailsExpanded = !locationDetailsExpanded }
-                        .padding(vertical = 2.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val displayPressureHpa = uiState.currentPressureHpa ?: uiState.weather.pressureHpa
-                    val pressureLabel = displayPressureHpa?.let { "${"%.1f".format(it)} hPa" } ?: "--"
-                    val isImpHero = uiState.settings.unitSystem == com.gogogo.appgo.model.UnitSystem.IMPERIAL
-                    val speedPressureText = if (isImpHero) {
-                        "Speed ${"%.1f".format(uiState.currentSpeedMps * 2.23694)} mph · $pressureLabel"
-                    } else {
-                        stringResource(
-                            R.string.panel_speed_pressure,
-                            "%.1f".format(uiState.currentSpeedMps * 3.6),
-                            pressureLabel,
-                        )
-                    }
-                    Text(
-                        text = speedPressureText,
-                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text = stringResource(if (locationDetailsExpanded) R.string.panel_grid_hide else R.string.panel_grid_show),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-
-                AnimatedVisibility(
-                    visible = locationDetailsExpanded,
-                    enter = expandVertically() + fadeIn(),
-                    exit = shrinkVertically() + fadeOut(),
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        LocationRowCell(
-                            label = stringResource(R.string.panel_coord_dd),
-                            value = currentLatLon?.let { "${"%.6f".format(it.first)}, ${"%.6f".format(it.second)}" } ?: "--",
-                        )
-                        LocationRowCell(label = stringResource(R.string.panel_coord_dms), value = dmsText)
-                        LocationRowCell(label = stringResource(R.string.panel_coord_utm), value = utmText)
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            val isImpSpeed = uiState.settings.unitSystem == com.gogogo.appgo.model.UnitSystem.IMPERIAL
-                            CompactInfoBox(
-                                modifier = Modifier.weight(1f),
-                                label = stringResource(R.string.panel_ground_speed),
-                                value = if (isImpSpeed) "${"%.1f".format(uiState.currentSpeedMps * 2.23694)} mph"
-                                else "${"%.1f".format(uiState.currentSpeedMps * 3.6)} km/h",
-                                sub = com.gogogo.appgo.ui.common.formatMps(uiState.currentSpeedMps, uiState.settings.unitSystem),
-                            )
-                            CompactInfoBox(
-                                modifier = Modifier.weight(1f),
-                                label = stringResource(R.string.panel_accuracy_lbl),
-                                value = uiState.locationAccuracyMeters?.let { "±${"%.0f".format(it)} m" } ?: "--",
-                                sub = if (uiState.hasLocationFix) "WGS-84" else stringResource(R.string.panel_accuracy_wait),
-                            )
-                            CompactInfoBox(
-                                modifier = Modifier.weight(1f),
-                                label = stringResource(R.string.panel_baro_ref),
-                                value = (uiState.currentPressureHpa ?: uiState.weather.pressureHpa)?.let { "${"%.1f".format(it)} hPa" } ?: "--",
-                                sub = localizedAltSource,
-                            )
-                        }
-                        if (currentLatLon != null) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                val compact = PaddingValues(horizontal = 6.dp, vertical = 4.dp)
-                                OutlinedButton(
-                                    modifier = Modifier.weight(1f),
-                                    contentPadding = compact,
-                                    onClick = {
-                                        copyText(resources.getString(R.string.panel_copy_dd), "${"%.6f".format(currentLatLon.first)}, ${"%.6f".format(currentLatLon.second)}")
-                                    },
-                                ) { Text("DD", style = MaterialTheme.typography.labelMedium) }
-                                OutlinedButton(
-                                    modifier = Modifier.weight(1f),
-                                    contentPadding = compact,
-                                    onClick = { copyText(resources.getString(R.string.panel_copy_dms), dmsText) },
-                                ) { Text("DMS", style = MaterialTheme.typography.labelMedium) }
-                                OutlinedButton(
-                                    modifier = Modifier.weight(1f),
-                                    contentPadding = compact,
-                                    onClick = { copyText(resources.getString(R.string.panel_copy_utm), utmText) },
-                                ) { Text("UTM", style = MaterialTheme.typography.labelMedium) }
-                                OutlinedButton(
-                                    modifier = Modifier.weight(1f),
-                                    contentPadding = compact,
-                                    onClick = {
-                                        val osm = "https://www.openstreetmap.org/?mlat=${"%.6f".format(currentLatLon.first)}&mlon=${"%.6f".format(currentLatLon.second)}#map=15/${"%.5f".format(currentLatLon.first)}/${"%.5f".format(currentLatLon.second)}"
-                                        val altText = com.gogogo.appgo.ui.common.formatAltitude(uiState.currentAltitude, uiState.settings.unitSystem)
-                                        copyText(
-                                            resources.getString(R.string.panel_copy_sos_label),
-                                            "${uiState.currentAddressText}\nWGS-84: ${"%.6f".format(currentLatLon.first)}, ${"%.6f".format(currentLatLon.second)}\nUTM: $utmText\nAlt: $altText\n$osm",
-                                        )
-                                    },
-                                ) { Text(stringResource(R.string.panel_copy_sos_btn), style = MaterialTheme.typography.labelMedium) }
-                            }
-                        }
-                        if (copiedNotice.isNotBlank()) {
-                            Text(
-                                copiedNotice,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    }
-                }
+                com.gogogo.appgo.ui.screens.panel.DataPanelCoordinateStrip(
+                    uiState = uiState,
+                    currentLatLon = currentLatLon,
+                    dmsText = dmsText,
+                    utmText = utmText,
+                    localizedAltSource = localizedAltSource,
+                    copiedNotice = copiedNotice,
+                    expanded = locationDetailsExpanded,
+                    onToggleExpanded = { locationDetailsExpanded = !locationDetailsExpanded },
+                    onCopy = { label, content -> copyText(label, content) },
+                )
             }
         }
 

@@ -331,54 +331,11 @@ fun RecordingScreen(
 
         // History Totals Overview Card
         if (visibleFiles.isNotEmpty()) {
-            val totalDist = visibleFiles.sumOf { it.totalDistanceMeters }
-            val totalGain = visibleFiles.sumOf { it.totalElevationGainMeters }
-            val totalDur = visibleFiles.sumOf { it.durationSeconds }
-            val emptyTracks = remember(visibleFiles) {
-                visibleFiles.filter { it.totalDistanceMeters <= 1.0 && it.durationSeconds == 0L }
-            }
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-                elevation = CardDefaults.cardElevation(defaultElevation = com.gogogo.appgo.ui.theme.AppDimensions.TonalCard),
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        MetricItem(Modifier.weight(1f), stringResource(R.string.history_stat_count), stringResource(R.string.history_stat_count_val, visibleFiles.size))
-                        MetricItem(Modifier.weight(1f), stringResource(R.string.history_stat_dist), formatDistance(totalDist, uiState.settings.unitSystem))
-                        MetricItem(Modifier.weight(1f), stringResource(R.string.history_stat_gain), formatAltitude(totalGain, uiState.settings.unitSystem))
-                        MetricItem(Modifier.weight(1f), stringResource(R.string.history_stat_dur), if (totalDur > 0L) formatDuration(totalDur) else "--")
-                    }
-                    if (emptyTracks.isNotEmpty()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { cleanEmptyDialogVisible = true }
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.history_empty_tracks_hint, emptyTracks.size),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Text(
-                                text = stringResource(R.string.history_clean_empty_action),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    }
-                }
-            }
+            com.gogogo.appgo.ui.screens.history.HistoryOverviewCard(
+                visibleFiles = visibleFiles,
+                unitSystem = uiState.settings.unitSystem,
+                onOpenCleanEmptyDialog = { cleanEmptyDialogVisible = true },
+            )
 
             com.gogogo.appgo.ui.screens.history.HistoryStatsHubCard(
                 visibleFiles = visibleFiles,
@@ -389,61 +346,18 @@ fun RecordingScreen(
         }
 
         // DRAWER: 导入轨迹文件（支持 GPX / KML / GeoJSON，可选 GCJ-02 纠偏）
-        CollapsibleSectionCard(
-            title = stringResource(R.string.history_import_title),
-            subtitle = stringResource(R.string.history_import_subtitle),
+        com.gogogo.appgo.ui.screens.history.HistoryImportDrawer(
             expanded = importDrawerExpanded,
             onToggle = { importDrawerExpanded = !importDrawerExpanded },
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(stringResource(R.string.history_import_gcj02_title), style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        stringResource(R.string.history_import_gcj02_hint),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Switch(
-                    checked = convertGcj02ToWgs84,
-                    onCheckedChange = { convertGcj02ToWgs84 = it },
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Button(
-                    onClick = { importDocumentLauncher.launch(arrayOf("*/*")) },
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text(stringResource(R.string.history_import_pick_file))
-                }
-                OutlinedButton(onClick = { showPathImport = !showPathImport }) {
-                    Text(stringResource(if (showPathImport) R.string.history_import_hide_path else R.string.history_import_show_path))
-                }
-            }
-            if (showPathImport) {
-                OutlinedTextField(
-                    value = uiState.gpsLogImportPath,
-                    onValueChange = onImportPathChange,
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    label = { Text(stringResource(R.string.hist_local_path)) },
-                    placeholder = { Text("/sdcard/Download/route.gpx") },
-                )
-                OutlinedButton(
-                    onClick = { onImportFile(convertGcj02ToWgs84) },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(stringResource(R.string.history_import_by_path))
-                }
-            }
-        }
+            convertGcj02ToWgs84 = convertGcj02ToWgs84,
+            onToggleGcj02 = { convertGcj02ToWgs84 = it },
+            showPathImport = showPathImport,
+            onTogglePathImport = { showPathImport = !showPathImport },
+            importPath = uiState.gpsLogImportPath,
+            onImportPathChange = onImportPathChange,
+            onPickFile = { importDocumentLauncher.launch(arrayOf("*/*")) },
+            onImportByPath = { onImportFile(convertGcj02ToWgs84) },
+        )
 
         val selectedPrefix = stringResource(R.string.th_selected_prefix)
         if (uiState.historyStatus.isNotBlank() && !uiState.historyStatus.startsWith(selectedPrefix)) {

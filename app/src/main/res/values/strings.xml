@@ -1544,4 +1544,9 @@
     <string name="gear_mileage_meta">%1$s · 剩 %2$s km</string>
     <string name="gear_mileage_reset_btn">重置</string>
     <string name="gear_mileage_near_warn">临近保养里程，请留意检查磨损状态。</string>
+    <string name="wpt_set_target_btn">设为目标</string>
+    <string name="wpt_set_target_toast">已将「%1$s」设为罗盘直航目标</string>
+    <string name="panel_night_vision_off">红光</string>
+    <string name="panel_night_vision_on">红光 · 开</string>
+    <string name="panel_night_map_hint">红光护眼中\n点击打开地图</string>
 </resources>
