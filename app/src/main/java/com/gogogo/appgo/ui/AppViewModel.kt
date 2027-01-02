@@ -454,7 +454,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     hasAltitudeData = true,
                     altitudeSourceLabel = label,
                     currentPressureHpa = pressure,
-                    barometricTrend = if (trendChanged) BarometricTrendAnalyzer.analyze(baroSamples, nowMs) else it.barometricTrend,
+                    barometricTrend = if (trendChanged) {
+                        BarometricTrendAnalyzer.analyze(
+                            baroSamples,
+                            nowMs,
+                            sensitivity = com.gogogo.appgo.data.BarometricCalibrationStore.loadSensitivity(getApplication()),
+                        )
+                    } else it.barometricTrend,
                 )
             }
             refreshWeatherSnapshot()
@@ -476,7 +482,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
         val savedPresets = GpxNamePreset.decodePresets(prefs.getString("saved_gpx_presets", null))
         val cachedCurrentWx = weatherCacheStore.loadCurrent()
-        val initialTrend = BarometricTrendAnalyzer.analyze(baroSamples)
+        val initialTrend = BarometricTrendAnalyzer.analyze(
+            baroSamples,
+            sensitivity = com.gogogo.appgo.data.BarometricCalibrationStore.loadSensitivity(getApplication()),
+        )
         val savedWebDav = com.gogogo.appgo.data.WebDavConfigStore.load(application)
         _uiState.update {
             it.copy(

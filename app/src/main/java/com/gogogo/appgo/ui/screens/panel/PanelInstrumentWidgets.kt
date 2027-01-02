@@ -435,6 +435,82 @@ internal fun BarometerTrendSectionCard(
                     )
                 }
             }
+
+            // Storm alert sensitivity & CSV export controls
+            var stormSensitivity by remember {
+                mutableStateOf(com.gogogo.appgo.data.BarometricCalibrationStore.loadSensitivity(context))
+            }
+            val baroCsvLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+                contract = androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/csv"),
+            ) { uri ->
+                if (uri != null) {
+                    runCatching {
+                        val bytes = com.gogogo.appgo.data.BaroCsvExporter.toCsv(trend.samples).toByteArray(Charsets.UTF_8)
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            out.write(bytes)
+                            out.flush()
+                        } ?: error("Write failed")
+                    }.onSuccess {
+                        android.widget.Toast.makeText(
+                            context,
+                            resources.getString(R.string.baro_csv_ok, trend.samples.size),
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                    }.onFailure { err ->
+                        android.widget.Toast.makeText(
+                            context,
+                            resources.getString(R.string.baro_csv_fail, err.message ?: ""),
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        stringResource(R.string.baro_sens_lbl),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    com.gogogo.appgo.domain.safety.BaroStormSensitivity.entries.forEach { s ->
+                        val active = stormSensitivity == s
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                            modifier = Modifier.clickable {
+                                stormSensitivity = s
+                                com.gogogo.appgo.data.BarometricCalibrationStore.saveSensitivity(context, s)
+                            },
+                        ) {
+                            Text(
+                                text = s.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                                color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                            )
+                        }
+                    }
+                }
+                if (trend.samples.isNotEmpty()) {
+                    Text(
+                        text = stringResource(R.string.baro_csv_export_btn),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .clickable { baroCsvLauncher.launch("appgo_barometer_${System.currentTimeMillis()}.csv") }
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                    )
+                }
+            }
         }
     }
 

@@ -162,6 +162,7 @@ internal fun GpxTrackDetailView(
     var elevationExpanded by rememberSaveable { mutableStateOf(false) }
     var splitsExpanded by rememberSaveable { mutableStateOf(false) }
     var waypointsExpanded by rememberSaveable { mutableStateOf(false) }
+    var departureWindowExpanded by rememberSaveable { mutableStateOf(false) }
     var corridorPickerVisible by remember { mutableStateOf(false) }
     var cursorProgress by remember { mutableFloatStateOf(0f) }
     var cursorActive by remember { mutableStateOf(false) }
@@ -484,6 +485,18 @@ internal fun GpxTrackDetailView(
             sunsetTimeText = sunsetTimeText,
             expanded = hikePlanExpanded,
             onToggle = { hikePlanExpanded = !hikePlanExpanded },
+        )
+
+        com.gogogo.appgo.ui.screens.history.DepartureWindowCard(
+            distanceMeters = detail.totalDistanceMeters,
+            elevationGainMeters = detail.elevationGainMeters,
+            minElevationMeters = detail.minElevationMeters,
+            maxElevationMeters = detail.maxElevationMeters,
+            ambientTempC = ambientTempC,
+            sunsetTimeText = sunsetTimeText,
+            unitSystem = unitSystem,
+            expanded = departureWindowExpanded,
+            onToggleExpanded = { departureWindowExpanded = !departureWindowExpanded },
         )
 
         com.gogogo.appgo.ui.screens.history.RouteCheckpointCard(

@@ -7,6 +7,16 @@ data class BaroSample(
     val pressureHpa: Float,
 )
 
+enum class BaroStormSensitivity(
+    val stormDropHpa: Float,
+    val warnDropHpa: Float,
+    val label: String,
+) {
+    HIGH(stormDropHpa = 3.0f, warnDropHpa = 1.5f, label = "3 hPa"),
+    STANDARD(stormDropHpa = 4.0f, warnDropHpa = 2.0f, label = "4 hPa"),
+    CONSERVATIVE(stormDropHpa = 6.0f, warnDropHpa = 3.0f, label = "6 hPa"),
+}
+
 enum class BaroTrendLevel {
     COLLECTING,
     STABLE,
@@ -50,7 +60,11 @@ object BarometricTrendAnalyzer {
         return trimmed + BaroSample(timestampMillis, pressureHpa)
     }
 
-    fun analyze(samples: List<BaroSample>, nowMillis: Long = samples.lastOrNull()?.timestampMillis ?: 0L): BarometricTrend {
+    fun analyze(
+        samples: List<BaroSample>,
+        nowMillis: Long = samples.lastOrNull()?.timestampMillis ?: 0L,
+        sensitivity: BaroStormSensitivity = BaroStormSensitivity.STANDARD,
+    ): BarometricTrend {
         if (samples.size < 2) {
             return BarometricTrend(samples = samples)
         }
@@ -73,12 +87,12 @@ object BarometricTrendAnalyzer {
         }
 
         val (level, label, advice) = when {
-            normalized3hDelta <= -4.0f -> Triple(
+            normalized3hDelta <= -sensitivity.stormDropHpa -> Triple(
                 BaroTrendLevel.STORM_ALERT,
                 "气压骤降",
                 "约 ${spanMinutes} 分钟下降 ${"%.1f".format(abs(delta))} hPa，警惕强风雷暴或急剧降温，建议评估下撤或避险",
             )
-            normalized3hDelta <= -2.0f -> Triple(
+            normalized3hDelta <= -sensitivity.warnDropHpa -> Triple(
                 BaroTrendLevel.FALLING_WARN,
                 "气压下降",
                 "约 ${spanMinutes} 分钟下降 ${"%.1f".format(abs(delta))} hPa，天气可能转坏，请留意云层与风速变化",

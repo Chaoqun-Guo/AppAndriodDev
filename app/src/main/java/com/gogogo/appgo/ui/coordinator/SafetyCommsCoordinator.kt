@@ -189,8 +189,13 @@ class SafetyCommsCoordinator(
         }
         restoredConfigs["baro_cal.json"]?.let { raw ->
             runCatching {
-                val qnh = JSONObject(raw).optDouble("qnh_hpa", Double.NaN)
+                val o = JSONObject(raw)
+                val qnh = o.optDouble("qnh_hpa", Double.NaN)
                 if (qnh.isFinite()) com.gogogo.appgo.data.BarometricCalibrationStore.saveQnh(app, qnh)
+                val sensName = o.optString("storm_sensitivity", "")
+                com.gogogo.appgo.domain.safety.BaroStormSensitivity.entries
+                    .firstOrNull { it.name == sensName }
+                    ?.let { com.gogogo.appgo.data.BarometricCalibrationStore.saveSensitivity(app, it) }
             }
         }
         restoredConfigs["nav_target.json"]?.let { raw ->
@@ -222,6 +227,28 @@ class SafetyCommsCoordinator(
         }
         restoredConfigs["favorite_places.json"]?.let { raw ->
             runCatching { com.gogogo.appgo.data.FavoritePlacesStore.replaceAllFromJson(app, raw) }
+        }
+        restoredConfigs["trip_journal.json"]?.let { raw ->
+            runCatching {
+                if (raw.isNotBlank()) {
+                    app.getSharedPreferences("appgo_trip_journal", Context.MODE_PRIVATE).edit {
+                        putString("entries_json", raw)
+                    }
+                }
+            }
+        }
+        restoredConfigs["hr_alert_prefs.json"]?.let { raw ->
+            runCatching {
+                val o = JSONObject(raw)
+                app.getSharedPreferences("appgo_hr_alert_prefs", Context.MODE_PRIVATE).edit {
+                    putBoolean("enabled", o.optBoolean("enabled", false))
+                    putInt(
+                        "ceiling_bpm",
+                        o.optInt("ceiling_bpm", com.gogogo.appgo.domain.sensor.HeartRateAlertEvaluator.DEFAULT_MAX_BPM)
+                            .coerceIn(100, 220),
+                    )
+                }
+            }
         }
         restoredConfigs["map_ui_prefs.json"]?.let { raw ->
             runCatching {

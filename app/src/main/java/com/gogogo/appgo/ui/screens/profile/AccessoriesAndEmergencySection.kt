@@ -1,6 +1,7 @@
 package com.gogogo.appgo.ui.screens.profile
 
 import android.util.Patterns
+import androidx.core.content.edit
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -113,6 +114,78 @@ internal fun AccessoriesSection(
                             color = sem.danger,
                         )
                     }
+                }
+            }
+            // High heart-rate ceiling alert config (persisted locally)
+            val hrCtx = androidx.compose.ui.platform.LocalContext.current
+            val hrPrefs = remember(hrCtx) { hrCtx.getSharedPreferences("appgo_hr_alert_prefs", android.content.Context.MODE_PRIVATE) }
+            var hrAlertEnabled by remember { mutableStateOf(hrPrefs.getBoolean("enabled", false)) }
+            var hrCeiling by remember { mutableStateOf(hrPrefs.getInt("ceiling_bpm", com.gogogo.appgo.domain.sensor.HeartRateAlertEvaluator.DEFAULT_MAX_BPM)) }
+            var lastHrAlertMs by remember { mutableStateOf(0L) }
+            androidx.compose.runtime.LaunchedEffect(bleState.heartRateBpm, hrAlertEnabled, hrCeiling) {
+                val now = System.currentTimeMillis()
+                if (com.gogogo.appgo.domain.sensor.HeartRateAlertEvaluator.shouldTriggerAlert(
+                        currentBpm = bleState.heartRateBpm,
+                        nowMillis = now,
+                        enabled = hrAlertEnabled,
+                        ceilingBpm = hrCeiling,
+                        lastAlertMillis = lastHrAlertMs,
+                    )
+                ) {
+                    lastHrAlertMs = now
+                    val vib = hrCtx.getSystemService(android.os.Vibrator::class.java)
+                    vib?.vibrate(android.os.VibrationEffect.createOneShot(350L, android.os.VibrationEffect.DEFAULT_AMPLITUDE))
+                }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(stringResource(R.string.hr_alert_title), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.hr_alert_subtitle, hrCeiling), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(
+                    checked = hrAlertEnabled,
+                    onCheckedChange = {
+                        hrAlertEnabled = it
+                        hrPrefs.edit { putBoolean("enabled", it) }
+                    },
+                )
+            }
+            if (hrAlertEnabled) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    listOf(150, 165, 175, 185).forEach { bpm ->
+                        val active = hrCeiling == bpm
+                        OutlinedButton(
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+                            onClick = {
+                                hrCeiling = bpm
+                                hrPrefs.edit { putInt("ceiling_bpm", bpm) }
+                            },
+                        ) {
+                            Text(
+                                "$bpm",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                                color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                if (bleState.heartRateBpm != null && bleState.heartRateBpm >= hrCeiling) {
+                    Text(
+                        stringResource(R.string.hr_alert_active_banner, bleState.heartRateBpm, hrCeiling),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = sem.danger,
+                    )
                 }
             }
             if (bleState.discoveredDevices.isNotEmpty()) {

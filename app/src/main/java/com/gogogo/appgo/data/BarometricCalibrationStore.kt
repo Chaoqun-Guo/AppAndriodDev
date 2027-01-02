@@ -15,6 +15,25 @@ import kotlinx.coroutines.flow.asStateFlow
 object BarometricCalibrationStore {
     private const val PREFS_NAME = "appgo_baro_cal"
     private const val KEY_QNH_HPA = "qnh_hpa"
+    private const val KEY_SENSITIVITY = "storm_sensitivity"
+
+    fun loadSensitivity(context: Context): com.gogogo.appgo.domain.safety.BaroStormSensitivity {
+        val raw = context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_SENSITIVITY, null)
+        return com.gogogo.appgo.domain.safety.BaroStormSensitivity.entries
+            .firstOrNull { it.name == raw }
+            ?: com.gogogo.appgo.domain.safety.BaroStormSensitivity.STANDARD
+    }
+
+    fun saveSensitivity(
+        context: Context,
+        sensitivity: com.gogogo.appgo.domain.safety.BaroStormSensitivity,
+    ) {
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit { putString(KEY_SENSITIVITY, sensitivity.name) }
+    }
 
     private val _customQnhFlow = MutableStateFlow<Double?>(null)
     val customQnhFlow: StateFlow<Double?> = _customQnhFlow.asStateFlow()

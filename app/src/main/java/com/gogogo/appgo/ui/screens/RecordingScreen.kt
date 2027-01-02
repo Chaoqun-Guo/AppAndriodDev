@@ -159,6 +159,7 @@ fun RecordingScreen(
     var pendingDeleteFile by remember { mutableStateOf<String?>(null) }
     var cleanEmptyDialogVisible by remember { mutableStateOf(false) }
     var galleryDialogVisible by remember { mutableStateOf(false) }
+    var journalDialogVisible by remember { mutableStateOf(false) }
     var multiSelectMode by rememberSaveable { mutableStateOf(false) }
     var batchSelectedNames by remember { mutableStateOf<Set<String>>(emptySet()) }
     var compareDialogVisible by remember { mutableStateOf(false) }
@@ -316,6 +317,11 @@ fun RecordingScreen(
                 if (uiState.gpsLogDetailLoading) {
                     CircularProgressIndicator(modifier = Modifier.padding(end = 4.dp))
                 }
+                OutlinedButton(
+                    onClick = { journalDialogVisible = true },
+                    shape = RoundedCornerShape(AppRadii.Control),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                ) { Text(stringResource(R.string.journal_btn), style = MaterialTheme.typography.labelLarge) }
                 OutlinedButton(
                     onClick = { galleryDialogVisible = true },
                     shape = RoundedCornerShape(AppRadii.Control),
@@ -959,6 +965,13 @@ fun RecordingScreen(
                     Text(stringResource(R.string.action_cancel))
                 }
             },
+        )
+    }
+
+    if (journalDialogVisible) {
+        com.gogogo.appgo.ui.screens.history.TripJournalDialog(
+            recentTracks = visibleFiles,
+            onDismiss = { journalDialogVisible = false },
         )
     }
 

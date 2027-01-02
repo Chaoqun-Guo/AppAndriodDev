@@ -593,7 +593,11 @@ class GpsRecordingService : Service() {
             getSharedPreferences("appgo_settings", Context.MODE_PRIVATE).edit {
                 putString("baro_history_samples", BarometricTrendAnalyzer.encode(updated))
             }
-            val trend = BarometricTrendAnalyzer.analyze(updated, nowMs)
+            val trend = BarometricTrendAnalyzer.analyze(
+                updated,
+                nowMs,
+                sensitivity = com.gogogo.appgo.data.BarometricCalibrationStore.loadSensitivity(this),
+            )
             if (trend.level == BaroTrendLevel.STORM_ALERT &&
                 nowMs - lastStormAlertNotifyMillis >= STORM_ALERT_COOLDOWN_MS
             ) {

@@ -108,9 +108,12 @@ object BackupExtrasCollector {
         weatherPrefs.getString("favorite_weather_locations_json", null)?.takeIf { it.isNotBlank() }?.let { favRaw ->
             extras["weather_favorites.json"] = favRaw.toByteArray(Charsets.UTF_8)
         }
-        BarometricCalibrationStore.getCustomQnhOrNull(context)?.let { qnh ->
-            extras["baro_cal.json"] = JSONObject().put("qnh_hpa", qnh).toString().toByteArray(Charsets.UTF_8)
-        }
+        val customQnh = BarometricCalibrationStore.getCustomQnhOrNull(context)
+        val stormSens = BarometricCalibrationStore.loadSensitivity(context)
+        extras["baro_cal.json"] = JSONObject().apply {
+            if (customQnh != null) put("qnh_hpa", customQnh)
+            put("storm_sensitivity", stormSens.name)
+        }.toString().toByteArray(Charsets.UTF_8)
         TargetGuidanceStore.get(context)?.let { tgt ->
             extras["nav_target.json"] = JSONObject()
                 .put("name", tgt.name)
@@ -131,6 +134,18 @@ object BackupExtrasCollector {
                 if (gearItemsRaw != null) put("items_json", gearItemsRaw)
                 if (mileageItemsRaw != null) put("mileage_items_json", mileageItemsRaw)
                 put("active_template", gearPrefs.getString("active_template", "DAY_HIKE") ?: "DAY_HIKE")
+            }.toString().toByteArray(Charsets.UTF_8)
+        }
+        val journalRaw = context.getSharedPreferences("appgo_trip_journal", Context.MODE_PRIVATE)
+            .getString("entries_json", null)?.takeIf { it.isNotBlank() }
+        if (journalRaw != null) {
+            extras["trip_journal.json"] = journalRaw.toByteArray(Charsets.UTF_8)
+        }
+        val hrPrefs = context.getSharedPreferences("appgo_hr_alert_prefs", Context.MODE_PRIVATE)
+        if (hrPrefs.contains("enabled") || hrPrefs.contains("ceiling_bpm")) {
+            extras["hr_alert_prefs.json"] = JSONObject().apply {
+                put("enabled", hrPrefs.getBoolean("enabled", false))
+                put("ceiling_bpm", hrPrefs.getInt("ceiling_bpm", com.gogogo.appgo.domain.sensor.HeartRateAlertEvaluator.DEFAULT_MAX_BPM))
             }.toString().toByteArray(Charsets.UTF_8)
         }
         return extras

@@ -681,10 +681,17 @@ fun TrackCompareDialog(
                                     TableHeaderCell(stringResource(R.string.compare_col_max_alt), 72.dp)
                                     TableHeaderCell(stringResource(R.string.compare_col_pace), 74.dp)
                                 }
+                                val maxDistId = remember(visibleTracks) { visibleTracks.maxByOrNull { it.totalDistanceMeters }?.id }
+                                val maxGainId = remember(visibleTracks) { visibleTracks.maxByOrNull { it.elevationGainMeters }?.id }
+                                val fastestPaceId = remember(visibleTracks) {
+                                    visibleTracks.filter { (it.averagePaceSecondsPerKm ?: 0) > 0 }
+                                        .minByOrNull { it.averagePaceSecondsPerKm!! }?.id
+                                }
                                 HorizontalDivider(thickness = 0.5.dp, color = cs.outlineVariant)
                                 tracks.forEachIndexed { idx, track ->
                                     val color = seriesPalette[idx % seriesPalette.size]
                                     val dimmed = track.id in hiddenIds
+                                    val showWin = !dimmed && visibleTracks.size >= 2
                                     Row(
                                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                                         verticalAlignment = Alignment.CenterVertically,
@@ -709,12 +716,28 @@ fun TrackCompareDialog(
                                                 overflow = TextOverflow.Ellipsis,
                                             )
                                         }
-                                        TableValueCell(formatDistance(track.totalDistanceMeters, unitSystem), 74.dp, dimmed)
-                                        TableValueCell("+${formatAltitude(track.elevationGainMeters, unitSystem)}", 68.dp, dimmed)
+                                        TableValueCell(
+                                            text = formatDistance(track.totalDistanceMeters, unitSystem) + if (showWin && track.id == maxDistId) " ★" else "",
+                                            width = 80.dp,
+                                            dimmed = dimmed,
+                                            highlight = showWin && track.id == maxDistId,
+                                        )
+                                        TableValueCell(
+                                            text = "+${formatAltitude(track.elevationGainMeters, unitSystem)}" + if (showWin && track.id == maxGainId) " ★" else "",
+                                            width = 74.dp,
+                                            dimmed = dimmed,
+                                            highlight = showWin && track.id == maxGainId,
+                                        )
                                         TableValueCell("-${formatAltitude(track.elevationLossMeters, unitSystem)}", 68.dp, dimmed)
                                         TableValueCell(formatDuration(track.durationSeconds), 76.dp, dimmed)
                                         TableValueCell(track.maxElevationMeters?.let { formatAltitude(it, unitSystem) } ?: "--", 72.dp, dimmed)
-                                        TableValueCell(track.averagePaceSecondsPerKm?.let { formatPace(it, unitSystem) } ?: "--", 74.dp, dimmed)
+                                        TableValueCell(
+                                            text = (track.averagePaceSecondsPerKm?.let { formatPace(it, unitSystem) } ?: "--") +
+                                                if (showWin && track.id == fastestPaceId) " ★" else "",
+                                            width = 80.dp,
+                                            dimmed = dimmed,
+                                            highlight = showWin && track.id == fastestPaceId,
+                                        )
                                     }
                                 }
                             }
@@ -739,11 +762,21 @@ private fun TableHeaderCell(text: String, width: androidx.compose.ui.unit.Dp) {
 }
 
 @Composable
-private fun TableValueCell(text: String, width: androidx.compose.ui.unit.Dp, dimmed: Boolean) {
+private fun TableValueCell(
+    text: String,
+    width: androidx.compose.ui.unit.Dp,
+    dimmed: Boolean,
+    highlight: Boolean = false,
+) {
     Text(
         text = text,
         style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-        color = if (dimmed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+        fontWeight = if (highlight) FontWeight.Bold else FontWeight.Normal,
+        color = when {
+            dimmed -> MaterialTheme.colorScheme.onSurfaceVariant
+            highlight -> MaterialTheme.colorScheme.primary
+            else -> MaterialTheme.colorScheme.onSurface
+        },
         maxLines = 1,
         modifier = Modifier.width(width),
     )
