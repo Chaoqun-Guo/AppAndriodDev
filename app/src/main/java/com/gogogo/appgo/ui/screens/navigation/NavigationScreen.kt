@@ -34,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -126,6 +127,12 @@ fun NavigationScreen(
     var plannerVias by remember { mutableStateOf<List<NavTarget?>>(initialDraft.vias) }
     var plannerEnd by remember { mutableStateOf<NavTarget?>(initialDraft.end) }
     var plannerLoopEnabled by rememberSaveable { mutableStateOf(initialDraft.loopEnabled) }
+    var navColorMode by rememberSaveable { mutableStateOf(com.gogogo.appgo.domain.navigation.TrackColorMode.SOLID) }
+    var navProfileExpanded by rememberSaveable { mutableStateOf(false) }
+    var navCheckpointExpanded by rememberSaveable { mutableStateOf(false) }
+    var navCursorFraction by remember { mutableFloatStateOf(0f) }
+    var navCursorActive by remember { mutableStateOf(false) }
+    var offlinePoiPickerVisible by remember { mutableStateOf(false) }
 
     // Persist planner draft whenever user changes mode, profile, or stops
     LaunchedEffect(plannerMode, selectedProfile, plannerStart, plannerVias, plannerEnd, plannerLoopEnabled) {
@@ -483,6 +490,13 @@ fun NavigationScreen(
             referencePoints = previewPoints,
             alternativePoints = altPoints,
             waypoints = uiState.referenceRouteWaypoints.ifEmpty { uiState.gpsLogLiveWaypoints },
+            highlightPoint = if (navCursorActive && previewPoints.size >= 2) {
+                val idx = kotlin.math.round(navCursorFraction.coerceIn(0f, 1f) * previewPoints.lastIndex).toInt().coerceIn(0, previewPoints.lastIndex)
+                previewPoints[idx]
+            } else null,
+            referenceColorMode = if (navColorMode in com.gogogo.appgo.domain.navigation.TrackColorGrader.availableModes(previewPoints)) {
+                navColorMode
+            } else com.gogogo.appgo.domain.navigation.TrackColorMode.SOLID,
             currentLocation = currentLatLon,
             autoFollowCamera = false,
             recenterTrigger = recenterTrigger,
@@ -1104,6 +1118,84 @@ fun NavigationScreen(
                             }
                         }
 
+                        if (previewPoints.size >= 2) {
+                            val navAvailModes = remember(previewPoints) {
+                                com.gogogo.appgo.domain.navigation.TrackColorGrader.availableModes(previewPoints)
+                            }
+                            val effectiveNavColorMode = if (navColorMode in navAvailModes) {
+                                navColorMode
+                            } else com.gogogo.appgo.domain.navigation.TrackColorMode.SOLID
+                            val navEleRange = remember(previewPoints) {
+                                com.gogogo.appgo.domain.navigation.TrackColorGrader.elevationRange(previewPoints)
+                            }
+                            if (navAvailModes.size > 1) {
+                                com.gogogo.appgo.ui.common.CollapsibleSectionCard(
+                                    title = stringResource(R.string.nav_profile_title),
+                                    subtitle = if (navEleRange != null) {
+                                        "${com.gogogo.appgo.ui.common.formatAltitude(navEleRange.first, unitSystem)} ~ ${com.gogogo.appgo.ui.common.formatAltitude(navEleRange.second, unitSystem)}"
+                                    } else "",
+                                    expanded = navProfileExpanded,
+                                    onToggle = { navProfileExpanded = !navProfileExpanded },
+                                ) {
+                                    com.gogogo.appgo.ui.screens.history.TrackColorModeBar(
+                                        points = previewPoints,
+                                        selectedMode = effectiveNavColorMode,
+                                        onSelectMode = { navColorMode = it },
+                                        unitSystem = unitSystem,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                    if (navEleRange != null) {
+                                        com.gogogo.appgo.ui.screens.history.GpxElevationChart(
+                                            points = previewPoints,
+                                            cursorFraction = if (navCursorActive) navCursorFraction else null,
+                                            chartHeight = 132.dp,
+                                            onScrubFraction = { frac ->
+                                                navCursorFraction = frac
+                                                navCursorActive = true
+                                            },
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                        Text(
+                                            stringResource(R.string.nav_profile_scrub_hint),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+                            val navDetailStub = remember(previewPoints, uiState.referenceRouteWaypoints, uiState.referenceRouteFileName) {
+                                com.gogogo.appgo.data.GpxTrackDetail(
+                                    fileName = uiState.referenceRouteFileName ?: "nav_preview.gpx",
+                                    trackName = uiState.referenceRouteFileName?.removeSuffix(".gpx") ?: "Route",
+                                    points = previewPoints,
+                                    waypoints = uiState.referenceRouteWaypoints,
+                                    totalDistanceMeters = 0.0,
+                                    durationSeconds = 0L,
+                                    startTimeMillis = null,
+                                    endTimeMillis = null,
+                                    elevationGainMeters = 0.0,
+                                    elevationLossMeters = 0.0,
+                                    minElevationMeters = navEleRange?.first,
+                                    maxElevationMeters = navEleRange?.second,
+                                    averageSpeedMps = null,
+                                    maxSpeedMps = null,
+                                    averagePaceSecondsPerKm = null,
+                                )
+                            }
+                            com.gogogo.appgo.ui.screens.history.RouteCheckpointCard(
+                                detail = navDetailStub,
+                                unitSystem = unitSystem,
+                                ambientTempC = uiState.weather.temperatureC,
+                                sunsetTimeText = uiState.weather.sunsetTimeText,
+                                expanded = navCheckpointExpanded,
+                                onToggle = { navCheckpointExpanded = !navCheckpointExpanded },
+                                onJumpToPointIndex = { idx ->
+                                    navCursorFraction = if (previewPoints.size > 1) idx.toFloat() / previewPoints.lastIndex.toFloat() else 0f
+                                    navCursorActive = true
+                                },
+                            )
+                        }
+
                         if (destStatus.isNotBlank()) {
                             Text(
                                 destStatus,
@@ -1115,6 +1207,29 @@ fun NavigationScreen(
                 }
             }
         }
+    }
+
+    if (offlinePoiPickerVisible) {
+        com.gogogo.appgo.ui.common.OfflinePoiPickerDialog(
+            currentLatLon = currentLatLon,
+            currentAltMeters = if (uiState.hasAltitudeData) uiState.currentAltitude else null,
+            unitSystem = unitSystem,
+            onSelectTarget = { tgt ->
+                if (plannerMode) {
+                    if (!plannerLoopEnabled && plannerEnd == null) plannerEnd = tgt
+                    else if (plannerVias.size < 5) plannerVias = plannerVias + tgt
+                    else if (!plannerLoopEnabled) plannerEnd = tgt
+                } else {
+                    TargetGuidanceStore.save(context, tgt)
+                }
+                offlinePoiPickerVisible = false
+                sheetExpanded = true
+                recenterTrigger += 1
+                destStatus = resources.getString(R.string.nav_dest_picked, tgt.name)
+                destStatusIsError = false
+            },
+            onDismiss = { offlinePoiPickerVisible = false },
+        )
     }
 
     if (fullScreenNavVisible) {
@@ -1150,6 +1265,10 @@ fun NavigationScreen(
     if (favoritesSheetVisible) {
         FavoritePlacesSheetDialog(
             favorites = favorites,
+            onOpenOfflinePois = {
+                favoritesSheetVisible = false
+                offlinePoiPickerVisible = true
+            },
             onPick = { fav ->
                 val tgt = NavTarget(fav.name, fav.latitude, fav.longitude)
                 if (plannerMode) {

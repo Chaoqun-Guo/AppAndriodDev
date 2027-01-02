@@ -746,12 +746,34 @@ fun DataPanelScreen(
                                 maxLines = 1,
                             )
                         }
+                        var poiPickerVisible by remember { mutableStateOf(false) }
+                        if (poiPickerVisible) {
+                            com.gogogo.appgo.ui.common.OfflinePoiPickerDialog(
+                                currentLatLon = currentLatLon,
+                                currentAltMeters = if (uiState.hasAltitudeData) uiState.currentAltitude else null,
+                                unitSystem = uiState.settings.unitSystem,
+                                onSelectTarget = { tgt ->
+                                    com.gogogo.appgo.data.TargetGuidanceStore.save(targetCtx, tgt)
+                                    poiPickerVisible = false
+                                },
+                                onDismiss = { poiPickerVisible = false },
+                            )
+                        }
                         if (targetDialogVisible) {
                             androidx.compose.material3.AlertDialog(
                                 onDismissRequest = { targetDialogVisible = false },
                                 title = { Text(stringResource(R.string.tgt_dialog_title)) },
                                 text = {
                                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedButton(
+                                            onClick = {
+                                                targetDialogVisible = false
+                                                poiPickerVisible = true
+                                            },
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) {
+                                            Text(stringResource(R.string.poi_btn_open))
+                                        }
                                         if (currentLatLon != null) {
                                             OutlinedButton(
                                                 onClick = {

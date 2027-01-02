@@ -23,11 +23,21 @@ enum class WaypointCategory(val label: String, val symbol: String, val colorHex:
     companion object {
         fun fromSymbol(symbol: String?): WaypointCategory {
             if (symbol.isNullOrBlank()) return NOTE
-            return entries.firstOrNull {
-                it.symbol.equals(symbol.trim(), ignoreCase = true) ||
-                    it.label == symbol.trim() ||
-                    it.name.equals(symbol.trim(), ignoreCase = true)
-            } ?: NOTE
+            val trimmed = symbol.trim()
+            entries.firstOrNull {
+                it.symbol.equals(trimmed, ignoreCase = true) ||
+                    it.label == trimmed ||
+                    it.name.equals(trimmed, ignoreCase = true)
+            }?.let { return it }
+            val low = trimmed.lowercase()
+            return when {
+                low.contains("summit") || low.contains("peak") || low.contains("scenic") || low.contains("view") -> VIEW
+                low.contains("water") || low.contains("spring") -> WATER
+                low.contains("camp") || low.contains("shelter") -> CAMP
+                low.contains("danger") || low.contains("hazard") -> DANGER
+                low.contains("cross") || low.contains("junction") -> JUNCTION
+                else -> NOTE
+            }
         }
     }
 }

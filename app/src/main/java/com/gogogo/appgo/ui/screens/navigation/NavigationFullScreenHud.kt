@@ -383,8 +383,11 @@ fun NavigationFullScreenHud(
                     }
                 }
 
-                // Compact live telemetry pill (heading + speed)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Compact live telemetry pill (heading + speed + offline daylight countdown)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     uiState.azimuthDegree?.takeIf { it.isFinite() }?.let { deg ->
                         val norm = ((deg % 360f) + 360f) % 360f
                         Surface(
@@ -402,6 +405,15 @@ fun NavigationFullScreenHud(
                             )
                         }
                     }
+                    com.gogogo.appgo.ui.common.DaylightHudPill(
+                        latLon = currentLatLon,
+                        etaRemainingSeconds = uiState.routeProgress?.let { prog ->
+                            com.gogogo.appgo.domain.navigation.RouteProgressCalculator.estimateRemainingSeconds(
+                                prog.remainingDistanceMeters,
+                                prog.remainingElevationGainMeters,
+                            )
+                        },
+                    )
                     uiState.currentSpeedMps?.takeIf { it.isFinite() && it >= 0.0 }?.let { spd ->
                         Surface(
                             shape = RoundedCornerShape(999.dp),

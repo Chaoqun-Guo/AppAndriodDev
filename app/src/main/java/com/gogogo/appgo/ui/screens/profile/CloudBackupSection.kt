@@ -655,6 +655,110 @@ private fun WebDavTabContent(
         }
     }
 
+    val autoCtx = LocalContext.current
+    var autoPolicy by remember { mutableStateOf(com.gogogo.appgo.data.WebDavConfigStore.loadAutoPolicy(autoCtx)) }
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+    ) {
+        Column(
+            modifier = Modifier.padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                stringResource(R.string.cloud_auto_section_title),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(R.string.cloud_auto_on_finish),
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.weight(1f),
+                )
+                androidx.compose.material3.Switch(
+                    checked = autoPolicy.autoBackupOnFinish,
+                    onCheckedChange = { checked ->
+                        val next = autoPolicy.copy(autoBackupOnFinish = checked)
+                        autoPolicy = next
+                        com.gogogo.appgo.data.WebDavConfigStore.saveAutoPolicy(autoCtx, next)
+                    },
+                )
+            }
+            if (autoPolicy.autoBackupOnFinish) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        stringResource(R.string.cloud_auto_wifi_only),
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f),
+                    )
+                    androidx.compose.material3.Switch(
+                        checked = autoPolicy.wifiOnly,
+                        onCheckedChange = { checked ->
+                            val next = autoPolicy.copy(wifiOnly = checked)
+                            autoPolicy = next
+                            com.gogogo.appgo.data.WebDavConfigStore.saveAutoPolicy(autoCtx, next)
+                        },
+                    )
+                }
+            }
+            Text(
+                stringResource(R.string.cloud_retention_label),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                com.gogogo.appgo.data.AutoBackupPolicy.RETAINED_PRESETS.forEach { limit ->
+                    val selected = autoPolicy.maxRetainedCount == limit
+                    val label = if (limit == 0) {
+                        stringResource(R.string.cloud_retention_unlimited)
+                    } else {
+                        stringResource(R.string.cloud_retention_count, limit)
+                    }
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(32.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                val next = autoPolicy.copy(maxRetainedCount = limit)
+                                autoPolicy = next
+                                com.gogogo.appgo.data.WebDavConfigStore.saveAutoPolicy(autoCtx, next)
+                            },
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest,
+                        border = BorderStroke(
+                            if (selected) 1.dp else 0.5.dp,
+                            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                        ),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                label,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     Text(
         stringResource(R.string.cloud_privacy_note),
         style = MaterialTheme.typography.labelSmall,

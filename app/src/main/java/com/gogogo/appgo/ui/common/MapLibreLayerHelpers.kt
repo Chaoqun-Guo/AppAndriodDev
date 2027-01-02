@@ -51,8 +51,12 @@ internal const val ALT_REF_SOURCE_ID = "appgo-gpx-alt-ref-source"
 internal const val ALT_REF_LAYER_ID = "appgo-gpx-alt-ref-layer"
 internal const val REF_SOURCE_ID = "appgo-gpx-ref-source"
 internal const val REF_LAYER_ID = "appgo-gpx-ref-layer"
+internal const val REF_COLOR_SOURCE_ID = "appgo-gpx-ref-color-source"
+internal const val REF_COLOR_LAYER_ID = "appgo-gpx-ref-color-layer"
 internal const val TRACK_SOURCE_ID = "appgo-gpx-track-source"
 internal const val TRACK_LAYER_ID = "appgo-gpx-track-layer"
+internal const val TRACK_COLOR_SOURCE_ID = "appgo-gpx-track-color-source"
+internal const val TRACK_COLOR_LAYER_ID = "appgo-gpx-track-color-layer"
 internal const val START_SOURCE_ID = "appgo-gpx-start-source"
 internal const val START_LAYER_ID = "appgo-gpx-start-layer"
 internal const val END_SOURCE_ID = "appgo-gpx-end-source"
@@ -139,6 +143,21 @@ internal fun ensureOverlayLayers(style: Style) {
         )
     }
 
+    if (style.getSource(REF_COLOR_SOURCE_ID) == null) {
+        style.addSource(GeoJsonSource(REF_COLOR_SOURCE_ID, FeatureCollection.fromFeatures(emptyArray())))
+    }
+    if (style.getLayer(REF_COLOR_LAYER_ID) == null) {
+        style.addLayer(
+            LineLayer(REF_COLOR_LAYER_ID, REF_COLOR_SOURCE_ID).withProperties(
+                lineColor(Expression.toColor(Expression.get("color"))),
+                lineWidth(5.0f),
+                lineOpacity(0.95f),
+                lineCap(Property.LINE_CAP_ROUND),
+                lineJoin(Property.LINE_JOIN_ROUND),
+            )
+        )
+    }
+
     if (style.getSource(TRACK_SOURCE_ID) == null) {
         style.addSource(GeoJsonSource(TRACK_SOURCE_ID, FeatureCollection.fromFeatures(emptyArray())))
     }
@@ -147,6 +166,19 @@ internal fun ensureOverlayLayers(style: Style) {
             LineLayer(TRACK_LAYER_ID, TRACK_SOURCE_ID).withProperties(
                 lineColor("#1565C0"),
                 lineWidth(4.5f),
+                lineCap(Property.LINE_CAP_ROUND),
+                lineJoin(Property.LINE_JOIN_ROUND),
+            )
+        )
+    }
+    if (style.getSource(TRACK_COLOR_SOURCE_ID) == null) {
+        style.addSource(GeoJsonSource(TRACK_COLOR_SOURCE_ID, FeatureCollection.fromFeatures(emptyArray())))
+    }
+    if (style.getLayer(TRACK_COLOR_LAYER_ID) == null) {
+        style.addLayer(
+            LineLayer(TRACK_COLOR_LAYER_ID, TRACK_COLOR_SOURCE_ID).withProperties(
+                lineColor(Expression.toColor(Expression.get("color"))),
+                lineWidth(5.0f),
                 lineCap(Property.LINE_CAP_ROUND),
                 lineJoin(Property.LINE_JOIN_ROUND),
             )
@@ -406,6 +438,9 @@ internal fun updateOverlayData(
     targetPoint: Pair<Double, Double>? = null,
     headingDegrees: Float? = null,
     zoomLevel: Double = 14.0,
+    trackColorMode: com.gogogo.appgo.domain.navigation.TrackColorMode = com.gogogo.appgo.domain.navigation.TrackColorMode.SOLID,
+    referenceColorMode: com.gogogo.appgo.domain.navigation.TrackColorMode = com.gogogo.appgo.domain.navigation.TrackColorMode.SOLID,
+    maxHrBpm: Int = 192,
 ) {
     style.getSourceAs<GeoJsonSource>(HEADING_CONE_SOURCE_ID)?.setGeoJson(
         if (currentLocation != null && headingDegrees != null && headingDegrees.isFinite()) {
@@ -484,16 +519,46 @@ internal fun updateOverlayData(
         FeatureCollection.fromFeatures(altFeatures)
     )
     val refGeoPoints = referencePoints.map { Point.fromLngLat(it.longitude, it.latitude) }
+    val coloredRefSegs = if (referenceColorMode != com.gogogo.appgo.domain.navigation.TrackColorMode.SOLID && referencePoints.size >= 2) {
+        com.gogogo.appgo.domain.navigation.TrackColorGrader.buildSegments(
+            points = referencePoints,
+            mode = referenceColorMode,
+            maxHrBpm = maxHrBpm,
+        )
+    } else emptyList()
     style.getSourceAs<GeoJsonSource>(REF_SOURCE_ID)?.setGeoJson(
-        if (refGeoPoints.size >= 2) {
+        if (refGeoPoints.size >= 2 && coloredRefSegs.isEmpty()) {
             FeatureCollection.fromFeature(Feature.fromGeometry(LineString.fromLngLats(refGeoPoints)))
+        } else {
+            FeatureCollection.fromFeatures(emptyArray())
+        }
+    )
+    style.getSourceAs<GeoJsonSource>(REF_COLOR_SOURCE_ID)?.setGeoJson(
+        if (coloredRefSegs.isNotEmpty()) {
+            val features = coloredRefSegs.map { seg ->
+                val slice = (seg.startIndex..seg.endIndex).map { Point.fromLngLat(referencePoints[it].longitude, referencePoints[it].latitude) }
+                Feature.fromGeometry(LineString.fromLngLats(slice)).apply {
+                    addStringProperty("color", seg.colorHex)
+                }
+            }
+            FeatureCollection.fromFeatures(features)
         } else {
             FeatureCollection.fromFeatures(emptyArray())
         }
     )
 
     val geoPoints = points.map { Point.fromLngLat(it.longitude, it.latitude) }
-    val trackFeatureCollection = if (segmentBreakIndices.isNotEmpty() && points.size >= 2) {
+    val coloredTrackSegs = if (trackColorMode != com.gogogo.appgo.domain.navigation.TrackColorMode.SOLID && points.size >= 2) {
+        com.gogogo.appgo.domain.navigation.TrackColorGrader.buildSegments(
+            points = points,
+            mode = trackColorMode,
+            segmentBreakIndices = segmentBreakIndices,
+            maxHrBpm = maxHrBpm,
+        )
+    } else emptyList()
+    val trackFeatureCollection = if (coloredTrackSegs.isNotEmpty()) {
+        FeatureCollection.fromFeatures(emptyArray())
+    } else if (segmentBreakIndices.isNotEmpty() && points.size >= 2) {
         val segments = mutableListOf<List<Point>>()
         var current = mutableListOf<Point>()
         points.forEachIndexed { idx, p ->
@@ -516,6 +581,19 @@ internal fun updateOverlayData(
     }
 
     style.getSourceAs<GeoJsonSource>(TRACK_SOURCE_ID)?.setGeoJson(trackFeatureCollection)
+    style.getSourceAs<GeoJsonSource>(TRACK_COLOR_SOURCE_ID)?.setGeoJson(
+        if (coloredTrackSegs.isNotEmpty()) {
+            val features = coloredTrackSegs.map { seg ->
+                val slice = (seg.startIndex..seg.endIndex).map { Point.fromLngLat(points[it].longitude, points[it].latitude) }
+                Feature.fromGeometry(LineString.fromLngLats(slice)).apply {
+                    addStringProperty("color", seg.colorHex)
+                }
+            }
+            FeatureCollection.fromFeatures(features)
+        } else {
+            FeatureCollection.fromFeatures(emptyArray())
+        }
+    )
 
     style.getSourceAs<GeoJsonSource>(START_SOURCE_ID)?.setGeoJson(
         if (geoPoints.isNotEmpty()) {

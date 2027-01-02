@@ -35,7 +35,7 @@ data class FavoritePlace(
 object FavoritePlacesStore {
     private const val PREFS_NAME = "appgo_favorite_places"
     private const val KEY_LIST = "places_json"
-    private const val MAX_ITEMS = 40
+    private const val MAX_ITEMS = 120
     private const val DEDUP_EPS_DEG = 0.00015 // ~15m
 
     private val _placesFlow = MutableStateFlow<List<FavoritePlace>>(emptyList())

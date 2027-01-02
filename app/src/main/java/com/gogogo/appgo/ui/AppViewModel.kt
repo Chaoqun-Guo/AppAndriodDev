@@ -158,6 +158,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             persistSettings = ::persistSettings,
             buildSosMessage = ::buildCurrentSosMessage,
             onBackupRestored = {
+                val appCtx = getApplication<Application>()
+                com.gogogo.appgo.data.FavoritePlacesStore.load(appCtx)
+                com.gogogo.appgo.data.TargetGuidanceStore.load(appCtx)
+                com.gogogo.appgo.data.BarometricCalibrationStore.loadQnh(appCtx)
+                com.gogogo.appgo.data.MapOverlayPrefsStore.ensureContoursLoaded(appCtx)
                 persistProfile()
                 refreshGpsLogFiles()
                 loadFavoriteWeatherLocations()
@@ -218,6 +223,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             isBarometerFresh = { now -> pressureSensor != null && (now - lastAltitudeSensorMillis) <= 10_000L },
             hasLocationPermission = { hasLocationPermission() },
             onRefreshFiles = { refreshGpsLogFiles() },
+            onRecordingFinished = { safetyCommsCoordinator.autoBackupAfterRecordingIfEligible() },
         )
     }
     private var lastAzimuthMillis = 0L

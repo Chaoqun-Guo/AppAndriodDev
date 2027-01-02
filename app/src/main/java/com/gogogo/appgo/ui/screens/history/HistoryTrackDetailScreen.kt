@@ -152,6 +152,7 @@ internal fun GpxTrackDetailView(
     var selectedBasemap by rememberSaveable { mutableStateOf(TrackMapBasemap.OPENTOPO_HIKING) }
     var moreStatsExpanded by rememberSaveable { mutableStateOf(false) }
     var hikePlanExpanded by rememberSaveable { mutableStateOf(false) }
+    var checkpointExpanded by rememberSaveable { mutableStateOf(false) }
     var hrZonesExpanded by rememberSaveable { mutableStateOf(false) }
     var gradeExpanded by rememberSaveable { mutableStateOf(false) }
     var elevationExpanded by rememberSaveable { mutableStateOf(false) }
@@ -162,6 +163,22 @@ internal fun GpxTrackDetailView(
     var cursorActive by remember { mutableStateOf(false) }
     var isReplaying by remember { mutableStateOf(false) }
     var replaySpeed by rememberSaveable { androidx.compose.runtime.mutableIntStateOf(2) }
+    val availableColorModes = remember(detail.points) {
+        com.gogogo.appgo.domain.navigation.TrackColorGrader.availableModes(detail.points)
+    }
+    var selectedColorMode by rememberSaveable(detail.fileName) {
+        mutableStateOf(
+            if (com.gogogo.appgo.domain.navigation.TrackColorMode.ELEVATION in availableColorModes) {
+                com.gogogo.appgo.domain.navigation.TrackColorMode.ELEVATION
+            } else {
+                com.gogogo.appgo.domain.navigation.TrackColorMode.SOLID
+            }
+        )
+    }
+    val activeColorMode = if (selectedColorMode in availableColorModes) {
+        selectedColorMode
+    } else com.gogogo.appgo.domain.navigation.TrackColorMode.SOLID
+    val maxHrBpm = (220 - userAge).coerceIn(140, 210)
 
     androidx.compose.runtime.LaunchedEffect(isReplaying, replaySpeed, detail.fileName) {
         if (!isReplaying || detail.points.size < 2) return@LaunchedEffect
@@ -253,6 +270,9 @@ internal fun GpxTrackDetailView(
                 if (selectedBasemap == TrackMapBasemap.OFFLINE_CANVAS) {
                     GpxTrackCanvas(
                         points = detail.points,
+                        trackColorMode = activeColorMode,
+                        segmentBreakIndices = detail.segmentBreakIndices,
+                        highlightPoint = highlightEntry?.point,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(250.dp)
@@ -266,12 +286,21 @@ internal fun GpxTrackDetailView(
                         highlightPoint = highlightEntry?.point,
                         showControls = true,
                         segmentBreakIndices = detail.segmentBreakIndices,
+                        trackColorMode = activeColorMode,
+                        maxHrBpm = maxHrBpm,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(280.dp)
                             .clip(RoundedCornerShape(12.dp)),
                     )
                 }
+                com.gogogo.appgo.ui.screens.history.TrackColorModeBar(
+                    points = detail.points,
+                    selectedMode = activeColorMode,
+                    onSelectMode = { selectedColorMode = it },
+                    unitSystem = unitSystem,
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 Text(
                     stringResource(R.string.det_map_legend, selectedBasemap.attribution),
                     style = MaterialTheme.typography.bodySmall,
@@ -453,6 +482,20 @@ internal fun GpxTrackDetailView(
             onToggle = { hikePlanExpanded = !hikePlanExpanded },
         )
 
+        com.gogogo.appgo.ui.screens.history.RouteCheckpointCard(
+            detail = detail,
+            unitSystem = unitSystem,
+            ambientTempC = ambientTempC,
+            sunsetTimeText = sunsetTimeText,
+            expanded = checkpointExpanded,
+            onToggle = { checkpointExpanded = !checkpointExpanded },
+            onJumpToPointIndex = { idx ->
+                isReplaying = false
+                cursorProgress = if (detail.points.size > 1) idx.toFloat() / detail.points.lastIndex.toFloat() else 0f
+                cursorActive = true
+            },
+        )
+
         com.gogogo.appgo.ui.screens.history.HeartRateZonesCard(
             detail = detail,
             userAge = userAge,
@@ -568,6 +611,11 @@ internal fun GpxTrackDetailView(
                 points = detail.points,
                 cursorFraction = if (cursorActive) cursorProgress else null,
                 chartHeight = 148.dp,
+                onScrubFraction = { frac ->
+                    isReplaying = false
+                    cursorProgress = frac
+                    cursorActive = true
+                },
                 modifier = Modifier.fillMaxWidth(),
             )
             if (detail.points.size >= 2) {

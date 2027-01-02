@@ -160,6 +160,7 @@ internal fun DaylightWindowSection(latitude: Double, longitude: Double) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
+    com.gogogo.appgo.ui.common.DaylightTimelineBar(window = daylightWin)
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         WxDetailCell(Modifier.weight(1f), stringResource(R.string.daylight_dawn_lbl), daylightWin.formatClock(daylightWin.civilDawnMillis))
         WxDetailCell(

@@ -68,6 +68,7 @@ import com.gogogo.appgo.data.GpxParser
 import com.gogogo.appgo.model.GpsLogMode
 import com.gogogo.appgo.model.WaypointCategory
 import com.gogogo.appgo.ui.AppUiState
+import com.gogogo.appgo.ui.common.DaylightHudPill
 import com.gogogo.appgo.ui.common.MapLibreTrackView
 import com.gogogo.appgo.ui.common.MapOverlayPalette
 import com.gogogo.appgo.ui.common.MapToolsCollapsiblePanel
@@ -377,11 +378,21 @@ fun RecordFullScreenHud(
                         }
                     }
 
-                    // Collapsible map tools toggle aligned on same row as top-left compass badge
+                    // Collapsible map tools toggle + offline daylight countdown
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        DaylightHudPill(
+                            latLon = currentLatLon,
+                            etaRemainingSeconds = uiState.routeProgress?.let { prog ->
+                                com.gogogo.appgo.domain.navigation.RouteProgressCalculator.estimateRemainingSeconds(
+                                    prog.remainingDistanceMeters,
+                                    prog.remainingElevationGainMeters,
+                                )
+                            },
+                        )
                         Surface(
                             modifier = Modifier
                                 .height(34.dp)

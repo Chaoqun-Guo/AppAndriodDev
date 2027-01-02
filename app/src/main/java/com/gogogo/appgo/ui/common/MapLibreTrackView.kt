@@ -163,6 +163,9 @@ fun MapLibreTrackView(
     fitTopPaddingDp: Int = 36,
     fitBottomPaddingDp: Int = 36,
     onOpenCompass: (() -> Unit)? = null,
+    trackColorMode: com.gogogo.appgo.domain.navigation.TrackColorMode = com.gogogo.appgo.domain.navigation.TrackColorMode.SOLID,
+    referenceColorMode: com.gogogo.appgo.domain.navigation.TrackColorMode = com.gogogo.appgo.domain.navigation.TrackColorMode.SOLID,
+    maxHrBpm: Int = 192,
 ) {
     val context = LocalContext.current
     val resources = androidx.compose.ui.platform.LocalResources.current
@@ -428,7 +431,7 @@ fun MapLibreTrackView(
     val padBottomPx = with(density) { (fitBottomPaddingDp + 24).dp.toPx().roundToInt() }
 
     // Update GeoJSON sources smoothly in-place whenever track points or current location change.
-    LaunchedEffect(loadedStyle, points, referencePoints, alternativePoints, waypoints, highlightPoint, currentLocation, segmentBreakIndices, rejoinPoint, targetPoint, headingDegrees, cameraTick) {
+    LaunchedEffect(loadedStyle, points, referencePoints, alternativePoints, waypoints, highlightPoint, currentLocation, segmentBreakIndices, rejoinPoint, targetPoint, headingDegrees, cameraTick, trackColorMode, referenceColorMode, maxHrBpm) {
         val style = loadedStyle ?: return@LaunchedEffect
         val map = mapInstance ?: return@LaunchedEffect
         val curZoom = map.cameraPosition.zoom
@@ -445,6 +448,9 @@ fun MapLibreTrackView(
             targetPoint = targetPoint,
             headingDegrees = headingDegrees,
             zoomLevel = curZoom,
+            trackColorMode = trackColorMode,
+            referenceColorMode = referenceColorMode,
+            maxHrBpm = maxHrBpm,
         )
         if (!hasFittedInitialCamera && (points.isNotEmpty() || referencePoints.isNotEmpty() || alternativePoints.isNotEmpty() || waypoints.isNotEmpty() || targetPoint != null || plannerPins.isNotEmpty() || currentLocation != null)) {
             fitCamera(

@@ -484,6 +484,7 @@ fun FavoritePlacesSheetDialog(
     favorites: List<FavoritePlace>,
     onPick: (FavoritePlace) -> Unit,
     onEdit: (FavoritePlace) -> Unit,
+    onOpenOfflinePois: (() -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     val grouped = remember(favorites) { favorites.groupBy { it.category } }
@@ -550,8 +551,15 @@ fun FavoritePlacesSheetDialog(
             }
         },
         confirmButton = {
-            OutlinedButton(onClick = onDismiss) {
-                Text(stringResource(R.string.nav_plan_close))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (onOpenOfflinePois != null) {
+                    OutlinedButton(onClick = onOpenOfflinePois) {
+                        Text(stringResource(R.string.poi_cat_peak))
+                    }
+                }
+                OutlinedButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.nav_plan_close))
+                }
             }
         },
     )

@@ -435,18 +435,35 @@ class SafetyCommsCoordinator(
             }
             runCatching { tempZip.delete() }
             result.onSuccess { summary ->
-                val list = com.gogogo.appgo.data.WebDavBackupClient.listBackups(cfg).getOrDefault(uiState.value.cloudBackupItems)
+                val policy = com.gogogo.appgo.data.WebDavConfigStore.loadAutoPolicy(app)
+                var list = com.gogogo.appgo.data.WebDavBackupClient.listBackups(cfg).getOrDefault(uiState.value.cloudBackupItems)
+                var prunedCount = 0
+                if (policy.maxRetainedCount > 0 && list.size > policy.maxRetainedCount) {
+                    val expired = com.gogogo.appgo.data.BackupRetentionPolicy.selectExpired(list, policy.maxRetainedCount)
+                    expired.forEach { oldItem ->
+                        if (com.gogogo.appgo.data.WebDavBackupClient.deleteBackup(cfg, oldItem).isSuccess) {
+                            prunedCount += 1
+                        }
+                    }
+                    if (prunedCount > 0) {
+                        list = com.gogogo.appgo.data.WebDavBackupClient.listBackups(cfg).getOrDefault(list)
+                    }
+                }
+                val baseMsg = ls(
+                    com.gogogo.appgo.R.string.cloud_upload_ok,
+                    fileName,
+                    summary.gpxCount,
+                    summary.photoCount,
+                    summary.configCount,
+                )
+                val finalMsg = if (prunedCount > 0) {
+                    baseMsg + " · " + ls(com.gogogo.appgo.R.string.cloud_pruned_suffix, prunedCount)
+                } else baseMsg
                 uiState.update {
                     it.copy(
                         cloudBackupBusy = false,
                         cloudBackupItems = list,
-                        cloudBackupStatus = ls(
-                            com.gogogo.appgo.R.string.cloud_upload_ok,
-                            fileName,
-                            summary.gpxCount,
-                            summary.photoCount,
-                            summary.configCount,
-                        ),
+                        cloudBackupStatus = finalMsg,
                         cloudBackupStatusIsError = false,
                     )
                 }
@@ -460,6 +477,27 @@ class SafetyCommsCoordinator(
                 }
             }
         }
+    }
+
+    fun autoBackupAfterRecordingIfEligible() {
+        val cfg = uiState.value.cloudBackupConfig
+        val policy = com.gogogo.appgo.data.WebDavConfigStore.loadAutoPolicy(app)
+        if (!policy.autoBackupOnFinish || !cfg.isConfigured || uiState.value.cloudBackupBusy) return
+        if (policy.wifiOnly) {
+            val cm = app.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+            val caps = cm?.getNetworkCapabilities(cm.activeNetwork)
+            val unmetered = caps?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == true
+            if (!unmetered) {
+                uiState.update {
+                    it.copy(
+                        cloudBackupStatus = ls(com.gogogo.appgo.R.string.cloud_auto_skip_metered),
+                        cloudBackupStatusIsError = false,
+                    )
+                }
+                return
+            }
+        }
+        backupToCloud()
     }
 
     fun restoreFromCloud(item: com.gogogo.appgo.data.WebDavBackupItem) {

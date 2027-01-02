@@ -31,6 +31,7 @@ class RecordingControlCoordinator(
     private val isBarometerFresh: (Long) -> Boolean,
     private val hasLocationPermission: () -> Boolean,
     private val onRefreshFiles: () -> Unit,
+    private val onRecordingFinished: () -> Unit = {},
 ) {
     fun enterRecordMode(mode: GpsLogMode) {
         val state = uiState.value
@@ -168,6 +169,15 @@ class RecordingControlCoordinator(
         }
         GpsRecordingSession.resetStatus()
         onRefreshFiles()
+        // Allow foreground service ACTION_STOP to finish flushing the tail point before auto-backup zips files
+        if (wasRunning) {
+            scope.launch {
+                kotlinx.coroutines.delay(600L)
+                onRecordingFinished()
+            }
+        } else {
+            onRecordingFinished()
+        }
         uiState.update {
             it.copy(
                 gpsLogAutoRunning = false,

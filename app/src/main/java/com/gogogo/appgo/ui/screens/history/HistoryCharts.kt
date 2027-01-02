@@ -2,6 +2,12 @@ package com.gogogo.appgo.ui.screens.history
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +18,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
+import androidx.core.graphics.toColorInt
+import com.gogogo.appgo.R
+import com.gogogo.appgo.domain.navigation.TrackColorGrader
+import com.gogogo.appgo.domain.navigation.TrackColorMode
+import com.gogogo.appgo.model.UnitSystem
+import com.gogogo.appgo.ui.common.formatAltitude
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -114,8 +128,95 @@ internal fun MetricItem(modifier: Modifier = Modifier, label: String, value: Str
 }
 
 @Composable
+internal fun TrackColorModeBar(
+    points: List<GpsTrackPoint>,
+    selectedMode: TrackColorMode,
+    onSelectMode: (TrackColorMode) -> Unit,
+    unitSystem: UnitSystem = UnitSystem.METRIC,
+    modifier: Modifier = Modifier,
+) {
+    val available = TrackColorGrader.availableModes(points)
+    if (available.size <= 1) return
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            available.forEach { mode ->
+                val labelRes = when (mode) {
+                    TrackColorMode.SOLID -> R.string.track_color_solid
+                    TrackColorMode.ELEVATION -> R.string.track_color_elev
+                    TrackColorMode.SLOPE -> R.string.track_color_slope
+                    TrackColorMode.PACE -> R.string.track_color_pace
+                    TrackColorMode.HEART_RATE -> R.string.track_color_hr
+                }
+                val selected = mode == selectedMode
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                    border = BorderStroke(
+                        width = if (selected) 1.dp else 0.5.dp,
+                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                    ),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .clickable { onSelectMode(mode) },
+                ) {
+                    Text(
+                        text = stringResource(labelRes),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+        if (selectedMode != TrackColorMode.SOLID) {
+            val paletteColors = TrackColorGrader.legendPalette(selectedMode).map { Color(it.toColorInt()) }
+            val (leftLabel, rightLabel) = when (selectedMode) {
+                TrackColorMode.ELEVATION -> {
+                    val range = TrackColorGrader.elevationRange(points)
+                    if (range != null) {
+                        formatAltitude(range.first, unitSystem) to formatAltitude(range.second, unitSystem)
+                    } else "" to ""
+                }
+                TrackColorMode.SLOPE -> stringResource(R.string.track_legend_slope_desc) to ""
+                TrackColorMode.PACE -> stringResource(R.string.track_legend_pace_fast) to stringResource(R.string.track_legend_pace_slow)
+                TrackColorMode.HEART_RATE -> stringResource(R.string.track_legend_hr_desc) to ""
+                TrackColorMode.SOLID -> "" to ""
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Brush.horizontalGradient(paletteColors)),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(leftLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (rightLabel.isNotBlank()) {
+                        Text(rightLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 internal fun GpxTrackCanvas(
     points: List<GpsTrackPoint>,
+    trackColorMode: TrackColorMode = TrackColorMode.SOLID,
+    segmentBreakIndices: Set<Int> = emptySet(),
+    highlightPoint: GpsTrackPoint? = null,
     modifier: Modifier = Modifier,
 ) {
     val bgColor = MaterialTheme.colorScheme.surfaceContainer
@@ -168,21 +269,47 @@ internal fun GpxTrackCanvas(
             return Offset(x, y)
         }
 
-        val path = Path()
-        val first = toOffset(points.first())
-        path.moveTo(first.x, first.y)
-        for (i in 1 until points.size) {
-            val o = toOffset(points[i])
-            path.lineTo(o.x, o.y)
+        val coloredSegs = if (trackColorMode != TrackColorMode.SOLID) {
+            TrackColorGrader.buildSegments(points, trackColorMode, segmentBreakIndices)
+        } else emptyList()
+        if (coloredSegs.isNotEmpty()) {
+            coloredSegs.forEach { seg ->
+                val p = Path()
+                val s = toOffset(points[seg.startIndex])
+                p.moveTo(s.x, s.y)
+                for (k in seg.startIndex + 1..seg.endIndex) {
+                    val o = toOffset(points[k])
+                    p.lineTo(o.x, o.y)
+                }
+                drawPath(
+                    path = p,
+                    color = Color(seg.colorHex.toColorInt()),
+                    style = Stroke(width = 6.5f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                )
+            }
+        } else {
+            val path = Path()
+            val first = toOffset(points.first())
+            path.moveTo(first.x, first.y)
+            for (i in 1 until points.size) {
+                val o = toOffset(points[i])
+                path.lineTo(o.x, o.y)
+            }
+            drawPath(
+                path = path,
+                color = sem.trackPrimary,
+                style = Stroke(width = 6f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+            )
         }
-        drawPath(
-            path = path,
-            color = sem.trackPrimary,
-            style = Stroke(width = 6f, cap = StrokeCap.Round, join = StrokeJoin.Round),
-        )
 
+        val first = toOffset(points.first())
         drawCircle(color = sem.safe, radius = 10f, center = first)
         drawCircle(color = sem.danger, radius = 10f, center = toOffset(points.last()))
+        if (highlightPoint != null) {
+            val hp = toOffset(highlightPoint)
+            drawCircle(color = sem.highlightBorder, radius = 12f, center = hp)
+            drawCircle(color = sem.highlightAccent, radius = 8f, center = hp)
+        }
     }
 }
 
@@ -191,6 +318,7 @@ internal fun GpxElevationChart(
     points: List<GpsTrackPoint>,
     cursorFraction: Float? = null,
     chartHeight: Dp = 148.dp,
+    onScrubFraction: ((Float) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val chartColors = rememberAppChartColors()
@@ -295,7 +423,30 @@ internal fun GpxElevationChart(
                     color = chartColors.surface,
                     border = chartFrameBorder(chartColors),
                 ) {
-                    Canvas(modifier = Modifier.fillMaxSize()) {
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(
+                                if (onScrubFraction != null && points.size >= 2) {
+                                    Modifier
+                                        .pointerInput(points.size) {
+                                            detectTapGestures { offset ->
+                                                val padX = 10.dp.toPx()
+                                                val chartW = (size.width - 2 * padX).coerceAtLeast(1f)
+                                                onScrubFraction(((offset.x - padX) / chartW).coerceIn(0f, 1f))
+                                            }
+                                        }
+                                        .pointerInput(points.size) {
+                                            detectHorizontalDragGestures { change, _ ->
+                                                change.consume()
+                                                val padX = 10.dp.toPx()
+                                                val chartW = (size.width - 2 * padX).coerceAtLeast(1f)
+                                                onScrubFraction(((change.position.x - padX) / chartW).coerceIn(0f, 1f))
+                                            }
+                                        }
+                                } else Modifier
+                            ),
+                    ) {
                         val padX = 10.dp.toPx()
                         val padTop = 14.dp.toPx()
                         val padBot = 14.dp.toPx()
