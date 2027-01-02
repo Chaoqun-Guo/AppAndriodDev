@@ -25,6 +25,7 @@ private const val CHECKIN_NOTIFICATION_ID = 4207
 private const val ALARM_REQUEST_CODE = 4201
 private const val SAFE_REQUEST_CODE = 4202
 private const val EXTEND_REQUEST_CODE = 4203
+private const val SOS_REQUEST_CODE = 4204
 
 /**
  * Offline overdue-return safety check-in scheduler backed by AlarmManager.setAndAllowWhileIdle
@@ -34,6 +35,7 @@ object SafetyCheckInScheduler {
     const val ACTION_ALARM = "com.gogogo.appgo.action.SAFETY_CHECKIN_ALARM"
     const val ACTION_MARK_SAFE = "com.gogogo.appgo.action.SAFETY_CHECKIN_MARK_SAFE"
     const val ACTION_EXTEND_30M = "com.gogogo.appgo.action.SAFETY_CHECKIN_EXTEND_30M"
+    const val EXTRA_OPEN_SOS = "extra_open_sos"
 
     fun load(context: Context): SafetyCheckInState {
         val prefs = context.getSharedPreferences(CHECKIN_PREFS, Context.MODE_PRIVATE)
@@ -175,6 +177,15 @@ class SafetyCheckInReceiver : BroadcastReceiver() {
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+        val sosPi = PendingIntent.getActivity(
+            context,
+            SOS_REQUEST_CODE,
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                putExtra(SafetyCheckInScheduler.EXTRA_OPEN_SOS, true)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
         val body = if (note.isNotBlank()) {
             context.getString(R.string.checkin_notif_body_note, note)
         } else {
@@ -191,6 +202,7 @@ class SafetyCheckInReceiver : BroadcastReceiver() {
             .setContentIntent(openPi)
             .addAction(0, context.getString(R.string.checkin_action_safe), safePi)
             .addAction(0, context.getString(R.string.checkin_action_extend_30), extendPi)
+            .addAction(0, context.getString(R.string.checkin_action_open_sos), sosPi)
             .build()
 
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

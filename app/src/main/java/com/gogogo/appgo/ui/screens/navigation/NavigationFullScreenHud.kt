@@ -3,7 +3,9 @@ package com.gogogo.appgo.ui.screens.navigation
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -85,6 +87,7 @@ fun NavigationFullScreenHud(
     onToggleVoiceMilestones: (Boolean) -> Unit,
     onSwitchProfile: (BRouterProfile) -> Unit,
     onOpenCompass: () -> Unit,
+    onOpenSosDialog: () -> Unit = {},
     onStopNavigation: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -98,6 +101,13 @@ fun NavigationFullScreenHud(
     var recenterTrigger by remember { mutableIntStateOf(0) }
     var oledLowPower by remember { mutableStateOf(false) }
     var hudToolsExpanded by remember { mutableStateOf(com.gogogo.appgo.data.MapOverlayPrefsStore.getNavHudToolsExpanded(context)) }
+    var keepScreenOn by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val localView = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.DisposableEffect(localView, keepScreenOn) {
+        val prev = localView.keepScreenOn
+        localView.keepScreenOn = keepScreenOn
+        onDispose { localView.keepScreenOn = prev }
+    }
     androidx.compose.runtime.LaunchedEffect(hudToolsExpanded) {
         com.gogogo.appgo.data.MapOverlayPrefsStore.setNavHudToolsExpanded(context, hudToolsExpanded)
     }
@@ -383,8 +393,9 @@ fun NavigationFullScreenHud(
                     }
                 }
 
-                // Compact live telemetry pill (heading + speed + offline daylight countdown)
+                // Compact live telemetry pill (heading + daylight + safety check-in + speed + sunset)
                 Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -401,7 +412,12 @@ fun NavigationFullScreenHud(
                                 style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = FontWeight.Bold,
                                 color = com.gogogo.appgo.ui.common.MapOverlayPalette.ForegroundLight,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                maxLines = 1,
+                                softWrap = false,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                modifier = Modifier
+                                    .width(74.dp)
+                                    .padding(horizontal = 6.dp, vertical = 5.dp),
                             )
                         }
                     }
@@ -414,6 +430,7 @@ fun NavigationFullScreenHud(
                             )
                         },
                     )
+                    com.gogogo.appgo.ui.common.SafetyCheckInHudPill(onClick = onOpenSosDialog)
                     uiState.currentSpeedMps?.takeIf { it.isFinite() && it >= 0.0 }?.let { spd ->
                         Surface(
                             shape = RoundedCornerShape(999.dp),
@@ -426,26 +443,12 @@ fun NavigationFullScreenHud(
                                 style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = FontWeight.Bold,
                                 color = com.gogogo.appgo.ui.common.MapOverlayPalette.ForegroundLight,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                            )
-                        }
-                    }
-                    sunsetMargin?.takeIf { it.marginMinutes <= 45 }?.let { sm ->
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = if (sm.marginMinutes >= 0) sem.warnBg.copy(alpha = 0.94f) else sem.dangerBg.copy(alpha = 0.94f),
-                            shadowElevation = 3.dp,
-                        ) {
-                            Text(
-                                text = if (sm.marginMinutes >= 0) {
-                                    stringResource(R.string.nav_sunset_tight, sm.marginMinutes)
-                                } else {
-                                    stringResource(R.string.nav_sunset_late_short, -sm.marginMinutes)
-                                },
-                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                fontWeight = FontWeight.Bold,
-                                color = if (sm.marginMinutes >= 0) sem.warn else sem.danger,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                maxLines = 1,
+                                softWrap = false,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                modifier = Modifier
+                                    .width(78.dp)
+                                    .padding(horizontal = 6.dp, vertical = 5.dp),
                             )
                         }
                     }
@@ -493,6 +496,11 @@ fun NavigationFullScreenHud(
                         label = stringResource(R.string.nav_dest_btn_compass),
                         active = false,
                         onClick = onOpenCompass,
+                    )
+                    HudQuickChip(
+                        label = stringResource(R.string.hud_keep_screen_on),
+                        active = keepScreenOn,
+                        onClick = { keepScreenOn = !keepScreenOn },
                     )
                     HudQuickChip(
                         label = stringResource(R.string.nav_oled_chip),

@@ -2,6 +2,7 @@ package com.gogogo.appgo.ui.common
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,21 +14,32 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.gogogo.appgo.R
+import com.gogogo.appgo.domain.safety.SafetyCheckInStatus
+import com.gogogo.appgo.domain.safety.SafetyCheckInTimer
 import com.gogogo.appgo.domain.weather.DaylightUrgency
 import com.gogogo.appgo.domain.weather.DaylightWindow
 import com.gogogo.appgo.domain.weather.DaylightWindowCalculator
+import com.gogogo.appgo.service.SafetyCheckInScheduler
+import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -166,5 +178,74 @@ fun DaylightTimelineBar(
             )
             Text("24:00", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+}
+
+/**
+ * Live HUD pill displaying the active offline safety check-in countdown.
+ * Renders nothing when inactive, shifts to amber within 15 minutes, and turns red when overdue.
+ * Tapping an overdue (or active) pill invokes [onClick] (e.g. opens SOS dialog).
+ */
+@Composable
+fun SafetyCheckInHudPill(
+    onClick: (() -> Unit)? = null,
+) {
+    val context = LocalContext.current
+    var state by remember { mutableStateOf(SafetyCheckInScheduler.load(context)) }
+    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+    LaunchedEffect(context) {
+        while (true) {
+            state = SafetyCheckInScheduler.load(context)
+            nowMillis = System.currentTimeMillis()
+            delay(15_000L)
+        }
+    }
+
+    if (!state.active) return
+    val status = SafetyCheckInTimer.status(state, nowMillis)
+    if (status == SafetyCheckInStatus.INACTIVE) return
+    val remaining = SafetyCheckInTimer.remainingMillis(state, nowMillis)
+    val countdown = SafetyCheckInTimer.formatCountdown(remaining)
+    val (bgColor, borderColor, text) = when (status) {
+        SafetyCheckInStatus.OVERDUE -> Triple(
+            Color(0xE6991B1B),
+            Color(0xFFFCA5A5),
+            stringResource(R.string.hud_checkin_overdue, countdown),
+        )
+        SafetyCheckInStatus.WARNING -> Triple(
+            Color(0xE692400E),
+            Color(0xFFF59E0B),
+            stringResource(R.string.hud_checkin_left, countdown),
+        )
+        else -> Triple(
+            MapOverlayPalette.ContainerDark,
+            MapOverlayPalette.RimSubtle,
+            stringResource(R.string.hud_checkin_left, countdown),
+        )
+    }
+
+    Surface(
+        modifier = if (onClick != null) {
+            Modifier
+                .clip(RoundedCornerShape(999.dp))
+                .clickable { onClick() }
+        } else {
+            Modifier
+        },
+        shape = RoundedCornerShape(999.dp),
+        color = bgColor,
+        border = BorderStroke(1.dp, borderColor),
+        shadowElevation = 4.dp,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+            fontWeight = FontWeight.Bold,
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+        )
     }
 }

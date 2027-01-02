@@ -57,6 +57,7 @@ private const val KEY_TEMPLATE = "active_template"
 internal fun GearChecklistSection(
     expanded: Boolean,
     onToggleExpanded: (Boolean) -> Unit,
+    tracks: List<com.gogogo.appgo.model.GpsLogFileItem> = emptyList(),
 ) {
     val context = LocalContext.current
     val sem = appSemanticColors()
@@ -210,5 +211,6 @@ internal fun GearChecklistSection(
                 onClick = { submitNewItem() },
             ) { Text(stringResource(R.string.gear_add_btn), style = MaterialTheme.typography.labelLarge) }
         }
+        GearMileageCard(tracks = tracks)
     }
 }

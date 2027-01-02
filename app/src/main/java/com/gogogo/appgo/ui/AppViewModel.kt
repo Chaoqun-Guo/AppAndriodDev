@@ -195,6 +195,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private var latestLocation: Location? = null
     private var latestGyroMagnitude = 0f
     private var latestAzimuthDegrees = 0f
+    private var hasInitializedAzimuth = false
     private var latestAzimuthRawDegrees = 0f
     private var latestMagneticHeadingDegrees = 0f
     private var latestPitchDegrees = 0f
@@ -399,7 +400,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             val y = event.values.getOrNull(1) ?: 0f
             val heading = Math.toDegrees(atan2(y.toDouble(), x.toDouble())).toFloat()
             if (heading.isFinite()) {
-                latestMagneticHeadingDegrees = normalizeDegrees(heading)
+                latestMagneticHeadingDegrees = com.gogogo.appgo.domain.navigation.HeadingFusion.normalizeDegrees(heading)
                 lastCompassMillis = System.currentTimeMillis()
                 updateAzimuthDisplay()
             }
@@ -879,11 +880,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun previewVoiceMilestone() {
+        val tag = com.gogogo.appgo.ui.theme.AppLanguageHelper.currentLanguageTag(getApplication())
+        val isZh = if (tag.isNotBlank()) tag.startsWith("zh", ignoreCase = true) else java.util.Locale.getDefault().language.equals("zh", ignoreCase = true)
         getVoiceAnnouncer().speak(
             VoiceMilestoneAnnouncer.formatMilestoneText(
                 kilometer = 1,
                 elapsedSeconds = 615L,
                 elevationGainMeters = 85.0,
+                isZh = isZh,
             )
         )
     }
@@ -948,7 +952,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun calibrateCompassSetCurrentAsNorth() {
-        val targetOffset = normalizeDegrees(-latestAzimuthRawDegrees)
+        val targetOffset = com.gogogo.appgo.domain.navigation.HeadingFusion.normalizeDegrees(-latestAzimuthRawDegrees)
         _uiState.update {
             it.copy(settings = it.settings.copy(compassCalibrationOffsetDegrees = targetOffset))
         }
@@ -1253,35 +1257,30 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val baseAzimuth = latestAzimuthRawDegrees
         val offset = _uiState.value.settings.compassCalibrationOffsetDegrees
         val appliedDeclination = if (state.settings.useTrueNorth) declination else 0f
-        val target = normalizeDegrees(baseAzimuth + appliedDeclination + offset)
-        latestAzimuthDegrees = if (state.settings.compassAutoCalibrationEnabled) {
-            val current = latestAzimuthDegrees
-            if (current == 0f) {
-                target
-            } else {
-                normalizeDegrees(current + signedAngleDelta(current, target) * 0.25f)
-            }
-        } else {
-            target
-        }
+        val compassTarget = if (lastAzimuthMillis > 0L) {
+            com.gogogo.appgo.domain.navigation.HeadingFusion.normalizeDegrees(baseAzimuth + appliedDeclination + offset)
+        } else null
+        val gpsFresh = location != null && location.hasBearing() && (System.currentTimeMillis() - location.time) < 10_000L
+        val target = com.gogogo.appgo.domain.navigation.HeadingFusion.fuseHeading(
+            compassDeg = compassTarget,
+            gpsBearingDeg = location?.bearing,
+            gpsSpeedMps = location?.takeIf { it.hasSpeed() }?.speed,
+            gpsBearingFresh = gpsFresh,
+        ) ?: com.gogogo.appgo.domain.navigation.HeadingFusion.normalizeDegrees(baseAzimuth + appliedDeclination + offset)
+        latestAzimuthDegrees = com.gogogo.appgo.domain.navigation.HeadingFusion.smoothHeading(
+            previousDeg = if (latestAzimuthDegrees == 0f && !hasInitializedAzimuth) null else latestAzimuthDegrees,
+            targetDeg = target,
+            alpha = if (state.settings.compassAutoCalibrationEnabled) {
+                com.gogogo.appgo.domain.navigation.HeadingFusion.SMOOTHING_ALPHA_RESPONSIVE
+            } else 0.72f,
+        )
+        hasInitializedAzimuth = true
         _uiState.update {
             it.copy(
                 azimuthDegree = latestAzimuthDegrees,
                 magneticDeclinationDegrees = declination,
             )
         }
-    }
-
-    private fun normalizeDegrees(degrees: Float): Float {
-        var v = degrees % 360f
-        if (v < 0f) v += 360f
-        return v
-    }
-
-    private fun signedAngleDelta(from: Float, to: Float): Float {
-        var delta = (to - from + 540f) % 360f - 180f
-        if (!delta.isFinite()) delta = 0f
-        return delta
     }
 
     private fun maybeResolveAddress(location: Location) {

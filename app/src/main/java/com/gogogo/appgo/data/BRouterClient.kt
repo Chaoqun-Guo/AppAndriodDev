@@ -1,5 +1,7 @@
 package com.gogogo.appgo.data
 
+import android.content.Context
+import androidx.core.content.edit
 import com.gogogo.appgo.domain.replay.ReplayDomain
 import com.gogogo.appgo.model.GpsTrackPoint
 import kotlinx.coroutines.Dispatchers
@@ -10,10 +12,11 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.InputStreamReader
+import java.net.HttpURLConnection
+import java.net.URI
 import java.net.URL
 import java.nio.charset.StandardCharsets
 import java.util.Locale
-import javax.net.ssl.HttpsURLConnection
 import kotlin.math.abs
 
 enum class BRouterProfile(val id: String, val label: String) {
@@ -39,21 +42,93 @@ data class RouteCandidate(
  * Supports primary + alternative route candidates (`alternativeidx=0..2`) so users can compare
  * and confirm a path before entering full-screen navigation.
  */
+object BRouterConfigStore {
+    private const val PREFS = "appgo_settings"
+    private const val KEY_CUSTOM_URL = "brouter_custom_base_url"
+
+    fun load(context: Context): String {
+        val raw = context.applicationContext
+            .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_CUSTOM_URL, "")
+            .orEmpty()
+            .trim()
+        return raw
+    }
+
+    fun apply(context: Context) {
+        val raw = load(context)
+        BRouterClient.setCustomBaseUrl(raw.takeIf { it.isNotBlank() })
+    }
+
+    fun save(context: Context, rawUrl: String): Result<String> {
+        val trimmed = rawUrl.trim()
+        if (trimmed.isEmpty()) {
+            context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
+                remove(KEY_CUSTOM_URL)
+            }
+            BRouterClient.setCustomBaseUrl(null)
+            return Result.success(BRouterClient.DEFAULT_BASE_URL)
+        }
+        return BRouterClient.normalizeBaseUrl(trimmed).onSuccess { normalized ->
+            context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
+                putString(KEY_CUSTOM_URL, normalized)
+            }
+            BRouterClient.setCustomBaseUrl(normalized)
+        }
+    }
+}
+
 object BRouterClient {
-    private const val BASE_URL = "https://brouter.de/brouter"
+    const val DEFAULT_BASE_URL = "https://brouter.de/brouter"
     private const val CONNECT_TIMEOUT_MS = 6_000
     private const val READ_TIMEOUT_MS = 14_000
+
+    @Volatile
+    private var activeBaseUrl: String = DEFAULT_BASE_URL
+
+    fun currentBaseUrl(): String = activeBaseUrl
+
+    fun setCustomBaseUrl(url: String?) {
+        activeBaseUrl = if (url.isNullOrBlank()) {
+            DEFAULT_BASE_URL
+        } else {
+            normalizeBaseUrl(url).getOrDefault(DEFAULT_BASE_URL)
+        }
+    }
+
+    /**
+     * Validates and normalizes a custom BRouter endpoint URL.
+     * Requires `https://` for remote hosts (`http://` allowed only for localhost/127.0.0.1),
+     * rejects embedded credentials, query strings, and fragments.
+     */
+    fun normalizeBaseUrl(raw: String): Result<String> = runCatching {
+        val cleaned = raw.trim().trimEnd('/')
+        require(cleaned.isNotBlank()) { "URL is empty" }
+        val parsed = URI(cleaned)
+        val scheme = parsed.scheme?.lowercase(Locale.ROOT).orEmpty()
+        val host = parsed.host?.lowercase(Locale.ROOT).orEmpty()
+        require(host.isNotBlank()) { "Invalid host" }
+        val isLocal = host == "localhost" || host == "127.0.0.1" || host == "::1"
+        require(scheme == "https" || (scheme == "http" && isLocal)) {
+            "Remote BRouter server must use https://"
+        }
+        require(parsed.rawUserInfo.isNullOrBlank()) { "URL must not embed credentials" }
+        require(parsed.rawQuery.isNullOrBlank()) { "URL must not contain query parameters" }
+        require(parsed.rawFragment.isNullOrBlank()) { "URL must not contain fragments" }
+        cleaned
+    }
 
     fun buildRequestUrl(
         waypoints: List<Pair<Double, Double>>,
         profile: BRouterProfile = BRouterProfile.HIKING_MOUNTAIN,
         alternativeIdx: Int = 0,
+        baseUrl: String = activeBaseUrl,
     ): String {
         val lonLats = waypoints.joinToString("|") { (lat, lon) ->
             String.format(Locale.US, "%.6f,%.6f", lon, lat)
         }
         val alt = alternativeIdx.coerceIn(0, 3)
-        return "$BASE_URL?lonlats=$lonLats&profile=${profile.id}&alternativeidx=$alt&format=geojson"
+        return "$baseUrl?lonlats=$lonLats&profile=${profile.id}&alternativeidx=$alt&format=geojson"
     }
 
     fun parseGeoJsonTrackPoints(jsonText: String): List<GpsTrackPoint> = runCatching {
@@ -144,7 +219,7 @@ object BRouterClient {
             return@withContext Result.failure(IllegalArgumentException("至少需要起点和终点两个坐标"))
         }
         runCatching {
-            val conn = (URL(buildRequestUrl(waypoints, profile, alternativeIdx)).openConnection() as HttpsURLConnection).apply {
+            val conn = (URL(buildRequestUrl(waypoints, profile, alternativeIdx)).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = CONNECT_TIMEOUT_MS
                 readTimeout = READ_TIMEOUT_MS

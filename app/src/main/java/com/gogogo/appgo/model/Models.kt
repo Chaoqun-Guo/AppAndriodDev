@@ -134,6 +134,7 @@ data class UserProfile(
     val age: Int = 28,
     val preferences: String = "徒步、跑步",
     val shareRecipientEmails: List<String> = emptyList(),
+    val emergencyPhones: List<String> = emptyList(),
 )
 
 enum class RecordingMetric(val label: String) {

@@ -141,15 +141,34 @@ internal fun localizeAdvisory(advice: OutdoorWeatherAdvisory, isZh: Boolean): Ou
     return advice.copy(title = title, detail = detail)
 }
 
-internal fun wxEmoji(label: String): String = when {
+internal fun wxEmoji(label: String, isNight: Boolean = false): String = when {
     label.contains("雷") -> "⛈"
     label.contains("雪") -> "❄"
     label.contains("雨") -> "🌧"
     label.contains("雾") -> "🌫"
     label.contains("阴") -> "☁"
-    label.contains("多云") -> "⛅"
-    label.contains("晴") -> "☀"
-    else -> "🌤"
+    label.contains("多云") -> if (isNight) "☁" else "⛅"
+    label.contains("晴") -> if (isNight) "🌙" else "☀"
+    else -> if (isNight) "🌙" else "🌤"
+}
+
+/**
+ * Returns `true` when [hhMm] falls strictly before [sunrise] or at/after [sunset].
+ * Falls back to `false` if sunrise/sunset strings are unavailable.
+ */
+internal fun isNightClockTime(hhMm: String, sunrise: String, sunset: String): Boolean {
+    fun parseMin(raw: String): Int? {
+        val parts = raw.trim().split(":")
+        if (parts.size < 2) return null
+        val h = parts[0].toIntOrNull() ?: return null
+        val m = parts[1].toIntOrNull() ?: return null
+        if (h !in 0..23 || m !in 0..59) return null
+        return h * 60 + m
+    }
+    val cur = parseMin(hhMm) ?: return false
+    val sr = parseMin(sunrise) ?: return false
+    val ss = parseMin(sunset) ?: return false
+    return cur < sr || cur >= ss
 }
 
 internal fun computeDaylightDuration(sunrise: String, sunset: String): String {

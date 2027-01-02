@@ -48,4 +48,27 @@ class BRouterClientTest {
         assertEquals(null, pts[2].altitudeMeters)
         assertTrue(BRouterClient.parseGeoJsonTrackPoints("not-json").isEmpty())
     }
+
+    @Test
+    fun normalizeBaseUrl_validatesSecurityAndNormalizesTrailingSlash() {
+        assertEquals(
+            "https://routing.example.org/brouter",
+            BRouterClient.normalizeBaseUrl("  https://routing.example.org/brouter///  ").getOrThrow(),
+        )
+        assertEquals(
+            "http://127.0.0.1:17777/brouter",
+            BRouterClient.normalizeBaseUrl("http://127.0.0.1:17777/brouter/").getOrThrow(),
+        )
+        assertTrue(BRouterClient.normalizeBaseUrl("http://remote.example.org/brouter").isFailure)
+        assertTrue(BRouterClient.normalizeBaseUrl("https://user:pass@routing.example.org/brouter").isFailure)
+        assertTrue(BRouterClient.normalizeBaseUrl("https://routing.example.org/brouter?foo=1").isFailure)
+        assertTrue(BRouterClient.normalizeBaseUrl("https://routing.example.org/brouter#frag").isFailure)
+        assertTrue(BRouterClient.normalizeBaseUrl("   ").isFailure)
+
+        val custom = BRouterClient.buildRequestUrl(
+            waypoints = listOf(39.9 to 116.3, 40.0 to 116.4),
+            baseUrl = "https://mirror.example.org/brouter",
+        )
+        assertTrue(custom.startsWith("https://mirror.example.org/brouter?lonlats="))
+    }
 }

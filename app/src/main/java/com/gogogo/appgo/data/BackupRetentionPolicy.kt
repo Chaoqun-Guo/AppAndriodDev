@@ -9,10 +9,13 @@ data class AutoBackupPolicy(
     val wifiOnly: Boolean = true,
     /** Maximum remote backup archives to retain (`0` = unlimited). */
     val maxRetainedCount: Int = DEFAULT_MAX_RETAINED,
+    /** Periodic background backup cadence in days (`0` = off, `1` = daily, `7` = weekly). */
+    val periodicDays: Int = 0,
 ) {
     companion object {
         const val DEFAULT_MAX_RETAINED = 5
         val RETAINED_PRESETS = listOf(3, 5, 10, 0)
+        val PERIODIC_PRESETS = listOf(0, 1, 7)
     }
 }
 

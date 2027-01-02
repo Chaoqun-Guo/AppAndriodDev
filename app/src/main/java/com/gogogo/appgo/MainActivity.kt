@@ -89,6 +89,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         com.gogogo.appgo.data.CrashLogStore.install(filesDir)
         com.gogogo.appgo.data.AppLogger.install(filesDir)
+        com.gogogo.appgo.data.BRouterConfigStore.apply(this)
+        com.gogogo.appgo.service.PeriodicCloudBackupScheduler.sync(this)
         pendingIncomingIntent.value = intent
         enableEdgeToEdge()
         setContent {
@@ -177,6 +179,11 @@ fun AppGoApp(
 
     LaunchedEffect(incomingIntent) {
         val intent = incomingIntent ?: return@LaunchedEffect
+        if (intent.getBooleanExtra(com.gogogo.appgo.service.SafetyCheckInScheduler.EXTRA_OPEN_SOS, false)) {
+            sosDialogVisible = true
+            onIncomingIntentConsumed()
+            return@LaunchedEffect
+        }
         val data = intent.data
         if (intent.action == Intent.ACTION_VIEW && data != null) {
             when (data.scheme?.lowercase()) {
@@ -319,7 +326,24 @@ fun AppGoApp(
                     onOpenSosDialog = { sosDialogVisible = true },
                     onAddWaypoint = viewModel::addGpsWaypoint,
                     onEnablePowerSaving = viewModel::enablePowerSavingSampling,
-                    onFinishRecording = viewModel::finishGpsRecording,
+                    onFinishRecording = {
+                        val checkInActive = com.gogogo.appgo.service.SafetyCheckInScheduler.load(context).active
+                        viewModel.finishGpsRecording()
+                        if (checkInActive) {
+                            val msg = resources.getString(R.string.checkin_finish_reminder)
+                            val actionLbl = resources.getString(R.string.checkin_action_safe)
+                            uiScope.launch {
+                                val res = snackbarHostState.showSnackbar(
+                                    message = msg,
+                                    actionLabel = actionLbl,
+                                    duration = SnackbarDuration.Long,
+                                )
+                                if (res == SnackbarResult.ActionPerformed) {
+                                    com.gogogo.appgo.service.SafetyCheckInScheduler.cancel(context)
+                                }
+                            }
+                        }
+                    },
                     onSaveCustomPreset = viewModel::saveCustomGpxPreset,
                     onDeleteCustomPreset = viewModel::deleteCustomGpxPreset,
                     onOpenOfflineMaps = { currentDestination = AppDestination.PROFILE },
@@ -339,6 +363,19 @@ fun AppGoApp(
                     },
                     onUseAsReferenceRoute = { fileName ->
                         viewModel.setReferenceRoute(fileName)
+                        currentDestination = AppDestination.NAV
+                    },
+                    onUseAsReverseReferenceRoute = { trackName, pts ->
+                        val label = resources.getString(R.string.nav_reverse_route_name, trackName)
+                        viewModel.startAdHocNavigation(label, pts.reversed())
+                        currentDestination = AppDestination.NAV
+                    },
+                    onNavigateToTrackStart = { trackName, lat, lon ->
+                        val label = resources.getString(R.string.history_start_target_name, trackName)
+                        com.gogogo.appgo.data.TargetGuidanceStore.save(
+                            context,
+                            com.gogogo.appgo.domain.navigation.NavTarget(label, lat, lon),
+                        )
                         currentDestination = AppDestination.NAV
                     },
                     onDownloadTrailOfflineMap = viewModel::downloadOfflineRegion,
@@ -370,6 +407,7 @@ fun AppGoApp(
                     onToggleOffRouteAlert = viewModel::setOffRouteAlertEnabled,
                     onToggleVoiceMilestones = viewModel::setVoiceMilestonesEnabled,
                     onDownloadRouteCorridor = viewModel::downloadCorridorForReferenceRoute,
+                    onOpenSosDialog = { sosDialogVisible = true },
                 )
 
                 AppDestination.PANEL -> DataPanelScreen(
@@ -400,6 +438,13 @@ fun AppGoApp(
                     onRefreshRegion = viewModel::refreshRegionWeather,
                     onRefreshFavorite = viewModel::refreshFavoriteWeatherLocation,
                     onRefreshAllRegions = viewModel::refreshAllRegionWeathers,
+                    onNavigateToLocation = { name, lat, lon ->
+                        com.gogogo.appgo.data.TargetGuidanceStore.save(
+                            context,
+                            com.gogogo.appgo.domain.navigation.NavTarget(name, lat, lon),
+                        )
+                        currentDestination = AppDestination.NAV
+                    },
                 )
 
                 AppDestination.PROFILE -> ProfileScreen(
@@ -514,6 +559,7 @@ fun AppGoApp(
                 emailSending = uiState.shareEmailSending,
                 emailStatus = uiState.shareEmailStatus,
                 emailStatusIsError = uiState.shareEmailStatusIsError,
+                emergencyPhones = uiState.profile.emergencyPhones,
                 onSendEmail = viewModel::sendSosEmail,
                 onDismiss = { sosDialogVisible = false },
             )

@@ -471,11 +471,14 @@ class GpsRecordingService : Service() {
                                         lastAnnouncedKm = completedKm
                                         if (GpsRecordingSession.state.value.voiceMilestonesEnabled) {
                                             val elapsedSec = ((point.timestampMillis - sessionStartMillis) / 1000L).coerceAtLeast(1L)
+                                            val langTag = com.gogogo.appgo.ui.theme.AppLanguageHelper.currentLanguageTag(this@GpsRecordingService)
+                                            val isZhVoice = if (langTag.isNotBlank()) langTag.startsWith("zh", ignoreCase = true) else java.util.Locale.getDefault().language.equals("zh", ignoreCase = true)
                                             voiceAnnouncer?.speak(
                                                 VoiceMilestoneAnnouncer.formatMilestoneText(
                                                     kilometer = completedKm,
                                                     elapsedSeconds = elapsedSec,
                                                     elevationGainMeters = cumulativeGainMeters,
+                                                    isZh = isZhVoice,
                                                 )
                                             )
                                         }

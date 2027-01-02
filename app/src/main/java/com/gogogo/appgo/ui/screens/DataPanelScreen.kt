@@ -73,8 +73,12 @@ import com.gogogo.appgo.ui.common.drawChartAnnotationBadge
 import com.gogogo.appgo.ui.common.drawChartGrid
 import com.gogogo.appgo.ui.common.rememberAppChartColors
 import com.gogogo.appgo.ui.screens.panel.BarometerTrendSectionCard
+import com.gogogo.appgo.ui.screens.panel.CompactInfoBox
 import com.gogogo.appgo.ui.screens.panel.CompassDial
+import com.gogogo.appgo.ui.screens.panel.DataPanelMapPreviewDialog
+import com.gogogo.appgo.ui.screens.panel.DataPanelTargetDialog
 import com.gogogo.appgo.ui.screens.panel.LevelIndicator
+import com.gogogo.appgo.ui.screens.panel.LocationRowCell
 import com.gogogo.appgo.ui.theme.appSemanticColors
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -760,93 +764,17 @@ fun DataPanelScreen(
                             )
                         }
                         if (targetDialogVisible) {
-                            androidx.compose.material3.AlertDialog(
-                                onDismissRequest = { targetDialogVisible = false },
-                                title = { Text(stringResource(R.string.tgt_dialog_title)) },
-                                text = {
-                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        OutlinedButton(
-                                            onClick = {
-                                                targetDialogVisible = false
-                                                poiPickerVisible = true
-                                            },
-                                            modifier = Modifier.fillMaxWidth(),
-                                        ) {
-                                            Text(stringResource(R.string.poi_btn_open))
-                                        }
-                                        if (currentLatLon != null) {
-                                            OutlinedButton(
-                                                onClick = {
-                                                    val label = targetNameInput.trim().ifBlank {
-                                                        targetRes.getString(R.string.tgt_default_camp)
-                                                    }
-                                                    com.gogogo.appgo.data.TargetGuidanceStore.save(
-                                                        targetCtx,
-                                                        com.gogogo.appgo.domain.navigation.NavTarget(
-                                                            name = label,
-                                                            latitude = currentLatLon.first,
-                                                            longitude = currentLatLon.second,
-                                                        ),
-                                                    )
-                                                    targetDialogVisible = false
-                                                },
-                                                modifier = Modifier.fillMaxWidth(),
-                                            ) {
-                                                Text(stringResource(R.string.tgt_set_current_btn))
-                                            }
-                                        }
-                                        androidx.compose.material3.OutlinedTextField(
-                                            value = targetNameInput,
-                                            onValueChange = { targetNameInput = it.take(40) },
-                                            singleLine = true,
-                                            label = { Text(stringResource(R.string.tgt_name_label)) },
-                                            modifier = Modifier.fillMaxWidth(),
-                                        )
-                                        androidx.compose.material3.OutlinedTextField(
-                                            value = targetCoordInput,
-                                            onValueChange = {
-                                                targetCoordInput = it
-                                                targetInputError = ""
-                                            },
-                                            singleLine = true,
-                                            label = { Text(stringResource(R.string.tgt_coord_label)) },
-                                            placeholder = { Text("39.9845, 116.1832") },
-                                            modifier = Modifier.fillMaxWidth(),
-                                        )
-                                        if (targetInputError.isNotBlank()) {
-                                            Text(targetInputError, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
-                                        }
-                                        if (activeTarget != null) {
-                                            androidx.compose.material3.TextButton(
-                                                onClick = {
-                                                    com.gogogo.appgo.data.TargetGuidanceStore.clear(targetCtx)
-                                                    targetDialogVisible = false
-                                                },
-                                            ) {
-                                                Text(stringResource(R.string.tgt_clear_btn), color = MaterialTheme.colorScheme.error)
-                                            }
-                                        }
-                                    }
-                                },
-                                confirmButton = {
-                                    androidx.compose.material3.Button(
-                                        onClick = {
-                                            val parsed = com.gogogo.appgo.domain.navigation.TargetGuidanceCalculator
-                                                .parseCoordinateOrGeoUri(targetCoordInput, targetNameInput)
-                                            if (parsed == null) {
-                                                targetInputError = targetRes.getString(R.string.tgt_error_invalid)
-                                            } else {
-                                                com.gogogo.appgo.data.TargetGuidanceStore.save(targetCtx, parsed)
-                                                targetDialogVisible = false
-                                            }
-                                        },
-                                    ) { Text(stringResource(R.string.tgt_apply_btn)) }
-                                },
-                                dismissButton = {
-                                    OutlinedButton(onClick = { targetDialogVisible = false }) {
-                                        Text(stringResource(R.string.action_cancel))
-                                    }
-                                },
+                            DataPanelTargetDialog(
+                                currentLatLon = currentLatLon,
+                                activeTarget = activeTarget,
+                                targetNameInput = targetNameInput,
+                                targetCoordInput = targetCoordInput,
+                                targetInputError = targetInputError,
+                                onTargetNameChange = { targetNameInput = it },
+                                onTargetCoordChange = { targetCoordInput = it },
+                                onTargetErrorChange = { targetInputError = it },
+                                onOpenPoiPicker = { poiPickerVisible = true },
+                                onDismiss = { targetDialogVisible = false },
                             )
                         }
                         Spacer(modifier = Modifier.height(2.dp))
@@ -1048,115 +976,14 @@ fun DataPanelScreen(
     }
 
     if (mapDialogVisible) {
-        var recenterTrigger by remember { mutableIntStateOf(0) }
-        Dialog(
-            onDismissRequest = { mapDialogVisible = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
-        ) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth(0.94f)
-                    .fillMaxHeight(0.76f),
-                shape = RoundedCornerShape(com.gogogo.appgo.ui.theme.AppRadii.LG),
-                color = MaterialTheme.colorScheme.surfaceContainerLowest,
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(stringResource(R.string.panel_live_map_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        OutlinedButton(onClick = { mapDialogVisible = false }) { Text(stringResource(R.string.det_close)) }
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        TrackMapBasemap.entries
-                            .filter { it != TrackMapBasemap.OFFLINE_CANVAS }
-                            .forEach { bm ->
-                                AssistChip(
-                                    onClick = { mapBasemap = bm },
-                                    label = { Text(bm.localizedLabel()) },
-                                    border = if (mapBasemap == bm) {
-                                        BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
-                                    } else AssistChipDefaults.assistChipBorder(enabled = true),
-                                )
-                            }
-                        AssistChip(onClick = { recenterTrigger += 1 }, label = { Text(stringResource(R.string.rec_map_recenter)) })
-                    }
-                    MapLibreTrackView(
-                        points = uiState.gpsLogLivePoints,
-                        basemap = mapBasemap,
-                        referencePoints = uiState.referenceRoutePoints,
-                        currentLocation = currentLatLon,
-                        autoFollowCamera = false,
-                        recenterTrigger = recenterTrigger,
-                        showControls = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                            .clip(RoundedCornerShape(com.gogogo.appgo.ui.theme.AppRadii.MD)),
-                    )
-                    Text(
-                        mapBasemap.attribution,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun LocationRowCell(label: String, value: String) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 7.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(value, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        }
-    }
-}
-
-@Composable
-private fun CompactInfoBox(
-    modifier: Modifier = Modifier,
-    label: String,
-    value: String,
-    sub: String,
-) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
-            verticalArrangement = Arrangement.spacedBy(1.dp),
-        ) {
-            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-            Text(value, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, maxLines = 1)
-            Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
+        DataPanelMapPreviewDialog(
+            livePoints = uiState.gpsLogLivePoints,
+            referencePoints = uiState.referenceRoutePoints,
+            currentLatLon = currentLatLon,
+            basemap = mapBasemap,
+            onBasemapChange = { mapBasemap = it },
+            onDismiss = { mapDialogVisible = false },
+        )
     }
 }
 

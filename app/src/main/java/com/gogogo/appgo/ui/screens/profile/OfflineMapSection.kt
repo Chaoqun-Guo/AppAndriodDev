@@ -862,6 +862,7 @@ internal fun OfflineMapSection(
                 currentLatitude = uiState.currentLatitude,
                 currentLongitude = uiState.currentLongitude,
             )
+            BRouterServerConfigCard()
         }
 
     renamingRegion?.let { region ->

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -122,6 +123,8 @@ fun RecordingScreen(
     onCloseDetail: () -> Unit,
     onResumeFile: (String) -> Unit,
     onUseAsReferenceRoute: (String) -> Unit,
+    onUseAsReverseReferenceRoute: (String, List<com.gogogo.appgo.model.GpsTrackPoint>) -> Unit = { _, _ -> },
+    onNavigateToTrackStart: (String, Double, Double) -> Unit = { _, _, _ -> },
     onDownloadTrailOfflineMap: (OfflineDownloadRequest) -> Unit,
     onRenameFile: (String, String) -> Unit,
     onShareFile: (String) -> Unit,
@@ -143,9 +146,6 @@ fun RecordingScreen(
     var expandedFileName by rememberSaveable { mutableStateOf<String?>(null) }
     var importDrawerExpanded by rememberSaveable { mutableStateOf(false) }
     var statsDrawerExpanded by rememberSaveable { mutableStateOf(false) }
-    var statsHubTab by rememberSaveable { mutableStateOf("TREND") }
-    var statsPeriodMode by rememberSaveable { mutableStateOf("WEEK") }
-    var statsMetricMode by rememberSaveable { mutableStateOf("DIST") }
     var convertGcj02ToWgs84 by rememberSaveable { mutableStateOf(false) }
     var showPathImport by remember { mutableStateOf(false) }
     var mergeDialogVisible by remember { mutableStateOf(false) }
@@ -154,8 +154,11 @@ fun RecordingScreen(
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var sortMode by rememberSaveable { mutableStateOf("DATE") }
+    var categoryFilter by rememberSaveable { mutableStateOf("ALL") }
     var pendingExportFile by remember { mutableStateOf<String?>(null) }
     var pendingDeleteFile by remember { mutableStateOf<String?>(null) }
+    var cleanEmptyDialogVisible by remember { mutableStateOf(false) }
+    var galleryDialogVisible by remember { mutableStateOf(false) }
     var multiSelectMode by rememberSaveable { mutableStateOf(false) }
     var batchSelectedNames by remember { mutableStateOf<Set<String>>(emptySet()) }
     var compareDialogVisible by remember { mutableStateOf(false) }
@@ -204,6 +207,25 @@ fun RecordingScreen(
         }
     }
 
+    val exportCsvLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/csv"),
+    ) { uri ->
+        val detail = uiState.gpsLogDetail
+        if (uri != null && detail != null) {
+            runCatching {
+                val csvBytes = com.gogogo.appgo.data.CsvTrackExporter.toCsv(detail).toByteArray(Charsets.UTF_8)
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(csvBytes)
+                    out.flush()
+                } ?: error(resources.getString(R.string.hist_kml_write_err))
+            }.onSuccess {
+                kmlStatusNotice = resources.getString(R.string.hist_csv_ok, detail.trackName)
+            }.onFailure { err ->
+                kmlStatusNotice = resources.getString(R.string.hist_csv_fail, err.message ?: resources.getString(R.string.hist_err_unknown))
+            }
+        }
+    }
+
     val activeDetail = uiState.gpsLogDetail
     if (activeDetail != null) {
         GpxTrackDetailView(
@@ -216,6 +238,12 @@ fun RecordingScreen(
             },
             onResume = { onResumeFile(activeDetail.fileName) },
             onUseAsReference = { onUseAsReferenceRoute(activeDetail.fileName) },
+            onUseAsReverseReference = if (activeDetail.points.size >= 2) {
+                { onUseAsReverseReferenceRoute(activeDetail.trackName, activeDetail.points) }
+            } else null,
+            onNavigateToStart = activeDetail.points.firstOrNull()?.let { startPt ->
+                { onNavigateToTrackStart(activeDetail.trackName, startPt.latitude, startPt.longitude) }
+            },
             onDownloadOfflineMap = onDownloadTrailOfflineMap,
             onShare = { onShareFile(activeDetail.fileName) },
             onCleanTrack = { onCleanTrack(activeDetail.fileName) },
@@ -232,6 +260,10 @@ fun RecordingScreen(
             onExportKml = {
                 val kmlName = activeDetail.fileName.removeSuffix(".gpx") + ".kml"
                 exportKmlLauncher.launch(kmlName)
+            },
+            onExportCsv = {
+                val csvName = activeDetail.fileName.removeSuffix(".gpx") + ".csv"
+                exportCsvLauncher.launch(csvName)
             },
             unitSystem = uiState.settings.unitSystem,
             userWeightKg = uiState.profile.weightKg,
@@ -285,6 +317,11 @@ fun RecordingScreen(
                     CircularProgressIndicator(modifier = Modifier.padding(end = 4.dp))
                 }
                 OutlinedButton(
+                    onClick = { galleryDialogVisible = true },
+                    shape = RoundedCornerShape(AppRadii.Control),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                ) { Text(stringResource(R.string.wpt_gallery_btn), style = MaterialTheme.typography.labelLarge) }
+                OutlinedButton(
                     onClick = onRefreshFiles,
                     shape = RoundedCornerShape(AppRadii.Control),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
@@ -297,139 +334,58 @@ fun RecordingScreen(
             val totalDist = visibleFiles.sumOf { it.totalDistanceMeters }
             val totalGain = visibleFiles.sumOf { it.totalElevationGainMeters }
             val totalDur = visibleFiles.sumOf { it.durationSeconds }
+            val emptyTracks = remember(visibleFiles) {
+                visibleFiles.filter { it.totalDistanceMeters <= 1.0 && it.durationSeconds == 0L }
+            }
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
                 elevation = CardDefaults.cardElevation(defaultElevation = com.gogogo.appgo.ui.theme.AppDimensions.TonalCard),
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    MetricItem(Modifier.weight(1f), stringResource(R.string.history_stat_count), stringResource(R.string.history_stat_count_val, visibleFiles.size))
-                    MetricItem(Modifier.weight(1f), stringResource(R.string.history_stat_dist), formatDistance(totalDist, uiState.settings.unitSystem))
-                    MetricItem(Modifier.weight(1f), stringResource(R.string.history_stat_gain), formatAltitude(totalGain, uiState.settings.unitSystem))
-                    MetricItem(Modifier.weight(1f), stringResource(R.string.history_stat_dur), if (totalDur > 0L) formatDuration(totalDur) else "--")
-                }
-            }
-
-            // Unified Collapsible Stats & Achievements Hub (Trend Chart + Milestones & PB)
-            val trendBuckets = remember(visibleFiles, statsPeriodMode) {
-                if (statsPeriodMode == "MONTH") {
-                    ActivityStatsAggregator.aggregateMonthly(visibleFiles)
-                } else {
-                    ActivityStatsAggregator.aggregateWeekly(visibleFiles)
-                }
-            }
-            val milestoneReport = remember(visibleFiles) {
-                com.gogogo.appgo.domain.stats.OutdoorMilestones.compute(visibleFiles)
-            }
-            val periodSubtitle = stringResource(
-                if (statsPeriodMode == "MONTH") R.string.history_trend_6m_chip else R.string.history_trend_6w_chip,
-            )
-            CollapsibleSectionCard(
-                title = stringResource(R.string.history_stats_hub_title),
-                subtitle = stringResource(
-                    R.string.history_stats_hub_subtitle,
-                    periodSubtitle,
-                    milestoneReport.unlockedCount,
-                    milestoneReport.badges.size,
-                ),
-                expanded = statsDrawerExpanded,
-                onToggle = { statsDrawerExpanded = !statsDrawerExpanded },
-            ) {
-                // Segmented switcher between Trend, Calendar Heatmap & Milestones/PB
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    listOf(
-                        "TREND" to stringResource(R.string.history_stats_tab_trend),
-                        "CALENDAR" to stringResource(R.string.history_stats_tab_calendar),
-                        "MILESTONES" to stringResource(R.string.history_stats_tab_milestones),
-                    ).forEach { (tabKey, tabLabel) ->
-                        val selected = statsHubTab == tabKey
-                        Surface(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable { statsHubTab = tabKey },
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-                        ) {
-                            Box(
-                                modifier = Modifier.padding(vertical = 8.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = tabLabel,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                )
-                            }
-                        }
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        MetricItem(Modifier.weight(1f), stringResource(R.string.history_stat_count), stringResource(R.string.history_stat_count_val, visibleFiles.size))
+                        MetricItem(Modifier.weight(1f), stringResource(R.string.history_stat_dist), formatDistance(totalDist, uiState.settings.unitSystem))
+                        MetricItem(Modifier.weight(1f), stringResource(R.string.history_stat_gain), formatAltitude(totalGain, uiState.settings.unitSystem))
+                        MetricItem(Modifier.weight(1f), stringResource(R.string.history_stat_dur), if (totalDur > 0L) formatDuration(totalDur) else "--")
                     }
-                }
-
-                when (statsHubTab) {
-                    "TREND" -> {
+                    if (emptyTracks.isNotEmpty()) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { cleanEmptyDialogVisible = true }
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                listOf(
-                                    "WEEK" to stringResource(R.string.history_trend_6w_chip),
-                                    "MONTH" to stringResource(R.string.history_trend_6m_chip),
-                                ).forEach { (k, label) ->
-                                    AssistChip(
-                                        onClick = { statsPeriodMode = k },
-                                        label = { Text(label) },
-                                        border = if (statsPeriodMode == k) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
-                                        else AssistChipDefaults.assistChipBorder(enabled = true),
-                                    )
-                                }
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                listOf(
-                                    "DIST" to stringResource(R.string.history_metric_dist),
-                                    "GAIN" to stringResource(R.string.history_metric_gain),
-                                ).forEach { (k, label) ->
-                                    AssistChip(
-                                        onClick = { statsMetricMode = k },
-                                        label = { Text(label) },
-                                        border = if (statsMetricMode == k) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
-                                        else AssistChipDefaults.assistChipBorder(enabled = true),
-                                    )
-                                }
-                            }
+                            Text(
+                                text = stringResource(R.string.history_empty_tracks_hint, emptyTracks.size),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = stringResource(R.string.history_clean_empty_action),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
                         }
-                        ActivityTrendBarChart(
-                            buckets = trendBuckets,
-                            showDistance = statsMetricMode == "DIST",
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    "CALENDAR" -> {
-                        com.gogogo.appgo.ui.screens.history.ActivityHeatmapContent(
-                            files = visibleFiles,
-                            unitSystem = uiState.settings.unitSystem,
-                        )
-                    }
-                    else -> {
-                        com.gogogo.appgo.ui.screens.history.HistoryMilestonesContent(
-                            files = visibleFiles,
-                            unitSystem = uiState.settings.unitSystem,
-                        )
                     }
                 }
             }
+
+            com.gogogo.appgo.ui.screens.history.HistoryStatsHubCard(
+                visibleFiles = visibleFiles,
+                unitSystem = uiState.settings.unitSystem,
+                expanded = statsDrawerExpanded,
+                onToggleExpanded = { statsDrawerExpanded = !statsDrawerExpanded },
+            )
         }
 
         // DRAWER: 导入轨迹文件（支持 GPX / KML / GeoJSON，可选 GCJ-02 纠偏）
@@ -498,10 +454,28 @@ fun RecordingScreen(
             )
         }
 
-        val displayedFiles = remember(visibleFiles, searchQuery, sortMode) {
+        val categoryCounts = remember(visibleFiles) {
+            visibleFiles.groupingBy {
+                com.gogogo.appgo.domain.stats.TrackActivityClassifier.classify(
+                    it.name,
+                    it.totalDistanceMeters,
+                    it.durationSeconds,
+                )
+            }.eachCount()
+        }
+        val displayedFiles = remember(visibleFiles, searchQuery, sortMode, categoryFilter) {
             val q = searchQuery.trim().lowercase()
-            val filtered = if (q.isBlank()) visibleFiles else {
+            val byCategory = if (categoryFilter == "ALL") visibleFiles else {
                 visibleFiles.filter {
+                    com.gogogo.appgo.domain.stats.TrackActivityClassifier.classify(
+                        it.name,
+                        it.totalDistanceMeters,
+                        it.durationSeconds,
+                    ).name == categoryFilter
+                }
+            }
+            val filtered = if (q.isBlank()) byCategory else {
+                byCategory.filter {
                     it.name.lowercase().contains(q) || it.locationLabel.lowercase().contains(q)
                 }
             }
@@ -671,18 +645,65 @@ fun RecordingScreen(
                         border = AssistChipDefaults.assistChipBorder(enabled = true),
                     )
                 }
+                if (categoryCounts.size >= 2) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        val filterItems = buildList {
+                            add("ALL" to stringResource(R.string.history_filter_all, visibleFiles.size))
+                            listOf(
+                                com.gogogo.appgo.domain.stats.TrackActivityCategory.HIKE to R.string.history_cat_hike,
+                                com.gogogo.appgo.domain.stats.TrackActivityCategory.BIKE to R.string.history_cat_bike,
+                                com.gogogo.appgo.domain.stats.TrackActivityCategory.RUN to R.string.history_cat_run,
+                                com.gogogo.appgo.domain.stats.TrackActivityCategory.DRIVE to R.string.history_cat_drive,
+                                com.gogogo.appgo.domain.stats.TrackActivityCategory.OTHER to R.string.history_cat_other,
+                            ).forEach { (cat, resId) ->
+                                val c = categoryCounts[cat] ?: 0
+                                if (c > 0) add(cat.name to "${stringResource(resId)} $c")
+                            }
+                        }
+                        filterItems.forEach { (key, label) ->
+                            val selected = categoryFilter == key
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable { categoryFilter = key },
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
 
         // Clean expandable file list
         if (displayedFiles.isEmpty()) {
-            if (searchQuery.isNotBlank()) {
+            if (searchQuery.isNotBlank() || categoryFilter != "ALL") {
                 AppEmptyState(
                     iconSymbol = "🔎",
                     title = stringResource(R.string.hist_search_empty_title),
-                    description = stringResource(R.string.hist_search_empty_desc, searchQuery),
+                    description = if (searchQuery.isNotBlank()) {
+                        stringResource(R.string.hist_search_empty_desc, searchQuery)
+                    } else {
+                        stringResource(R.string.history_filter_empty_desc)
+                    },
                     actionLabel = stringResource(R.string.hist_search_clear),
-                    onAction = { searchQuery = "" },
+                    onAction = {
+                        searchQuery = ""
+                        categoryFilter = "ALL"
+                    },
                 )
             } else {
                 AppEmptyState(
@@ -932,160 +953,65 @@ fun RecordingScreen(
     }
 
     pendingRenameFile?.let { fileName ->
-        AlertDialog(
-            onDismissRequest = { pendingRenameFile = null },
-            title = { Text(stringResource(R.string.history_rename_title)) },
-            text = {
-                OutlinedTextField(
-                    value = renameDialogInput,
-                    onValueChange = { renameDialogInput = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    label = { Text(stringResource(R.string.history_rename_label)) },
-                )
+        com.gogogo.appgo.ui.screens.history.HistoryRenameDialog(
+            input = renameDialogInput,
+            onInputChange = { renameDialogInput = it },
+            onConfirm = { target ->
+                pendingRenameFile = null
+                expandedFileName = null
+                onRenameFile(fileName, target)
             },
-            confirmButton = {
-                Button(
-                    enabled = renameDialogInput.isNotBlank(),
-                    onClick = {
-                        val target = renameDialogInput.trim()
-                        pendingRenameFile = null
-                        expandedFileName = null
-                        onRenameFile(fileName, target)
-                    },
-                ) { Text(stringResource(R.string.action_confirm)) }
-            },
-            dismissButton = {
-                OutlinedButton(onClick = { pendingRenameFile = null }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
+            onDismiss = { pendingRenameFile = null },
         )
     }
 
     if (pendingBatchDeleteVisible) {
         val toDelete = batchSelectedNames.filter { name -> visibleFiles.any { it.name == name } }
-        AlertDialog(
-            onDismissRequest = { pendingBatchDeleteVisible = false },
-            title = { Text(stringResource(R.string.hist_batch_del_title)) },
-            text = { Text(stringResource(R.string.hist_batch_del_body, toDelete.size)) },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        pendingBatchDeleteVisible = false
-                        multiSelectMode = false
-                        batchSelectedNames = emptySet()
-                        expandedFileName = null
-                        onBatchDeleteFiles(toDelete)
-                    },
-                ) { Text(stringResource(R.string.action_delete)) }
+        com.gogogo.appgo.ui.screens.history.HistoryBatchDeleteDialog(
+            count = toDelete.size,
+            onConfirm = {
+                pendingBatchDeleteVisible = false
+                multiSelectMode = false
+                batchSelectedNames = emptySet()
+                expandedFileName = null
+                onBatchDeleteFiles(toDelete)
             },
-            dismissButton = {
-                OutlinedButton(onClick = { pendingBatchDeleteVisible = false }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
+            onDismiss = { pendingBatchDeleteVisible = false },
         )
     }
 
     pendingDeleteFile?.let { fileName ->
-        AlertDialog(
-            onDismissRequest = { pendingDeleteFile = null },
-            title = { Text(stringResource(R.string.history_delete_title)) },
-            text = { Text(stringResource(R.string.hist_single_del_body, fileName)) },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        if (expandedFileName == fileName) expandedFileName = null
-                        pendingDeleteFile = null
-                        onDeleteFile(fileName)
-                    },
-                ) { Text(stringResource(R.string.action_delete)) }
+        com.gogogo.appgo.ui.screens.history.HistorySingleDeleteDialog(
+            fileName = fileName,
+            onConfirm = {
+                if (expandedFileName == fileName) expandedFileName = null
+                pendingDeleteFile = null
+                onDeleteFile(fileName)
             },
-            dismissButton = {
-                OutlinedButton(onClick = { pendingDeleteFile = null }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
+            onDismiss = { pendingDeleteFile = null },
         )
     }
 
     if (mergeDialogVisible) {
-        AlertDialog(
-            onDismissRequest = { mergeDialogVisible = false },
-            title = { Text(stringResource(R.string.hist_merge_dialog_title)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = mergeOutputName,
-                        onValueChange = { mergeOutputName = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        label = { Text(stringResource(R.string.hist_merge_name_label)) },
-                    )
-                    Text(
-                        stringResource(R.string.hist_merge_hint),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(220.dp)
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        uiState.gpsLogFiles.forEach { file ->
-                            val checked = mergeSelectedNames.contains(file.name)
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        mergeSelectedNames = if (checked) {
-                                            mergeSelectedNames - file.name
-                                        } else {
-                                            mergeSelectedNames + file.name
-                                        }
-                                    }
-                                    .padding(vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Checkbox(
-                                    checked = checked,
-                                    onCheckedChange = { next ->
-                                        mergeSelectedNames = if (next) {
-                                            mergeSelectedNames + file.name
-                                        } else {
-                                            mergeSelectedNames - file.name
-                                        }
-                                    },
-                                )
-                                Text(
-                                    file.name.removeSuffix(".gpx"),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    maxLines = 1,
-                                )
-                            }
-                        }
-                    }
+        com.gogogo.appgo.ui.screens.history.HistoryMergeTracksDialog(
+            files = uiState.gpsLogFiles,
+            selectedNames = mergeSelectedNames,
+            outputName = mergeOutputName,
+            onOutputNameChange = { mergeOutputName = it },
+            onToggleFile = { name ->
+                mergeSelectedNames = if (mergeSelectedNames.contains(name)) {
+                    mergeSelectedNames - name
+                } else {
+                    mergeSelectedNames + name
                 }
             },
-            confirmButton = {
-                Button(
-                    enabled = mergeSelectedNames.size >= 2,
-                    onClick = {
-                        val chosen = mergeSelectedNames.toList()
-                        val outName = mergeOutputName.trim()
-                        mergeDialogVisible = false
-                        onMergeTracks(chosen, outName)
-                    },
-                ) { Text(stringResource(R.string.hist_merge_confirm, mergeSelectedNames.size)) }
+            onConfirm = {
+                val chosen = mergeSelectedNames.toList()
+                val outName = mergeOutputName.trim()
+                mergeDialogVisible = false
+                onMergeTracks(chosen, outName)
             },
-            dismissButton = {
-                OutlinedButton(onClick = { mergeDialogVisible = false }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
+            onDismiss = { mergeDialogVisible = false },
         )
     }
 
@@ -1094,6 +1020,40 @@ fun RecordingScreen(
             fileNames = batchSelectedNames.toList(),
             unitSystem = uiState.settings.unitSystem,
             onDismiss = { compareDialogVisible = false },
+        )
+    }
+
+    if (cleanEmptyDialogVisible) {
+        val emptyNames = visibleFiles
+            .filter { it.totalDistanceMeters <= 1.0 && it.durationSeconds == 0L }
+            .map { it.name }
+        AlertDialog(
+            onDismissRequest = { cleanEmptyDialogVisible = false },
+            title = { Text(stringResource(R.string.history_clean_empty_title)) },
+            text = { Text(stringResource(R.string.history_clean_empty_body, emptyNames.size)) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        cleanEmptyDialogVisible = false
+                        expandedFileName = null
+                        onBatchDeleteFiles(emptyNames)
+                    },
+                ) { Text(stringResource(R.string.history_clean_empty_action)) }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { cleanEmptyDialogVisible = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+
+    if (galleryDialogVisible) {
+        com.gogogo.appgo.ui.screens.history.WaypointGalleryDialog(
+            files = visibleFiles,
+            unitSystem = uiState.settings.unitSystem,
+            onOpenTrack = { fileName -> onOpenDetail(fileName) },
+            onDismiss = { galleryDialogVisible = false },
         )
     }
 

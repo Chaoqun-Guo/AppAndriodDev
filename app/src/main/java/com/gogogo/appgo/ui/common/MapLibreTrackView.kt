@@ -3,8 +3,10 @@ package com.gogogo.appgo.ui.common
 import android.annotation.SuppressLint
 import android.view.MotionEvent
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.runtime.mutableIntStateOf
@@ -39,10 +42,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.gogogo.appgo.data.ElevationProfilePoint
 import com.gogogo.appgo.data.MapLibreStyleRegistry
@@ -137,6 +142,7 @@ fun MapLibreTrackView(
     modifier: Modifier = Modifier,
     referencePoints: List<GpsTrackPoint> = emptyList(),
     alternativePoints: List<List<GpsTrackPoint>> = emptyList(),
+    multiCompareTracks: List<Pair<List<GpsTrackPoint>, String>> = emptyList(),
     waypoints: List<GpsWaypoint> = emptyList(),
     highlightPoint: GpsTrackPoint? = null,
     currentLocation: Pair<Double, Double>? = null,
@@ -163,6 +169,7 @@ fun MapLibreTrackView(
     fitTopPaddingDp: Int = 36,
     fitBottomPaddingDp: Int = 36,
     onOpenCompass: (() -> Unit)? = null,
+    onNavigateDrawnLine: ((List<GpsTrackPoint>) -> Unit)? = null,
     trackColorMode: com.gogogo.appgo.domain.navigation.TrackColorMode = com.gogogo.appgo.domain.navigation.TrackColorMode.SOLID,
     referenceColorMode: com.gogogo.appgo.domain.navigation.TrackColorMode = com.gogogo.appgo.domain.navigation.TrackColorMode.SOLID,
     maxHrBpm: Int = 192,
@@ -308,14 +315,36 @@ fun MapLibreTrackView(
         }
     }
 
+    val density = LocalDensity.current
+    var inspectedWaypoint by remember { mutableStateOf<GpsWaypoint?>(null) }
+    val wptHitPx = with(density) { 22.dp.toPx() }
     // Listen for map taps: target-pick mode sets navigation destination; draw/measure adds vertices;
-    // normal tap when showControls=true also fetches ground elevation at that spot!
-    DisposableEffect(mapInstance, drawMode, showControls, targetPickEnabled, onMapPickTarget) {
+    // tapping a waypoint opens its preview bubble (note + photo thumbnail); otherwise fetches elevation!
+    DisposableEffect(mapInstance, drawMode, showControls, targetPickEnabled, onMapPickTarget, waypoints) {
         val map = mapInstance ?: return@DisposableEffect onDispose {}
         val clickListener = MapLibreMap.OnMapClickListener { latLng ->
             if (targetPickEnabled && onMapPickTarget != null) {
                 onMapPickTarget(latLng.latitude, latLng.longitude)
                 return@OnMapClickListener true
+            }
+            if (!drawMode && waypoints.isNotEmpty()) {
+                val screenPt = map.projection.toScreenLocation(latLng)
+                val hitRect = android.graphics.RectF(
+                    screenPt.x - wptHitPx,
+                    screenPt.y - wptHitPx,
+                    screenPt.x + wptHitPx,
+                    screenPt.y + wptHitPx,
+                )
+                val hits = runCatching { map.queryRenderedFeatures(hitRect, WPT_LAYER_ID) }.getOrDefault(emptyList())
+                val hitIdx = hits.firstOrNull()
+                    ?.takeIf { it.hasProperty("idx") }
+                    ?.getNumberProperty("idx")
+                    ?.toInt()
+                val matchedWpt = hitIdx?.let { waypoints.getOrNull(it) }
+                if (matchedWpt != null) {
+                    inspectedWaypoint = matchedWpt
+                    return@OnMapClickListener true
+                }
             }
             if (drawMode) {
                 drawnPoints = drawnPoints + (latLng.latitude to latLng.longitude)
@@ -424,14 +453,13 @@ fun MapLibreTrackView(
         drawnProfileLoading = false
     }
 
-    val density = LocalDensity.current
     val padLeftPx = with(density) { 36.dp.toPx().roundToInt() }
     val padRightPx = with(density) { 56.dp.toPx().roundToInt() }
     val padTopPx = with(density) { (fitTopPaddingDp + 24).dp.toPx().roundToInt() }
     val padBottomPx = with(density) { (fitBottomPaddingDp + 24).dp.toPx().roundToInt() }
 
     // Update GeoJSON sources smoothly in-place whenever track points or current location change.
-    LaunchedEffect(loadedStyle, points, referencePoints, alternativePoints, waypoints, highlightPoint, currentLocation, segmentBreakIndices, rejoinPoint, targetPoint, headingDegrees, cameraTick, trackColorMode, referenceColorMode, maxHrBpm) {
+    LaunchedEffect(loadedStyle, points, referencePoints, alternativePoints, multiCompareTracks, waypoints, highlightPoint, currentLocation, segmentBreakIndices, rejoinPoint, targetPoint, headingDegrees, cameraTick, trackColorMode, referenceColorMode, maxHrBpm) {
         val style = loadedStyle ?: return@LaunchedEffect
         val map = mapInstance ?: return@LaunchedEffect
         val curZoom = map.cameraPosition.zoom
@@ -440,6 +468,7 @@ fun MapLibreTrackView(
             points = points,
             referencePoints = referencePoints,
             alternativePoints = alternativePoints,
+            multiCompareTracks = multiCompareTracks,
             waypoints = waypoints,
             highlightPoint = highlightPoint,
             currentLocation = currentLocation,
@@ -452,12 +481,13 @@ fun MapLibreTrackView(
             referenceColorMode = referenceColorMode,
             maxHrBpm = maxHrBpm,
         )
-        if (!hasFittedInitialCamera && (points.isNotEmpty() || referencePoints.isNotEmpty() || alternativePoints.isNotEmpty() || waypoints.isNotEmpty() || targetPoint != null || plannerPins.isNotEmpty() || currentLocation != null)) {
+        if (!hasFittedInitialCamera && (points.isNotEmpty() || referencePoints.isNotEmpty() || alternativePoints.isNotEmpty() || multiCompareTracks.isNotEmpty() || waypoints.isNotEmpty() || targetPoint != null || plannerPins.isNotEmpty() || currentLocation != null)) {
             fitCamera(
                 map = map,
                 points = points,
                 referencePoints = referencePoints,
                 alternativePoints = alternativePoints,
+                multiCompareTracks = multiCompareTracks,
                 targetPoint = targetPoint,
                 plannerPins = plannerPins,
                 currentLocation = currentLocation,
@@ -528,7 +558,7 @@ fun MapLibreTrackView(
             var diff = (heading - prev) % 360f
             if (diff > 180f) diff -= 360f
             if (diff < -180f) diff += 360f
-            if (kotlin.math.abs(diff) < 4f) return@LaunchedEffect
+            if (kotlin.math.abs(diff) < 1.5f) return@LaunchedEffect
         }
         lastAppliedBearing = heading
         val builder = org.maplibre.android.camera.CameraPosition.Builder(map.cameraPosition)
@@ -536,7 +566,7 @@ fun MapLibreTrackView(
         currentLocation?.let { (lat, lon) ->
             builder.target(LatLng(lat, lon))
         }
-        map.animateCamera(CameraUpdateFactory.newCameraPosition(builder.build()), 200)
+        map.animateCamera(CameraUpdateFactory.newCameraPosition(builder.build()), 120)
     }
 
     val drawnDistanceMeters = remember(drawnPoints) {
@@ -587,19 +617,40 @@ fun MapLibreTrackView(
             )
         }
         if (showControls) {
-            // Top-left live mini compass + online/offline tile source badge
-            val mapBearing = mapInstance?.cameraPosition?.bearing?.toFloat() ?: 0f
-            Row(
+            // Unified right-side vertical dock: live mini compass (opens full-screen compass),
+            // online/offline badge, zoom, recenter, draw-line, and offline contours.
+            // Keeps the entire left side of the map completely clear.
+            var liveMapBearing by remember { mutableStateOf(0f) }
+            androidx.compose.runtime.DisposableEffect(mapInstance) {
+                val map = mapInstance
+                if (map == null) return@DisposableEffect onDispose {}
+                liveMapBearing = map.cameraPosition.bearing.toFloat()
+                val listener = MapLibreMap.OnCameraMoveListener {
+                    val b = map.cameraPosition.bearing.toFloat()
+                    if (kotlin.math.abs(b - liveMapBearing) >= 0.8f) {
+                        liveMapBearing = b
+                    }
+                }
+                map.addOnCameraMoveListener(listener)
+                onDispose { map.removeOnCameraMoveListener(listener) }
+            }
+            Column(
                 modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(start = 8.dp, top = (8 + topOverlayInsetDp).dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    .align(Alignment.TopEnd)
+                    .padding(
+                        end = 6.dp,
+                        top = (8 + topOverlayInsetDp).coerceAtLeast(0).dp,
+                        bottom = (bottomOverlayInsetDp + 8).coerceAtLeast(0).dp,
+                    )
+                    .verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                if (headingDegrees != null && headingDegrees.isFinite()) {
+                if ((headingDegrees != null && headingDegrees.isFinite()) || onOpenCompass != null) {
                     MiniMapCompassBadge(
                         headingDegrees = headingDegrees,
-                        mapBearingDegrees = mapBearing,
+                        mapBearingDegrees = liveMapBearing,
+                        onClick = onOpenCompass,
                     )
                 }
                 Surface(
@@ -607,29 +658,26 @@ fun MapLibreTrackView(
                     color = MapOverlayPalette.ContainerDark,
                     border = androidx.compose.foundation.BorderStroke(1.dp, MapOverlayPalette.RimSubtle),
                     shadowElevation = 4.dp,
+                    modifier = Modifier
+                        .padding(top = 2.dp, bottom = 2.dp)
+                        .width(44.dp),
                 ) {
                     Text(
                         text = androidx.compose.ui.res.stringResource(
                             if (isOnlineMap) com.gogogo.appgo.R.string.map_source_online
                             else com.gogogo.appgo.R.string.map_source_offline
                         ),
+                        fontSize = 10.sp,
+                        lineHeight = 12.sp,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = if (isOnlineMap) MapOverlayPalette.OnlineAccent else MapOverlayPalette.OfflineAccent,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        maxLines = 1,
+                        softWrap = false,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 3.dp, vertical = 3.dp),
                     )
                 }
-            }
-            Column(
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .padding(
-                        end = 8.dp,
-                        top = (topOverlayInsetDp / 2).coerceAtLeast(0).dp,
-                        bottom = bottomOverlayInsetDp.coerceAtLeast(0).dp,
-                    ),
-                verticalArrangement = Arrangement.spacedBy(0.dp),
-            ) {
                 MapControlCircleButton(label = "+", contentDescription = androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.map_cd_zoom_in)) {
                     mapInstance?.animateCamera(CameraUpdateFactory.zoomIn())
                 }
@@ -646,6 +694,7 @@ fun MapLibreTrackView(
                             points = points,
                             referencePoints = referencePoints,
                             alternativePoints = alternativePoints,
+                            multiCompareTracks = multiCompareTracks,
                             targetPoint = targetPoint,
                             plannerPins = plannerPins,
                             currentLocation = currentLocation,
@@ -675,44 +724,6 @@ fun MapLibreTrackView(
                         active = contoursVisible,
                     ) {
                         MapOverlayPrefsStore.setContoursVisible(context, !contoursPref)
-                    }
-                }
-                if (onOpenCompass != null) {
-                    Box(
-                        modifier = Modifier
-                            .size(com.gogogo.appgo.ui.theme.AppDimensions.MinTouchTarget)
-                            .clip(CircleShape)
-                            .clickable { onOpenCompass() },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Surface(
-                            modifier = Modifier.size(com.gogogo.appgo.ui.theme.AppDimensions.MapControlVisualSize),
-                            shape = CircleShape,
-                            color = MapOverlayPalette.ContainerDark,
-                            border = androidx.compose.foundation.BorderStroke(1.dp, MapOverlayPalette.RimSubtle),
-                            shadowElevation = 4.dp,
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                androidx.compose.foundation.Canvas(modifier = Modifier.size(18.dp)) {
-                                    val cx = size.width / 2f
-                                    val cy = size.height / 2f
-                                    val north = androidx.compose.ui.graphics.Path().apply {
-                                        moveTo(cx, 0f)
-                                        lineTo(cx + 4.5f, cy)
-                                        lineTo(cx - 4.5f, cy)
-                                        close()
-                                    }
-                                    val south = androidx.compose.ui.graphics.Path().apply {
-                                        moveTo(cx, size.height)
-                                        lineTo(cx + 4.5f, cy)
-                                        lineTo(cx - 4.5f, cy)
-                                        close()
-                                    }
-                                    drawPath(north, color = MapOverlayPalette.NeedleNorth)
-                                    drawPath(south, color = MapOverlayPalette.NeedleSouth)
-                                }
-                            }
-                        }
                     }
                 }
             }
@@ -890,6 +901,44 @@ fun MapLibreTrackView(
                                             }
                                         }
                                         MeasureActionChip(
+                                            label = androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.map_set_draw_end_target),
+                                            color = MaterialTheme.colorScheme.primary,
+                                        ) {
+                                            val endPt = drawnPoints.last()
+                                            val tgtName = resources.getString(com.gogogo.appgo.R.string.map_draw_end_target_name)
+                                            com.gogogo.appgo.data.TargetGuidanceStore.save(
+                                                context,
+                                                com.gogogo.appgo.domain.navigation.NavTarget(tgtName, endPt.first, endPt.second),
+                                            )
+                                            android.widget.Toast.makeText(
+                                                context,
+                                                resources.getString(com.gogogo.appgo.R.string.nav_dest_picked, tgtName),
+                                                android.widget.Toast.LENGTH_SHORT,
+                                            ).show()
+                                        }
+                                        if (onNavigateDrawnLine != null) {
+                                            MeasureActionChip(
+                                                label = androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.map_navigate_drawn_line),
+                                                color = MaterialTheme.colorScheme.tertiary,
+                                            ) {
+                                                val snapshotPts = drawnPoints.toList()
+                                                val profilePts = drawnProfile.toList()
+                                                val nowMs = System.currentTimeMillis()
+                                                val gpxPts = snapshotPts.mapIndexed { idx, (lat, lon) ->
+                                                    val matchedAlt = profilePts.getOrNull(idx)?.elevationMeters
+                                                        ?: com.gogogo.appgo.data.OfflineElevationCache.findCoveringElevation(context, lat, lon)
+                                                    GpsTrackPoint(
+                                                        latitude = lat,
+                                                        longitude = lon,
+                                                        altitudeMeters = matchedAlt,
+                                                        timestampMillis = nowMs + idx * 1000L,
+                                                        speedMps = null,
+                                                    )
+                                                }
+                                                onNavigateDrawnLine(gpxPts)
+                                            }
+                                        }
+                                        MeasureActionChip(
                                             label = androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.map_save_planned_gpx),
                                             color = com.gogogo.appgo.ui.theme.appSemanticColors().safe,
                                         ) {
@@ -941,6 +990,85 @@ fun MapLibreTrackView(
                 }
             }
         }
+    }
+
+    inspectedWaypoint?.let { wpt ->
+        val photoBitmap = remember(wpt.photoFileName) {
+            val safeName = wpt.photoFileName?.takeIf { it.isNotBlank() }?.let { java.io.File(it).name }
+                ?: return@remember null
+            val f = java.io.File(java.io.File(context.filesDir, "waypoint_photos"), safeName)
+            if (!f.exists() || !f.isFile) return@remember null
+            runCatching {
+                val opts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                android.graphics.BitmapFactory.decodeFile(f.absolutePath, opts)
+                var sample = 1
+                while (opts.outWidth / sample > 960 || opts.outHeight / sample > 960) sample *= 2
+                android.graphics.BitmapFactory.decodeFile(
+                    f.absolutePath,
+                    android.graphics.BitmapFactory.Options().apply { inSampleSize = sample },
+                )
+            }.getOrNull()
+        }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { inspectedWaypoint = null },
+            title = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val dotColor = runCatching {
+                        androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(wpt.category.colorHex))
+                    }.getOrDefault(MaterialTheme.colorScheme.primary)
+                    Box(
+                        modifier = Modifier
+                            .size(12.dp)
+                            .clip(CircleShape)
+                            .background(dotColor),
+                    )
+                    Text(
+                        text = wpt.name.ifBlank { wpt.category.label },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (photoBitmap != null) {
+                        androidx.compose.foundation.Image(
+                            bitmap = photoBitmap.asImageBitmap(),
+                            contentDescription = wpt.name,
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(180.dp)
+                                .clip(RoundedCornerShape(12.dp)),
+                        )
+                    }
+                    Text(
+                        text = wpt.category.label + (wpt.altitudeMeters?.let { " · ${"%.0f".format(it)} m" } ?: ""),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        text = "${"%.6f".format(wpt.latitude)}, ${"%.6f".format(wpt.longitude)}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (wpt.note.isNotBlank()) {
+                        Text(
+                            text = wpt.note,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = { inspectedWaypoint = null }) {
+                    Text(androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.det_close))
+                }
+            },
+        )
     }
 }
 

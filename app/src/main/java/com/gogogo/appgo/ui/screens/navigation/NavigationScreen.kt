@@ -106,6 +106,7 @@ fun NavigationScreen(
     onToggleOffRouteAlert: (Boolean) -> Unit,
     onToggleVoiceMilestones: (Boolean) -> Unit,
     onDownloadRouteCorridor: () -> Unit,
+    onOpenSosDialog: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val resources = androidx.compose.ui.platform.LocalResources.current
@@ -476,6 +477,7 @@ fun NavigationScreen(
 
     val density = LocalDensity.current
     var bottomSheetHeightDp by remember { mutableIntStateOf(88) }
+    var topOverlayHeightDp by remember { mutableIntStateOf(104) }
     val offlineCenter = remember(uiState.offlineRegions) {
         uiState.offlineRegions.firstOrNull()?.let { reg ->
             ((reg.south + reg.north) / 2.0) to ((reg.west + reg.east) / 2.0)
@@ -513,13 +515,26 @@ fun NavigationScreen(
             // Never let auto-zoom fight route comparison, sheet browsing, or manual recenter
             autoZoomEnabled = autoZoomEnabled && hasRoute && candidateRoutes.isEmpty() && !sheetIsOpen,
             desiredZoomLevel = desiredZoomLevel,
-            topOverlayInsetDp = if (hasRoute && nav != null && status != NavSessionStatus.IDLE && !sheetIsOpen) 144 else 52,
-            bottomOverlayInsetDp = if (sheetIsOpen) 260 else 64,
+            topOverlayInsetDp = topOverlayHeightDp,
+            bottomOverlayInsetDp = bottomSheetHeightDp,
             measureOverlayBottomDp = bottomSheetHeightDp + 16,
             fallbackCenter = offlineCenter,
-            fitTopPaddingDp = if (hasRoute && !sheetIsOpen) 148 else 64,
+            fitTopPaddingDp = topOverlayHeightDp + 28,
             fitBottomPaddingDp = if (sheetIsOpen) 340 else 86,
             onOpenCompass = { compassDialogVisible = true },
+            onNavigateDrawnLine = { gpxPts ->
+                val travelMode = when (selectedProfile) {
+                    BRouterProfile.CAR_FAST -> NavTravelMode.DRIVE
+                    BRouterProfile.FASTBIKE -> NavTravelMode.BIKE
+                    else -> NavTravelMode.HIKE
+                }
+                val name = resources.getString(R.string.map_drawn_route_name)
+                onStartAdHocNavigation(name, gpxPts, travelMode, selectedProfile)
+                destStatus = resources.getString(R.string.nav_dest_routed_mode_ok, selectedModeLabel, name, gpxPts.size)
+                destStatusIsError = false
+                sheetExpanded = false
+                fullScreenNavVisible = true
+            },
             onMapPickTarget = { lat, lon ->
                 val picked = NavTarget(String.format(Locale.US, "%.4f, %.4f", lat, lon), lat, lon)
                 val slot = activePlannerPickSlot
@@ -551,6 +566,9 @@ fun NavigationScreen(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
+                .onSizeChanged { size ->
+                    topOverlayHeightDp = with(density) { size.height.toDp().value.toInt() }
+                }
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -695,7 +713,7 @@ fun NavigationScreen(
                         .clip(RoundedCornerShape(12.dp))
                         .clickable { fullScreenNavVisible = true },
                     shape = RoundedCornerShape(12.dp),
-                    color = if (isOff) sem.dangerBg.copy(alpha = 0.95f)
+                    color = if (isOff) sem.danger
                     else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.95f),
                     shadowElevation = 4.dp,
                 ) {
@@ -722,7 +740,7 @@ fun NavigationScreen(
                             },
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
-                            color = if (isOff) sem.danger else MaterialTheme.colorScheme.onPrimaryContainer,
+                            color = if (isOff) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onPrimaryContainer,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
@@ -731,7 +749,7 @@ fun NavigationScreen(
                             text = stringResource(R.string.nav_open_fullscreen),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = if (isOff) sem.danger else MaterialTheme.colorScheme.primary,
+                            color = if (isOff) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.primary,
                             modifier = Modifier.padding(start = 8.dp),
                         )
                     }
@@ -740,14 +758,15 @@ fun NavigationScreen(
             if (pickingNow) {
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = sem.warnBg.copy(alpha = 0.95f),
+                    color = androidx.compose.ui.graphics.Color(0xE692400E),
+                    border = BorderStroke(1.dp, androidx.compose.ui.graphics.Color(0xFFF59E0B)),
                     shadowElevation = 3.dp,
                 ) {
                     Text(
                         stringResource(R.string.nav_pick_map_hint),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = sem.warn,
+                        color = androidx.compose.ui.graphics.Color.White,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
                     )
                 }
@@ -1119,78 +1138,23 @@ fun NavigationScreen(
                         }
 
                         if (previewPoints.size >= 2) {
-                            val navAvailModes = remember(previewPoints) {
-                                com.gogogo.appgo.domain.navigation.TrackColorGrader.availableModes(previewPoints)
-                            }
-                            val effectiveNavColorMode = if (navColorMode in navAvailModes) {
-                                navColorMode
-                            } else com.gogogo.appgo.domain.navigation.TrackColorMode.SOLID
-                            val navEleRange = remember(previewPoints) {
-                                com.gogogo.appgo.domain.navigation.TrackColorGrader.elevationRange(previewPoints)
-                            }
-                            if (navAvailModes.size > 1) {
-                                com.gogogo.appgo.ui.common.CollapsibleSectionCard(
-                                    title = stringResource(R.string.nav_profile_title),
-                                    subtitle = if (navEleRange != null) {
-                                        "${com.gogogo.appgo.ui.common.formatAltitude(navEleRange.first, unitSystem)} ~ ${com.gogogo.appgo.ui.common.formatAltitude(navEleRange.second, unitSystem)}"
-                                    } else "",
-                                    expanded = navProfileExpanded,
-                                    onToggle = { navProfileExpanded = !navProfileExpanded },
-                                ) {
-                                    com.gogogo.appgo.ui.screens.history.TrackColorModeBar(
-                                        points = previewPoints,
-                                        selectedMode = effectiveNavColorMode,
-                                        onSelectMode = { navColorMode = it },
-                                        unitSystem = unitSystem,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
-                                    if (navEleRange != null) {
-                                        com.gogogo.appgo.ui.screens.history.GpxElevationChart(
-                                            points = previewPoints,
-                                            cursorFraction = if (navCursorActive) navCursorFraction else null,
-                                            chartHeight = 132.dp,
-                                            onScrubFraction = { frac ->
-                                                navCursorFraction = frac
-                                                navCursorActive = true
-                                            },
-                                            modifier = Modifier.fillMaxWidth(),
-                                        )
-                                        Text(
-                                            stringResource(R.string.nav_profile_scrub_hint),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-                            }
-                            val navDetailStub = remember(previewPoints, uiState.referenceRouteWaypoints, uiState.referenceRouteFileName) {
-                                com.gogogo.appgo.data.GpxTrackDetail(
-                                    fileName = uiState.referenceRouteFileName ?: "nav_preview.gpx",
-                                    trackName = uiState.referenceRouteFileName?.removeSuffix(".gpx") ?: "Route",
-                                    points = previewPoints,
-                                    waypoints = uiState.referenceRouteWaypoints,
-                                    totalDistanceMeters = 0.0,
-                                    durationSeconds = 0L,
-                                    startTimeMillis = null,
-                                    endTimeMillis = null,
-                                    elevationGainMeters = 0.0,
-                                    elevationLossMeters = 0.0,
-                                    minElevationMeters = navEleRange?.first,
-                                    maxElevationMeters = navEleRange?.second,
-                                    averageSpeedMps = null,
-                                    maxSpeedMps = null,
-                                    averagePaceSecondsPerKm = null,
-                                )
-                            }
-                            com.gogogo.appgo.ui.screens.history.RouteCheckpointCard(
-                                detail = navDetailStub,
+                            NavigationProfileSection(
+                                previewPoints = previewPoints,
+                                referenceWaypoints = uiState.referenceRouteWaypoints,
+                                referenceFileName = uiState.referenceRouteFileName,
                                 unitSystem = unitSystem,
                                 ambientTempC = uiState.weather.temperatureC,
                                 sunsetTimeText = uiState.weather.sunsetTimeText,
-                                expanded = navCheckpointExpanded,
-                                onToggle = { navCheckpointExpanded = !navCheckpointExpanded },
-                                onJumpToPointIndex = { idx ->
-                                    navCursorFraction = if (previewPoints.size > 1) idx.toFloat() / previewPoints.lastIndex.toFloat() else 0f
+                                navColorMode = navColorMode,
+                                navProfileExpanded = navProfileExpanded,
+                                navCheckpointExpanded = navCheckpointExpanded,
+                                navCursorActive = navCursorActive,
+                                navCursorFraction = navCursorFraction,
+                                onSelectColorMode = { navColorMode = it },
+                                onToggleProfileExpanded = { navProfileExpanded = !navProfileExpanded },
+                                onToggleCheckpointExpanded = { navCheckpointExpanded = !navCheckpointExpanded },
+                                onScrubFraction = { frac ->
+                                    navCursorFraction = frac
                                     navCursorActive = true
                                 },
                             )
@@ -1245,6 +1209,7 @@ fun NavigationScreen(
             onToggleVoiceMilestones = onToggleVoiceMilestones,
             onSwitchProfile = { next -> switchTransportProfile(next, inPlace = true) },
             onOpenCompass = { compassDialogVisible = true },
+            onOpenSosDialog = onOpenSosDialog,
             onStopNavigation = { clearRouteAndRoutingState() },
             onDismiss = {
                 fullScreenNavVisible = false

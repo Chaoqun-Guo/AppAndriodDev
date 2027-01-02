@@ -71,6 +71,11 @@ class SettingsCoordinator(
                 .map { it.trim() }
                 .filter { it.isNotBlank() }
                 .distinct(),
+            emergencyPhones = profile.emergencyPhones
+                .map { it.trim().replace(" ", "") }
+                .filter { it.isNotBlank() }
+                .distinct()
+                .take(10),
         )
         uiState.update { it.copy(profile = cleaned) }
         persistProfile()
@@ -167,6 +172,12 @@ class SettingsCoordinator(
             ?.filter { it.isNotBlank() }
             ?.distinct()
             ?: emptyList()
+        val phones = prefs.getString("profile_emergency_phones", null)
+            ?.split(";")
+            ?.map { it.trim() }
+            ?.filter { it.isNotBlank() }
+            ?.distinct()
+            ?: emptyList()
         uiState.update {
             it.copy(
                 profile = it.profile.copy(
@@ -175,6 +186,7 @@ class SettingsCoordinator(
                     age = prefs.getInt("profile_age", it.profile.age).coerceIn(10, 110),
                     preferences = prefs.getString("profile_preferences", it.profile.preferences) ?: it.profile.preferences,
                     shareRecipientEmails = recipients,
+                    emergencyPhones = phones,
                 ),
             )
         }
@@ -215,6 +227,7 @@ class SettingsCoordinator(
             putInt("profile_age", profile.age.coerceIn(10, 110))
             putString("profile_preferences", profile.preferences)
             putString("profile_share_recipients", profile.shareRecipientEmails.joinToString(";"))
+            putString("profile_emergency_phones", profile.emergencyPhones.joinToString(";"))
         }
     }
 }

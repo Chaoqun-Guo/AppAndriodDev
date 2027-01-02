@@ -124,6 +124,8 @@ internal fun GpxTrackDetailView(
     onBack: () -> Unit,
     onResume: () -> Unit,
     onUseAsReference: () -> Unit,
+    onUseAsReverseReference: (() -> Unit)? = null,
+    onNavigateToStart: (() -> Unit)? = null,
     onDownloadOfflineMap: (OfflineDownloadRequest) -> Unit,
     onShare: () -> Unit,
     onCleanTrack: () -> Unit,
@@ -131,6 +133,7 @@ internal fun GpxTrackDetailView(
     onSharePoster: () -> Unit,
     onExport: () -> Unit,
     onExportKml: () -> Unit,
+    onExportCsv: () -> Unit = {},
     unitSystem: com.gogogo.appgo.model.UnitSystem = com.gogogo.appgo.model.UnitSystem.METRIC,
     userWeightKg: Int = 68,
     userAge: Int = 28,
@@ -144,6 +147,7 @@ internal fun GpxTrackDetailView(
     var confirmCleanVisible by remember { mutableStateOf(false) }
     var demDialogVisible by remember { mutableStateOf(false) }
     var trimDialogVisible by remember { mutableStateOf(false) }
+    var splitDialogVisible by remember { mutableStateOf(false) }
     var reportDialogVisible by remember { mutableStateOf(false) }
     val reverseScope = androidx.compose.runtime.rememberCoroutineScope()
     val reverseCtx = LocalContext.current
@@ -928,15 +932,70 @@ internal fun GpxTrackDetailView(
             }
         }
 
-        // Clean 1 primary + 4 compact secondary action layout (no cramped wrapping!)
-        Button(
-            onClick = onUseAsReference,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp),
-            shape = RoundedCornerShape(com.gogogo.appgo.ui.theme.AppRadii.MD),
+        // Clean 1 primary + optional reverse nav + 4 compact secondary action layout
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(stringResource(R.string.history_set_nav_ref), fontWeight = FontWeight.Bold)
+            Button(
+                onClick = onUseAsReference,
+                modifier = Modifier
+                    .weight(if (onUseAsReverseReference != null) 1.35f else 1f)
+                    .height(48.dp),
+                shape = RoundedCornerShape(com.gogogo.appgo.ui.theme.AppRadii.MD),
+            ) {
+                Text(stringResource(R.string.history_set_nav_ref), fontWeight = FontWeight.Bold, maxLines = 1)
+            }
+            if (onUseAsReverseReference != null) {
+                OutlinedButton(
+                    onClick = onUseAsReverseReference,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp),
+                    shape = RoundedCornerShape(com.gogogo.appgo.ui.theme.AppRadii.MD),
+                ) {
+                    Text(stringResource(R.string.history_set_nav_reverse), fontWeight = FontWeight.SemiBold, maxLines = 1)
+                }
+            }
+        }
+        if (onNavigateToStart != null && detail.points.isNotEmpty()) {
+            val startPt = detail.points.first()
+            val clipCtx = LocalContext.current
+            val clipRes = androidx.compose.ui.platform.LocalResources.current
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                androidx.compose.material3.FilledTonalButton(
+                    onClick = onNavigateToStart,
+                    modifier = Modifier
+                        .weight(1.35f)
+                        .height(42.dp),
+                    shape = RoundedCornerShape(com.gogogo.appgo.ui.theme.AppRadii.MD),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Text(stringResource(R.string.history_nav_to_start), fontWeight = FontWeight.SemiBold, maxLines = 1)
+                }
+                OutlinedButton(
+                    onClick = {
+                        val coordText = String.format(java.util.Locale.US, "%.6f, %.6f", startPt.latitude, startPt.longitude)
+                        val cm = clipCtx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("trailhead", coordText))
+                        android.widget.Toast.makeText(
+                            clipCtx,
+                            clipRes.getString(R.string.history_copied_start_coord, coordText),
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(42.dp),
+                    shape = RoundedCornerShape(com.gogogo.appgo.ui.theme.AppRadii.MD),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Text(stringResource(R.string.history_copy_start_coord), maxLines = 1)
+                }
+            }
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -955,6 +1014,9 @@ internal fun GpxTrackDetailView(
             OutlinedButton(onClick = onExportKml, modifier = Modifier.weight(1f), contentPadding = compact) {
                 Text("KML", maxLines = 1)
             }
+            OutlinedButton(onClick = onExportCsv, modifier = Modifier.weight(1f), contentPadding = compact) {
+                Text("CSV", maxLines = 1)
+            }
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -971,6 +1033,14 @@ internal fun GpxTrackDetailView(
                 contentPadding = compact,
             ) {
                 Text(stringResource(R.string.history_trim_btn), maxLines = 1)
+            }
+            OutlinedButton(
+                onClick = { splitDialogVisible = true },
+                enabled = detail.points.size >= 4,
+                modifier = Modifier.weight(1f),
+                contentPadding = compact,
+            ) {
+                Text(stringResource(R.string.split_btn), maxLines = 1)
             }
             OutlinedButton(
                 onClick = {
@@ -1034,6 +1104,37 @@ internal fun GpxTrackDetailView(
                 trimRange = start..end
                 trimDialogVisible = false
                 onTrimTrack(start, end)
+            },
+        )
+    }
+
+    if (splitDialogVisible) {
+        com.gogogo.appgo.ui.screens.history.TrackSplitDialog(
+            detail = detail,
+            unitSystem = unitSystem,
+            onDismiss = { splitDialogVisible = false },
+            onConfirm = { split ->
+                splitDialogVisible = false
+                reverseScope.launch {
+                    val repo = com.gogogo.appgo.data.GpsLogRepositoryProvider.get(reverseCtx)
+                    val base = detail.fileName.removeSuffix(".gpx")
+                    val titleBase = detail.trackName.ifBlank { base }
+                    val s1 = reverseRes.getString(R.string.split_suffix_1)
+                    val s2 = reverseRes.getString(R.string.split_suffix_2)
+                    val r1 = repo.saveTrackAsNewFile("${base}_$s1", "$titleBase ($s1)", split.first.points, split.first.waypoints)
+                    val r2 = repo.saveTrackAsNewFile("${base}_$s2", "$titleBase ($s2)", split.second.points, split.second.waypoints)
+                    if (r1.isSuccess && r2.isSuccess) {
+                        android.widget.Toast.makeText(
+                            reverseCtx,
+                            reverseRes.getString(R.string.split_saved_toast, r1.getOrNull() ?: "", r2.getOrNull() ?: ""),
+                            android.widget.Toast.LENGTH_LONG,
+                        ).show()
+                        onDemCalibrated()
+                    } else {
+                        val msg = r1.exceptionOrNull()?.message ?: r2.exceptionOrNull()?.message ?: "Split failed"
+                        android.widget.Toast.makeText(reverseCtx, msg, android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }
             },
         )
     }

@@ -173,22 +173,27 @@ object WebDavConfigStore {
     private const val KEY_AUTO_ON_FINISH = "auto_backup_on_finish"
     private const val KEY_WIFI_ONLY = "auto_backup_wifi_only"
     private const val KEY_MAX_RETAINED = "auto_backup_max_retained"
+    private const val KEY_PERIODIC_DAYS = "auto_backup_periodic_days"
 
     fun loadAutoPolicy(context: Context): AutoBackupPolicy {
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val rawPeriodic = prefs.getInt(KEY_PERIODIC_DAYS, 0)
         return AutoBackupPolicy(
             autoBackupOnFinish = prefs.getBoolean(KEY_AUTO_ON_FINISH, false),
             wifiOnly = prefs.getBoolean(KEY_WIFI_ONLY, true),
             maxRetainedCount = prefs.getInt(KEY_MAX_RETAINED, AutoBackupPolicy.DEFAULT_MAX_RETAINED)
                 .coerceIn(0, 100),
+            periodicDays = if (rawPeriodic in AutoBackupPolicy.PERIODIC_PRESETS) rawPeriodic else 0,
         )
     }
 
     fun saveAutoPolicy(context: Context, policy: AutoBackupPolicy) {
+        val safePeriodic = if (policy.periodicDays in AutoBackupPolicy.PERIODIC_PRESETS) policy.periodicDays else 0
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
             putBoolean(KEY_AUTO_ON_FINISH, policy.autoBackupOnFinish)
             putBoolean(KEY_WIFI_ONLY, policy.wifiOnly)
             putInt(KEY_MAX_RETAINED, policy.maxRetainedCount.coerceIn(0, 100))
+            putInt(KEY_PERIODIC_DAYS, safePeriodic)
         }
     }
 

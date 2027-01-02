@@ -1,9 +1,12 @@
 package com.gogogo.appgo.ui.common
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -11,9 +14,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.gogogo.appgo.model.GpsTrackPoint
 import com.gogogo.appgo.model.GpsWaypoint
 import kotlin.math.roundToInt
@@ -49,6 +55,10 @@ import org.maplibre.geojson.Polygon
 
 internal const val ALT_REF_SOURCE_ID = "appgo-gpx-alt-ref-source"
 internal const val ALT_REF_LAYER_ID = "appgo-gpx-alt-ref-layer"
+internal const val MULTI_COMPARE_SOURCE_ID = "appgo-gpx-multi-compare-source"
+internal const val MULTI_COMPARE_LAYER_ID = "appgo-gpx-multi-compare-layer"
+internal const val MULTI_COMPARE_MARKERS_SOURCE_ID = "appgo-gpx-multi-compare-markers-source"
+internal const val MULTI_COMPARE_MARKERS_LAYER_ID = "appgo-gpx-multi-compare-markers-layer"
 internal const val REF_SOURCE_ID = "appgo-gpx-ref-source"
 internal const val REF_LAYER_ID = "appgo-gpx-ref-layer"
 internal const val REF_COLOR_SOURCE_ID = "appgo-gpx-ref-color-source"
@@ -79,6 +89,9 @@ internal const val REJOIN_LINE_SOURCE_ID = "appgo-gpx-rejoin-line-source"
 internal const val REJOIN_LINE_LAYER_ID = "appgo-gpx-rejoin-line-layer"
 internal const val HEADING_CONE_SOURCE_ID = "appgo-gpx-heading-cone-source"
 internal const val HEADING_CONE_LAYER_ID = "appgo-gpx-heading-cone-layer"
+internal const val HEADING_ARROW_SOURCE_ID = "appgo-gpx-heading-arrow-source"
+internal const val HEADING_ARROW_LAYER_ID = "appgo-gpx-heading-arrow-layer"
+internal const val HEADING_ARROW_OUTLINE_LAYER_ID = "appgo-gpx-heading-arrow-outline-layer"
 internal const val TARGET_LINE_SOURCE_ID = "appgo-gpx-target-line-source"
 internal const val TARGET_LINE_LAYER_ID = "appgo-gpx-target-line-layer"
 internal const val TARGET_PIN_SOURCE_ID = "appgo-gpx-target-pin-source"
@@ -124,6 +137,33 @@ internal fun ensureOverlayLayers(style: Style) {
                 lineOpacity(0.65f),
                 lineCap(Property.LINE_CAP_ROUND),
                 lineJoin(Property.LINE_JOIN_ROUND),
+            )
+        )
+    }
+    if (style.getSource(MULTI_COMPARE_SOURCE_ID) == null) {
+        style.addSource(GeoJsonSource(MULTI_COMPARE_SOURCE_ID, FeatureCollection.fromFeatures(emptyArray())))
+    }
+    if (style.getLayer(MULTI_COMPARE_LAYER_ID) == null) {
+        style.addLayer(
+            LineLayer(MULTI_COMPARE_LAYER_ID, MULTI_COMPARE_SOURCE_ID).withProperties(
+                lineColor(Expression.toColor(Expression.get("color"))),
+                lineWidth(4.0f),
+                lineOpacity(0.92f),
+                lineCap(Property.LINE_CAP_ROUND),
+                lineJoin(Property.LINE_JOIN_ROUND),
+            )
+        )
+    }
+    if (style.getSource(MULTI_COMPARE_MARKERS_SOURCE_ID) == null) {
+        style.addSource(GeoJsonSource(MULTI_COMPARE_MARKERS_SOURCE_ID, FeatureCollection.fromFeatures(emptyArray())))
+    }
+    if (style.getLayer(MULTI_COMPARE_MARKERS_LAYER_ID) == null) {
+        style.addLayer(
+            CircleLayer(MULTI_COMPARE_MARKERS_LAYER_ID, MULTI_COMPARE_MARKERS_SOURCE_ID).withProperties(
+                circleRadius(6.5f),
+                circleColor(Expression.toColor(Expression.get("color"))),
+                circleStrokeColor("#FFFFFF"),
+                circleStrokeWidth(2.2f),
             )
         )
     }
@@ -329,6 +369,28 @@ internal fun ensureOverlayLayers(style: Style) {
         }
     }
 
+    if (style.getSource(HEADING_ARROW_SOURCE_ID) == null) {
+        style.addSource(GeoJsonSource(HEADING_ARROW_SOURCE_ID, FeatureCollection.fromFeatures(emptyArray())))
+    }
+    if (style.getLayer(HEADING_ARROW_LAYER_ID) == null) {
+        style.addLayer(
+            FillLayer(HEADING_ARROW_LAYER_ID, HEADING_ARROW_SOURCE_ID).withProperties(
+                fillColor("#2563EB"),
+                fillOpacity(1.0f),
+            )
+        )
+    }
+    if (style.getLayer(HEADING_ARROW_OUTLINE_LAYER_ID) == null) {
+        style.addLayer(
+            LineLayer(HEADING_ARROW_OUTLINE_LAYER_ID, HEADING_ARROW_SOURCE_ID).withProperties(
+                lineColor("#FFFFFF"),
+                lineWidth(2.0f),
+                lineCap(Property.LINE_CAP_ROUND),
+                lineJoin(Property.LINE_JOIN_ROUND),
+            )
+        )
+    }
+
     if (style.getSource(TARGET_PIN_SOURCE_ID) == null) {
         style.addSource(GeoJsonSource(TARGET_PIN_SOURCE_ID, FeatureCollection.fromFeatures(emptyArray())))
     }
@@ -366,26 +428,58 @@ private fun buildHeadingConeFeature(
     return Feature.fromGeometry(Polygon.fromLngLats(listOf(ring)))
 }
 
+/**
+ * Builds a sharp navigation chevron/triangle pointing along [headingDeg], scaled to map zoom
+ * so the direction indicator stays crisp and legible from street zoom to mountain overview.
+ */
+private fun buildHeadingArrowFeature(
+    lat: Double,
+    lon: Double,
+    headingDeg: Float,
+    sizeMeters: Double,
+): Feature {
+    val cosLat = kotlin.math.cos(Math.toRadians(lat)).coerceAtLeast(0.15)
+    fun offsetPoint(bearingDeg: Double, distMeters: Double): Point {
+        val rad = Math.toRadians(bearingDeg)
+        val dLat = (distMeters * kotlin.math.cos(rad)) / 110_574.0
+        val dLon = (distMeters * kotlin.math.sin(rad)) / (111_320.0 * cosLat)
+        return Point.fromLngLat(lon + dLon, lat + dLat)
+    }
+    val h = headingDeg.toDouble()
+    val tip = offsetPoint(h, sizeMeters * 1.45)
+    val leftWing = offsetPoint(h - 142.0, sizeMeters * 0.98)
+    val tailNotch = offsetPoint(h + 180.0, sizeMeters * 0.40)
+    val rightWing = offsetPoint(h + 142.0, sizeMeters * 0.98)
+    return Feature.fromGeometry(Polygon.fromLngLats(listOf(listOf(tip, leftWing, tailNotch, rightWing, tip))))
+}
+
 @Composable
 internal fun MiniMapCompassBadge(
-    headingDegrees: Float,
+    headingDegrees: Float?,
     mapBearingDegrees: Float,
+    onClick: (() -> Unit)? = null,
 ) {
-    val normHeading = ((headingDegrees % 360f) + 360f) % 360f
+    val hasHeading = headingDegrees != null && headingDegrees.isFinite()
+    val normHeading = if (hasHeading) ((headingDegrees % 360f) + 360f) % 360f else 0f
     val northAngle = -mapBearingDegrees
     val headingArrowAngle = normHeading - mapBearingDegrees
     val ringColor = Color.White.copy(alpha = 0.45f)
     val primaryColor = Color(0xFF60A5FA)
+    val shape = RoundedCornerShape(14.dp)
     Surface(
-        shape = RoundedCornerShape(999.dp),
+        shape = shape,
         color = MapOverlayPalette.ContainerDark,
         border = androidx.compose.foundation.BorderStroke(1.dp, MapOverlayPalette.RimSubtle),
         shadowElevation = 4.dp,
+        modifier = Modifier
+            .width(44.dp)
+            .clip(shape)
+            .let { if (onClick != null) it.clickable { onClick() } else it },
     ) {
-        Row(
-            modifier = Modifier.padding(start = 4.dp, end = 9.dp, top = 4.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        Column(
+            modifier = Modifier.padding(vertical = 5.dp, horizontal = 2.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             androidx.compose.foundation.Canvas(modifier = Modifier.size(28.dp)) {
                 val c = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f)
@@ -405,22 +499,62 @@ internal fun MiniMapCompassBadge(
                     c.x - (r * 0.48f * kotlin.math.cos(nRad)).toFloat(),
                     c.y - (r * 0.48f * kotlin.math.sin(nRad)).toFloat(),
                 )
-                drawLine(color = MapOverlayPalette.NeedleNorth, start = c, end = nTip, strokeWidth = 3f)
-                drawLine(color = MapOverlayPalette.NeedleSouth, start = c, end = sTip, strokeWidth = 2f)
-                val hRad = Math.toRadians((headingArrowAngle - 90f).toDouble())
-                val hDot = androidx.compose.ui.geometry.Offset(
-                    c.x + (r * 0.85f * kotlin.math.cos(hRad)).toFloat(),
-                    c.y + (r * 0.85f * kotlin.math.sin(hRad)).toFloat(),
-                )
-                drawCircle(color = primaryColor, radius = 3.2f, center = hDot)
-                drawCircle(color = primaryColor, radius = 2.0f, center = c)
+                drawLine(color = MapOverlayPalette.NeedleNorth, start = c, end = nTip, strokeWidth = 2.8f)
+                drawLine(color = MapOverlayPalette.NeedleSouth, start = c, end = sTip, strokeWidth = 1.8f)
+                if (hasHeading) {
+                    // Crisp directional triangle pointer on the outer rim
+                    val hRad = Math.toRadians((headingArrowAngle - 90f).toDouble())
+                    val perpRad = hRad + Math.PI / 2.0
+                    val triTip = androidx.compose.ui.geometry.Offset(
+                        c.x + (r * 0.98f * kotlin.math.cos(hRad)).toFloat(),
+                        c.y + (r * 0.98f * kotlin.math.sin(hRad)).toFloat(),
+                    )
+                    val baseCenter = androidx.compose.ui.geometry.Offset(
+                        c.x + (r * 0.46f * kotlin.math.cos(hRad)).toFloat(),
+                        c.y + (r * 0.46f * kotlin.math.sin(hRad)).toFloat(),
+                    )
+                    val wing = r * 0.30f
+                    val triLeft = androidx.compose.ui.geometry.Offset(
+                        baseCenter.x + (wing * kotlin.math.cos(perpRad)).toFloat(),
+                        baseCenter.y + (wing * kotlin.math.sin(perpRad)).toFloat(),
+                    )
+                    val triRight = androidx.compose.ui.geometry.Offset(
+                        baseCenter.x - (wing * kotlin.math.cos(perpRad)).toFloat(),
+                        baseCenter.y - (wing * kotlin.math.sin(perpRad)).toFloat(),
+                    )
+                    val arrowPath = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(triTip.x, triTip.y)
+                        lineTo(triLeft.x, triLeft.y)
+                        lineTo(triRight.x, triRight.y)
+                        close()
+                    }
+                    drawPath(path = arrowPath, color = primaryColor)
+                }
+                drawCircle(color = Color.White, radius = 1.8f, center = c)
             }
-            Text(
-                text = "${normHeading.roundToInt()}° ${azimuthDirection(normHeading)}",
-                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                fontWeight = FontWeight.Bold,
-                color = MapOverlayPalette.ForegroundLight,
-            )
+            if (hasHeading) {
+                Text(
+                    text = "${normHeading.roundToInt()}°",
+                    fontSize = 10.sp,
+                    lineHeight = 11.sp,
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    fontWeight = FontWeight.Bold,
+                    color = MapOverlayPalette.ForegroundLight,
+                    maxLines = 1,
+                    softWrap = false,
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    text = azimuthDirection(normHeading),
+                    fontSize = 9.sp,
+                    lineHeight = 10.sp,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MapOverlayPalette.ForegroundLight.copy(alpha = 0.80f),
+                    maxLines = 1,
+                    softWrap = false,
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
     }
 }
@@ -430,6 +564,7 @@ internal fun updateOverlayData(
     points: List<GpsTrackPoint>,
     referencePoints: List<GpsTrackPoint>,
     alternativePoints: List<List<GpsTrackPoint>> = emptyList(),
+    multiCompareTracks: List<Pair<List<GpsTrackPoint>, String>> = emptyList(),
     waypoints: List<GpsWaypoint>,
     highlightPoint: GpsTrackPoint?,
     currentLocation: Pair<Double, Double>?,
@@ -442,8 +577,9 @@ internal fun updateOverlayData(
     referenceColorMode: com.gogogo.appgo.domain.navigation.TrackColorMode = com.gogogo.appgo.domain.navigation.TrackColorMode.SOLID,
     maxHrBpm: Int = 192,
 ) {
+    val hasHeading = currentLocation != null && headingDegrees != null && headingDegrees.isFinite()
     style.getSourceAs<GeoJsonSource>(HEADING_CONE_SOURCE_ID)?.setGeoJson(
-        if (currentLocation != null && headingDegrees != null && headingDegrees.isFinite()) {
+        if (hasHeading) {
             val coneMeters = (60.0 * Math.pow(2.0, (15.0 - zoomLevel).coerceIn(-3.0, 7.0))).coerceIn(25.0, 6000.0)
             FeatureCollection.fromFeature(
                 buildHeadingConeFeature(currentLocation.first, currentLocation.second, headingDegrees, coneMeters)
@@ -451,6 +587,21 @@ internal fun updateOverlayData(
         } else {
             FeatureCollection.fromFeatures(emptyArray())
         }
+    )
+    style.getSourceAs<GeoJsonSource>(HEADING_ARROW_SOURCE_ID)?.setGeoJson(
+        if (hasHeading) {
+            val arrowMeters = (22.0 * Math.pow(2.0, (15.0 - zoomLevel).coerceIn(-3.0, 7.0))).coerceIn(10.0, 2600.0)
+            FeatureCollection.fromFeature(
+                buildHeadingArrowFeature(currentLocation.first, currentLocation.second, headingDegrees, arrowMeters)
+            )
+        } else {
+            FeatureCollection.fromFeatures(emptyArray())
+        }
+    )
+    // Hide the round dot beneath the directional chevron arrow so the triangle stays crisp and clean
+    style.getLayer(CURRENT_LAYER_ID)?.setProperties(
+        org.maplibre.android.style.layers.PropertyFactory.circleOpacity(if (hasHeading) 0f else 1f),
+        org.maplibre.android.style.layers.PropertyFactory.circleStrokeOpacity(if (hasHeading) 0f else 1f),
     )
     style.getSourceAs<GeoJsonSource>(TARGET_PIN_SOURCE_ID)?.setGeoJson(
         if (targetPoint != null) {
@@ -503,8 +654,9 @@ internal fun updateOverlayData(
             FeatureCollection.fromFeatures(emptyArray())
         }
     )
-    val wptFeatures = waypoints.map { wpt ->
+    val wptFeatures = waypoints.mapIndexed { idx, wpt ->
         Feature.fromGeometry(Point.fromLngLat(wpt.longitude, wpt.latitude)).apply {
+            addNumberProperty("idx", idx)
             addStringProperty("color", wpt.category.colorHex)
             addStringProperty("name", wpt.name)
         }
@@ -517,6 +669,29 @@ internal fun updateOverlayData(
     }
     style.getSourceAs<GeoJsonSource>(ALT_REF_SOURCE_ID)?.setGeoJson(
         FeatureCollection.fromFeatures(altFeatures)
+    )
+    val compareFeatures = multiCompareTracks.filter { it.first.size >= 2 }.map { (pts, hexColor) ->
+        Feature.fromGeometry(LineString.fromLngLats(pts.map { Point.fromLngLat(it.longitude, it.latitude) })).apply {
+            addStringProperty("color", hexColor)
+        }
+    }
+    style.getSourceAs<GeoJsonSource>(MULTI_COMPARE_SOURCE_ID)?.setGeoJson(
+        FeatureCollection.fromFeatures(compareFeatures)
+    )
+    val compareMarkerFeatures = multiCompareTracks.filter { it.first.size >= 2 }.flatMap { (pts, _) ->
+        val start = pts.first()
+        val end = pts.last()
+        listOf(
+            Feature.fromGeometry(Point.fromLngLat(start.longitude, start.latitude)).apply {
+                addStringProperty("color", "#2E7D32")
+            },
+            Feature.fromGeometry(Point.fromLngLat(end.longitude, end.latitude)).apply {
+                addStringProperty("color", "#C62828")
+            },
+        )
+    }
+    style.getSourceAs<GeoJsonSource>(MULTI_COMPARE_MARKERS_SOURCE_ID)?.setGeoJson(
+        FeatureCollection.fromFeatures(compareMarkerFeatures)
     )
     val refGeoPoints = referencePoints.map { Point.fromLngLat(it.longitude, it.latitude) }
     val coloredRefSegs = if (referenceColorMode != com.gogogo.appgo.domain.navigation.TrackColorMode.SOLID && referencePoints.size >= 2) {
@@ -627,6 +802,7 @@ internal fun fitCamera(
     points: List<GpsTrackPoint>,
     referencePoints: List<GpsTrackPoint>,
     alternativePoints: List<List<GpsTrackPoint>> = emptyList(),
+    multiCompareTracks: List<Pair<List<GpsTrackPoint>, String>> = emptyList(),
     targetPoint: Pair<Double, Double>? = null,
     plannerPins: List<PlannerPin> = emptyList(),
     currentLocation: Pair<Double, Double>?,
@@ -639,6 +815,7 @@ internal fun fitCamera(
     val coords = buildList {
         referencePoints.forEach { add(LatLng(it.latitude, it.longitude)) }
         alternativePoints.forEach { alt -> alt.forEach { add(LatLng(it.latitude, it.longitude)) } }
+        multiCompareTracks.forEach { (pts, _) -> pts.forEach { add(LatLng(it.latitude, it.longitude)) } }
         plannerPins.forEach { add(LatLng(it.latitude, it.longitude)) }
         points.forEach { add(LatLng(it.latitude, it.longitude)) }
         if (targetPoint != null) {

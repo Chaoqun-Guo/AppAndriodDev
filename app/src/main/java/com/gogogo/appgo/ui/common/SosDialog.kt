@@ -46,6 +46,7 @@ fun SosDialog(
     emailSending: Boolean,
     emailStatus: String,
     emailStatusIsError: Boolean,
+    emergencyPhones: List<String> = emptyList(),
     onSendEmail: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -115,10 +116,11 @@ fun SosDialog(
                     )
                 }
 
-                // Channel 1: SMS (works even with no mobile data!)
+                // Channel 1: SMS (works even with no mobile data; prefills saved emergency phones!)
+                val smsTarget = emergencyPhones.map { it.trim() }.filter { it.isNotBlank() }.joinToString(";")
                 Button(
                     onClick = {
-                        val intent = Intent(Intent.ACTION_SENDTO, "smsto:".toUri()).apply {
+                        val intent = Intent(Intent.ACTION_SENDTO, "smsto:$smsTarget".toUri()).apply {
                             putExtra("sms_body", message)
                         }
                         runCatching { context.startActivity(intent) }.onFailure {
@@ -128,7 +130,48 @@ fun SosDialog(
                     colors = ButtonDefaults.buttonColors(containerColor = com.gogogo.appgo.ui.theme.appSemanticColors().sosSurface),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(stringResource(R.string.sos_send_sms), color = Color.White)
+                    Text(
+                        if (emergencyPhones.isNotEmpty()) {
+                            stringResource(R.string.sos_send_sms_prefilled, emergencyPhones.size)
+                        } else {
+                            stringResource(R.string.sos_send_sms)
+                        },
+                        color = Color.White,
+                    )
+                }
+
+                // Channel 1b: One-tap emergency dialer (ACTION_DIAL needs zero CALL_PHONE permission)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    val primaryPhone = emergencyPhones.firstOrNull()?.takeIf { it.isNotBlank() }
+                    val dialTargets = buildList {
+                        if (primaryPhone != null) add(resources.getString(R.string.sos_dial_contact) to primaryPhone)
+                        add("120" to "120")
+                        add("110" to "110")
+                        add("112" to "112")
+                    }
+                    dialTargets.forEach { (label, number) ->
+                        OutlinedButton(
+                            modifier = Modifier.weight(1f),
+                            border = BorderStroke(1.dp, sem.danger.copy(alpha = 0.65f)),
+                            onClick = {
+                                val dial = Intent(Intent.ACTION_DIAL, "tel:$number".toUri())
+                                runCatching { context.startActivity(dial) }.onFailure {
+                                    Toast.makeText(context, resources.getString(R.string.sos_no_dialer), Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                        ) {
+                            Text(
+                                text = label,
+                                color = sem.danger,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                            )
+                        }
+                    }
                 }
 
                 // Channel 2: Encrypted SMTP email

@@ -322,6 +322,74 @@ internal fun EmergencyCommsSection(
                                 }
                             }
                         }
+
+                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                        val phones = uiState.profile.emergencyPhones
+                        var newPhoneInput by remember { mutableStateOf("") }
+                        var phoneError by remember { mutableStateOf("") }
+                        Text(
+                            stringResource(R.string.em_phone_section),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            OutlinedTextField(
+                                value = newPhoneInput,
+                                onValueChange = {
+                                    newPhoneInput = it.filter { ch -> ch.isDigit() || ch == '+' || ch == '-' || ch == ' ' }.take(20)
+                                    phoneError = ""
+                                },
+                                modifier = Modifier.weight(1f),
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                                label = { Text(stringResource(R.string.em_phone_add_label)) },
+                            )
+                            CompactActionButton(
+                                onClick = {
+                                    val candidate = newPhoneInput.trim().replace(" ", "")
+                                    val digits = candidate.count { it.isDigit() }
+                                    when {
+                                        digits < 5 -> phoneError = resources.getString(R.string.em_phone_invalid)
+                                        phones.any { it == candidate } -> phoneError = resources.getString(R.string.em_phone_exists)
+                                        else -> {
+                                            onUpdateProfile(uiState.profile.copy(emergencyPhones = phones + candidate))
+                                            newPhoneInput = ""
+                                            phoneError = ""
+                                        }
+                                    }
+                                },
+                            ) { Text(stringResource(R.string.profile_contacts_add_btn), style = MaterialTheme.typography.labelLarge) }
+                        }
+                        if (phoneError.isNotBlank()) {
+                            Text(phoneError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        }
+                        phones.forEachIndexed { idx, phone ->
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(phone, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                                    CompactOutlinedButton(
+                                        onClick = {
+                                            val next = phones.filterIndexed { i, _ -> i != idx }
+                                            onUpdateProfile(uiState.profile.copy(emergencyPhones = next))
+                                        },
+                                    ) { Text(stringResource(R.string.action_delete), color = sem.danger, style = MaterialTheme.typography.labelLarge) }
+                                }
+                            }
+                        }
                     }
 
                     HorizontalDivider(

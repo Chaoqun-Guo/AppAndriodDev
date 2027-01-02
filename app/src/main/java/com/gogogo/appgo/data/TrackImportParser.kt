@@ -20,6 +20,7 @@ enum class TrackImportFormat(val label: String) {
     GPX("GPX"),
     KML("KML"),
     GEOJSON("GeoJSON"),
+    FIT("FIT"),
 }
 
 data class NormalizedImportTrack(
@@ -51,6 +52,8 @@ object TrackImportParser {
             .ifBlank { "imported_track" }
 
         val format = when {
+            lowerName.endsWith(".fit") || FitTrackParser.isLikelyFitBytes(rawBytes) ->
+                TrackImportFormat.FIT
             lowerName.endsWith(".kml") || trimmed.contains("<kml", ignoreCase = true) ->
                 TrackImportFormat.KML
             lowerName.endsWith(".geojson") || lowerName.endsWith(".json") ||
@@ -58,10 +61,25 @@ object TrackImportParser {
                 TrackImportFormat.GEOJSON
             lowerName.endsWith(".gpx") || GpsLogRepository.isLikelyValidGpx(trimmed) ->
                 TrackImportFormat.GPX
-            else -> error("不支持的文件格式，请选择 GPX、KML 或 GeoJSON 文件")
+            else -> error("不支持的文件格式，请选择 GPX、KML、GeoJSON 或 FIT 文件")
         }
 
         when (format) {
+            TrackImportFormat.FIT -> {
+                val rawPts = FitTrackParser.parseTrackPoints(rawBytes).getOrThrow()
+                val pts = if (convertGcj02ToWgs84) rawPts.map(::convertPoint) else rawPts
+                val outStem = if (convertGcj02ToWgs84) "${stem}_wgs84" else stem
+                val gpx = buildCanonicalGpx(stem, pts, emptyList())
+                NormalizedImportTrack(
+                    format = TrackImportFormat.FIT,
+                    baseName = outStem,
+                    gpxBytes = gpx.toByteArray(StandardCharsets.UTF_8),
+                    pointCount = pts.size,
+                    waypointCount = 0,
+                    convertedFromGcj02 = convertGcj02ToWgs84,
+                )
+            }
+
             TrackImportFormat.GPX -> {
                 if (!GpsLogRepository.isLikelyValidGpx(trimmed)) {
                     error("所选文件不是有效的 GPX 格式")

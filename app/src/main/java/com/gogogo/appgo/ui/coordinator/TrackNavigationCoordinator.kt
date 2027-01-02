@@ -288,7 +288,7 @@ class TrackNavigationCoordinator(
             triggerOffRouteVibration()
         }
         val prompt = snap.voicePromptToSpeak
-        if (!prompt.isNullOrBlank() && state.offRouteAlertEnabled && state.settings.voiceMilestonesEnabled) {
+        if (!prompt.isNullOrBlank() && state.settings.voiceMilestonesEnabled) {
             runCatching { voiceAnnouncerProvider().speak(prompt) }
         }
 

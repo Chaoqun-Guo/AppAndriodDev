@@ -11,6 +11,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,6 +46,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -69,6 +71,8 @@ import com.gogogo.appgo.model.GpsLogMode
 import com.gogogo.appgo.model.WaypointCategory
 import com.gogogo.appgo.ui.AppUiState
 import com.gogogo.appgo.ui.common.DaylightHudPill
+import com.gogogo.appgo.ui.common.SafetyCheckInHudPill
+import com.gogogo.appgo.service.SafetyCheckInScheduler
 import com.gogogo.appgo.ui.common.MapLibreTrackView
 import com.gogogo.appgo.ui.common.MapOverlayPalette
 import com.gogogo.appgo.ui.common.MapToolsCollapsiblePanel
@@ -110,6 +114,7 @@ fun RecordFullScreenHud(
     val context = androidx.compose.ui.platform.LocalContext.current
     val density = LocalDensity.current
     var bottomDockHeightDp by remember { mutableIntStateOf(210) }
+    var topOverlayHeightDp by remember { mutableIntStateOf(152) }
     val unitSystem = uiState.settings.unitSystem
     var selectedBasemap by rememberSaveable { mutableStateOf(initialBasemap) }
     var headingUpEnabled by rememberSaveable { mutableStateOf(initialHeadingUp) }
@@ -250,11 +255,11 @@ fun RecordFullScreenHud(
                     headingDegrees = uiState.azimuthDegree,
                     headingUpEnabled = headingUpEnabled,
                     maneuvers = uiState.navManeuvers,
-                    topOverlayInsetDp = 98,
-                    bottomOverlayInsetDp = bottomDockHeightDp / 2,
+                    topOverlayInsetDp = topOverlayHeightDp,
+                    bottomOverlayInsetDp = bottomDockHeightDp,
                     measureOverlayBottomDp = bottomDockHeightDp + 12,
-                    fitTopPaddingDp = 148,
-                    fitBottomPaddingDp = 216,
+                    fitTopPaddingDp = topOverlayHeightDp + 36,
+                    fitBottomPaddingDp = bottomDockHeightDp + 24,
                     onOpenCompass = { compassNavVisible = true },
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -277,6 +282,9 @@ fun RecordFullScreenHud(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
+                        .onSizeChanged { size ->
+                            topOverlayHeightDp = with(density) { size.height.toDp().value.toInt() }
+                        }
                         .statusBarsPadding()
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -378,21 +386,31 @@ fun RecordFullScreenHud(
                         }
                     }
 
-                    // Collapsible map tools toggle + offline daylight countdown
+                    // Collapsible map tools toggle + offline daylight countdown + safety check-in pill
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        DaylightHudPill(
-                            latLon = currentLatLon,
-                            etaRemainingSeconds = uiState.routeProgress?.let { prog ->
-                                com.gogogo.appgo.domain.navigation.RouteProgressCalculator.estimateRemainingSeconds(
-                                    prog.remainingDistanceMeters,
-                                    prog.remainingElevationGainMeters,
-                                )
-                            },
-                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .horizontalScroll(rememberScrollState())
+                                .padding(end = 6.dp),
+                        ) {
+                            DaylightHudPill(
+                                latLon = currentLatLon,
+                                etaRemainingSeconds = uiState.routeProgress?.let { prog ->
+                                    com.gogogo.appgo.domain.navigation.RouteProgressCalculator.estimateRemainingSeconds(
+                                        prog.remainingDistanceMeters,
+                                        prog.remainingElevationGainMeters,
+                                    )
+                                },
+                            )
+                            SafetyCheckInHudPill(onClick = onOpenSosDialog)
+                        }
                         Surface(
                             modifier = Modifier
                                 .height(34.dp)
@@ -734,23 +752,50 @@ fun RecordFullScreenHud(
     }
 
     if (finishConfirmVisible) {
+        val activeCheckIn = remember(finishConfirmVisible) { SafetyCheckInScheduler.load(context).active }
+        var cancelCheckInOnFinish by remember(finishConfirmVisible) { mutableStateOf(true) }
         AlertDialog(
             onDismissRequest = { finishConfirmVisible = false },
             title = { Text(stringResource(R.string.rec_finish_confirm_title)) },
             text = {
-                Text(
-                    stringResource(
-                        R.string.rec_finish_confirm_body,
-                        uiState.gpsLogPointCount,
-                        formatDistance(liveStats.totalDistanceMeters, unitSystem),
-                        if (liveStats.durationSeconds > 0L) formatDuration(liveStats.durationSeconds) else "--",
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        stringResource(
+                            R.string.rec_finish_confirm_body,
+                            uiState.gpsLogPointCount,
+                            formatDistance(liveStats.totalDistanceMeters, unitSystem),
+                            if (liveStats.durationSeconds > 0L) formatDuration(liveStats.durationSeconds) else "--",
+                        )
                     )
-                )
+                    if (activeCheckIn) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { cancelCheckInOnFinish = !cancelCheckInOnFinish }
+                                .padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            androidx.compose.material3.Checkbox(
+                                checked = cancelCheckInOnFinish,
+                                onCheckedChange = { cancelCheckInOnFinish = it },
+                            )
+                            Text(
+                                stringResource(R.string.checkin_cancel_on_finish),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    }
+                }
             },
             confirmButton = {
                 Button(
                     colors = ButtonDefaults.buttonColors(containerColor = sem.danger),
                     onClick = {
+                        if (activeCheckIn && cancelCheckInOnFinish) {
+                            SafetyCheckInScheduler.cancel(context)
+                        }
                         finishConfirmVisible = false
                         onFinish()
                     },

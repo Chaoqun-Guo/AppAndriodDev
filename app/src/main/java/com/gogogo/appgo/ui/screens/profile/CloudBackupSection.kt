@@ -690,7 +690,7 @@ private fun WebDavTabContent(
                     },
                 )
             }
-            if (autoPolicy.autoBackupOnFinish) {
+            if (autoPolicy.autoBackupOnFinish || autoPolicy.periodicDays > 0) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -707,8 +707,55 @@ private fun WebDavTabContent(
                             val next = autoPolicy.copy(wifiOnly = checked)
                             autoPolicy = next
                             com.gogogo.appgo.data.WebDavConfigStore.saveAutoPolicy(autoCtx, next)
+                            com.gogogo.appgo.service.PeriodicCloudBackupScheduler.sync(autoCtx)
                         },
                     )
+                }
+            }
+            Text(
+                stringResource(R.string.cloud_periodic_label),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                com.gogogo.appgo.data.AutoBackupPolicy.PERIODIC_PRESETS.forEach { days ->
+                    val selected = autoPolicy.periodicDays == days
+                    val label = when (days) {
+                        1 -> stringResource(R.string.cloud_periodic_daily)
+                        7 -> stringResource(R.string.cloud_periodic_weekly)
+                        else -> stringResource(R.string.cloud_periodic_off)
+                    }
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(32.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                val next = autoPolicy.copy(periodicDays = days)
+                                autoPolicy = next
+                                com.gogogo.appgo.data.WebDavConfigStore.saveAutoPolicy(autoCtx, next)
+                                com.gogogo.appgo.service.PeriodicCloudBackupScheduler.sync(autoCtx)
+                            },
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest,
+                        border = BorderStroke(
+                            if (selected) 1.dp else 0.5.dp,
+                            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                        ),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                label,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                        }
+                    }
                 }
             }
             Text(

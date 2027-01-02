@@ -64,6 +64,10 @@
         <receiver
             android:name=".service.SafetyCheckInReceiver"
             android:exported="false" />
+        <service
+            android:name=".service.PeriodicCloudBackupJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

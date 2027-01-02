@@ -251,6 +251,7 @@ fun ProfileScreen(
             GearChecklistSection(
                 expanded = gearChecklistExpanded,
                 onToggleExpanded = { gearChecklistExpanded = it },
+                tracks = uiState.gpsLogFiles,
             )
         }
 

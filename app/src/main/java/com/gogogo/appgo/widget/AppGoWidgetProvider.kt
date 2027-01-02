@@ -84,6 +84,17 @@ class AppGoWidgetProvider : AppWidgetProvider() {
                 views.setOnClickPendingIntent(R.id.widget_action_btn, openPending)
             }
 
+            val sosIntent = Intent(context, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                putExtra(com.gogogo.appgo.service.SafetyCheckInScheduler.EXTRA_OPEN_SOS, true)
+            }
+            val sosPending = PendingIntent.getActivity(
+                context,
+                widgetId + 3000,
+                sosIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            views.setOnClickPendingIntent(R.id.widget_sos_btn, sosPending)
             views.setOnClickPendingIntent(R.id.widget_root, buildOpenAppPendingIntent(context, widgetId))
             manager.updateAppWidget(widgetId, views)
         }

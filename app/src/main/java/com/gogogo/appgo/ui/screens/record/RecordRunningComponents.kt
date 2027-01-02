@@ -44,6 +44,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -365,7 +367,11 @@ internal fun RecordRunningLayout(
     var addWaypointVisible by remember { mutableStateOf(false) }
     var keepScreenOn by rememberSaveable { mutableStateOf(false) }
     var touchLocked by rememberSaveable { mutableStateOf(false) }
-    var selectedBasemap by rememberSaveable { mutableStateOf(TrackMapBasemap.OPENTOPO_HIKING) }
+    val recContext = LocalContext.current
+    var selectedBasemap by remember { mutableStateOf(com.gogogo.appgo.data.MapOverlayPrefsStore.getRecordBasemap(recContext)) }
+    LaunchedEffect(selectedBasemap) {
+        com.gogogo.appgo.data.MapOverlayPrefsStore.setRecordBasemap(recContext, selectedBasemap)
+    }
     var recenterTrigger by remember { mutableIntStateOf(0) }
     var headingUpEnabled by rememberSaveable { mutableStateOf(false) }
     var compassNavVisible by remember { mutableStateOf(false) }
@@ -870,6 +876,20 @@ internal fun AddWaypointDialog(
             Toast.makeText(context, resources.getString(com.gogogo.appgo.R.string.wp_cam_no_perm), Toast.LENGTH_SHORT).show()
         }
     }
+    val speechLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            val spoken = result.data
+                ?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+                ?.trim()
+                .orEmpty()
+            if (spoken.isNotBlank()) {
+                note = if (note.isBlank()) spoken else "$note $spoken"
+            }
+        }
+    }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -939,6 +959,29 @@ internal fun AddWaypointDialog(
                         },
                     ) {
                         Text(androidx.compose.ui.res.stringResource(if (capturedPhotoName != null) com.gogogo.appgo.R.string.wp_dialog_photo_retake else com.gogogo.appgo.R.string.wp_dialog_photo_take))
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            val intent = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                putExtra(
+                                    android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                                    android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
+                                )
+                                putExtra(
+                                    android.speech.RecognizerIntent.EXTRA_PROMPT,
+                                    resources.getString(com.gogogo.appgo.R.string.wp_voice_prompt),
+                                )
+                            }
+                            runCatching { speechLauncher.launch(intent) }.onFailure {
+                                Toast.makeText(
+                                    context,
+                                    resources.getString(com.gogogo.appgo.R.string.wp_voice_unavailable),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                        },
+                    ) {
+                        Text(androidx.compose.ui.res.stringResource(com.gogogo.appgo.R.string.wp_voice_btn), maxLines = 1)
                     }
                     if (capturedPhotoName != null) {
                         Surface(

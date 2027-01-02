@@ -208,6 +208,7 @@ fun HomeScreen(
 
     val density = LocalDensity.current
     var bottomSheetHeightDp by remember { mutableIntStateOf(124) }
+    var topOverlayHeightDp by remember { mutableIntStateOf(104) }
     val offlineCenter = remember(uiState.offlineRegions) {
         uiState.offlineRegions.firstOrNull()?.let { reg ->
             ((reg.south + reg.north) / 2.0) to ((reg.west + reg.east) / 2.0)
@@ -231,11 +232,11 @@ fun HomeScreen(
             headingDegrees = uiState.azimuthDegree,
             headingUpEnabled = setupHeadingUp,
             maneuvers = uiState.navManeuvers,
-            topOverlayInsetDp = 52,
-            bottomOverlayInsetDp = if (sheetExpanded) 280 else 72,
+            topOverlayInsetDp = topOverlayHeightDp,
+            bottomOverlayInsetDp = bottomSheetHeightDp,
             measureOverlayBottomDp = bottomSheetHeightDp + 16,
             fallbackCenter = offlineCenter,
-            fitTopPaddingDp = 64,
+            fitTopPaddingDp = topOverlayHeightDp + 28,
             fitBottomPaddingDp = if (sheetExpanded) 350 else 132,
             onOpenCompass = { preTripCompassNavVisible = true },
             modifier = Modifier.fillMaxSize(),
@@ -246,6 +247,9 @@ fun HomeScreen(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
+                .onSizeChanged { size ->
+                    topOverlayHeightDp = with(density) { size.height.toDp().value.toInt() }
+                }
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {

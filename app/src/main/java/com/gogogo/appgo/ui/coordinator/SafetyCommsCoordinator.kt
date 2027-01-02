@@ -164,75 +164,12 @@ class SafetyCommsCoordinator(
 
     private fun buildBackupExtras(): Map<String, ByteArray> {
         val state = uiState.value
-        val configJson = JSONObject().apply {
-            put("themeMode", state.settings.themeMode.name)
-            put("unitSystem", state.settings.unitSystem.name)
-            put("useTrueNorth", state.settings.useTrueNorth)
-            put("compassAutoCalibrationEnabled", state.settings.compassAutoCalibrationEnabled)
-            put("compassCalibrationOffsetDegrees", state.settings.compassCalibrationOffsetDegrees.toDouble())
-            put("visibleMetrics", JSONArray(state.settings.visibleMetrics.map { it.name }))
-            put("offRouteAlertEnabled", state.settings.offRouteAlertEnabled)
-            put("offRouteThresholdMeters", state.settings.offRouteThresholdMeters)
-            put("voiceMilestonesEnabled", state.settings.voiceMilestonesEnabled)
-            put("panelRefreshIntervalSeconds", state.settings.panelRefreshIntervalSeconds)
-            put("bottomNavOrder", JSONArray(state.settings.bottomNavOrder))
-            put("savedGpxPresets", com.gogogo.appgo.domain.navigation.GpxNamePreset.encodePresets(state.savedGpxPresets))
-            put("profileHeightCm", state.profile.heightCm)
-            put("profileWeightKg", state.profile.weightKg)
-            put("profileAge", state.profile.age)
-            put("profilePreferences", state.profile.preferences)
-            put("shareRecipientEmails", JSONArray(state.profile.shareRecipientEmails))
-        }
-        val extras = mutableMapOf("app_config.json" to configJson.toString().toByteArray(Charsets.UTF_8))
-        val mapUiPrefs = app.getSharedPreferences("appgo_map_ui_prefs", Context.MODE_PRIVATE).all
-        if (mapUiPrefs.isNotEmpty()) {
-            val mapObj = JSONObject()
-            mapUiPrefs.forEach { (k, v) ->
-                when (v) {
-                    is Boolean -> mapObj.put(k, v)
-                    is String -> mapObj.put(k, v)
-                    is Int -> mapObj.put(k, v)
-                    is Long -> mapObj.put(k, v)
-                    is Float -> mapObj.put(k, v.toDouble())
-                }
-            }
-            extras["map_ui_prefs.json"] = mapObj.toString().toByteArray(Charsets.UTF_8)
-        }
-        val langTag = app.getSharedPreferences("appgo_language_prefs", Context.MODE_PRIVATE)
-            .getString("selected_locale_tag", "").orEmpty()
-        if (langTag.isNotBlank()) {
-            extras["language_prefs.json"] = JSONObject().put("selected_locale_tag", langTag).toString().toByteArray(Charsets.UTF_8)
-        }
-        val weatherPrefs = app.getSharedPreferences("region_weather_cache", Context.MODE_PRIVATE)
-        weatherPrefs.getString("favorite_weather_locations_json", null)?.takeIf { it.isNotBlank() }?.let { favRaw ->
-            extras["weather_favorites.json"] = favRaw.toByteArray(Charsets.UTF_8)
-        }
-        // Include offline barometric QNH calibration, compass target, and gear checklist (excludes active alarms & secrets)
-        com.gogogo.appgo.data.BarometricCalibrationStore.getCustomQnhOrNull(app)?.let { qnh ->
-            extras["baro_cal.json"] = JSONObject().put("qnh_hpa", qnh).toString().toByteArray(Charsets.UTF_8)
-        }
-        com.gogogo.appgo.data.TargetGuidanceStore.get(app)?.let { tgt ->
-            extras["nav_target.json"] = JSONObject()
-                .put("name", tgt.name)
-                .put("lat", tgt.latitude)
-                .put("lon", tgt.longitude)
-                .toString()
-                .toByteArray(Charsets.UTF_8)
-        }
-        val favPlaces = com.gogogo.appgo.data.FavoritePlacesStore.getAll(app)
-        if (favPlaces.isNotEmpty()) {
-            extras["favorite_places.json"] = com.gogogo.appgo.data.FavoritePlacesStore.encodeJson(favPlaces)
-                .toByteArray(Charsets.UTF_8)
-        }
-        val gearPrefs = app.getSharedPreferences("appgo_gear_checklist", Context.MODE_PRIVATE)
-        gearPrefs.getString("items_json", null)?.takeIf { it.isNotBlank() }?.let { itemsRaw ->
-            extras["gear_checklist.json"] = JSONObject()
-                .put("items_json", itemsRaw)
-                .put("active_template", gearPrefs.getString("active_template", "DAY_HIKE") ?: "DAY_HIKE")
-                .toString()
-                .toByteArray(Charsets.UTF_8)
-        }
-        return extras
+        return com.gogogo.appgo.data.BackupExtrasCollector.collectFromState(
+            context = app,
+            settings = state.settings,
+            profile = state.profile,
+            savedGpxPresets = state.savedGpxPresets,
+        )
     }
 
     private fun restoreFromBackupStream(input: java.io.InputStream): com.gogogo.appgo.data.BackupSummary {
@@ -273,9 +210,11 @@ class SafetyCommsCoordinator(
             runCatching {
                 val o = JSONObject(raw)
                 val itemsJson = o.optString("items_json", "")
-                if (itemsJson.isNotBlank()) {
+                val mileageJson = o.optString("mileage_items_json", "")
+                if (itemsJson.isNotBlank() || mileageJson.isNotBlank()) {
                     app.getSharedPreferences("appgo_gear_checklist", Context.MODE_PRIVATE).edit {
-                        putString("items_json", itemsJson)
+                        if (itemsJson.isNotBlank()) putString("items_json", itemsJson)
+                        if (mileageJson.isNotBlank()) putString("mileage_items_json", mileageJson)
                         putString("active_template", o.optString("active_template", "DAY_HIKE"))
                     }
                 }
@@ -324,6 +263,7 @@ class SafetyCommsCoordinator(
 
     fun updateWebDavConfig(config: com.gogogo.appgo.data.WebDavConfig) {
         val saved = com.gogogo.appgo.data.WebDavConfigStore.save(app, config)
+        com.gogogo.appgo.service.PeriodicCloudBackupScheduler.sync(app)
         uiState.update {
             if (saved) {
                 it.copy(cloudBackupConfig = config)
@@ -651,6 +591,10 @@ class SafetyCommsCoordinator(
                 val emails = if (emailArr != null) {
                     buildList { for (i in 0 until emailArr.length()) add(emailArr.optString(i)) }.filter { it.isNotBlank() }
                 } else state.profile.shareRecipientEmails
+                val phoneArr = o.optJSONArray("emergencyPhones")
+                val phones = if (phoneArr != null) {
+                    buildList { for (i in 0 until phoneArr.length()) add(phoneArr.optString(i)) }.filter { it.isNotBlank() }
+                } else state.profile.emergencyPhones
                 val metricsArr = o.optJSONArray("visibleMetrics")
                 val metrics = if (metricsArr != null && metricsArr.length() > 0) {
                     buildList {
@@ -690,6 +634,7 @@ class SafetyCommsCoordinator(
                         age = o.optInt("profileAge", state.profile.age).coerceIn(10, 110),
                         preferences = o.optString("profilePreferences", state.profile.preferences),
                         shareRecipientEmails = emails,
+                        emergencyPhones = phones,
                     ),
                 )
             }

@@ -111,6 +111,7 @@ fun WeatherScreen(
     onRefreshRegion: (Long) -> Unit,
     onRefreshFavorite: (Long) -> Unit,
     onRefreshAllRegions: () -> Unit,
+    onNavigateToLocation: ((String, Double, Double) -> Unit)? = null,
 ) {
     var detailsExpanded by rememberSaveable { mutableStateOf(false) }
     // Future 7-day forecast defaults to collapsed
@@ -142,6 +143,7 @@ fun WeatherScreen(
     val activeForecast: List<WeatherDailyForecast>
     val activeLoading: Boolean
     val activeError: String
+    val activeNavTarget: Triple<String, Double, Double>?
 
     when {
         previewLoc != null -> {
@@ -158,6 +160,7 @@ fun WeatherScreen(
             activeForecast = previewLoc.forecast7d
             activeLoading = previewLoc.isLoading
             activeError = previewLoc.errorMessage
+            activeNavTarget = Triple(previewLoc.name, previewLoc.latitude, previewLoc.longitude)
         }
         selectedFavorite != null -> {
             activeIconPrefix = "★"
@@ -173,6 +176,7 @@ fun WeatherScreen(
             activeForecast = selectedFavorite.forecast7d
             activeLoading = selectedFavorite.isLoading
             activeError = selectedFavorite.errorMessage
+            activeNavTarget = Triple(selectedFavorite.name, selectedFavorite.latitude, selectedFavorite.longitude)
         }
         selectedRegion != null -> {
             activeIconPrefix = "🗺"
@@ -188,6 +192,7 @@ fun WeatherScreen(
             activeForecast = selectedRegion.forecast7d
             activeLoading = selectedRegion.isLoading
             activeError = selectedRegion.errorMessage
+            activeNavTarget = Triple(selectedRegion.regionName, selectedRegion.latitude, selectedRegion.longitude)
         }
         else -> {
             activeIconPrefix = "📍"
@@ -203,6 +208,7 @@ fun WeatherScreen(
             activeForecast = uiState.weatherForecast7d.ifEmpty { uiState.weatherForecast3d }
             activeLoading = uiState.weatherLoading
             activeError = uiState.weatherError
+            activeNavTarget = null
         }
     }
 
@@ -383,116 +389,13 @@ fun WeatherScreen(
 
         // CITY / MOUNTAIN SEARCH (tap any result to immediately view its weather without forcing favorite!)
         if (searchDrawerVisible) {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-                elevation = CardDefaults.cardElevation(defaultElevation = com.gogogo.appgo.ui.theme.AppDimensions.TonalCard),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        OutlinedTextField(
-                            value = uiState.weatherSearchQuery,
-                            onValueChange = onSearchQueryChange,
-                            modifier = Modifier.weight(1f),
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(
-                                onSearch = {
-                                    focusManager.clearFocus()
-                                    onSearchSubmit()
-                                },
-                            ),
-                            label = { Text(stringResource(R.string.wx_search_label)) },
-                            placeholder = { Text(stringResource(R.string.wx_search_placeholder)) },
-                        )
-                        Button(
-                            onClick = onSearchSubmit,
-                            enabled = !uiState.weatherSearching,
-                        ) {
-                            Text(if (uiState.weatherSearching) "..." else stringResource(R.string.weather_search_btn))
-                        }
-                    }
-                    if (uiState.weatherSearchError.isNotBlank()) {
-                        Text(
-                            uiState.weatherSearchError,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                    if (uiState.weatherSearchResults.isNotEmpty()) {
-                        Text(
-                            stringResource(R.string.wx_search_hint),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    uiState.weatherSearchResults.forEach { res ->
-                        val isFav = uiState.favoriteWeatherLocations.any { it.id == res.id }
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable {
-                                    onOpenSearchResult(res)
-                                    searchDrawerVisible = false
-                                },
-                            shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    ) {
-                                        Text(res.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                                        if (isFav) {
-                                            Text(stringResource(R.string.wx_fav_tag), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                                        }
-                                    }
-                                    Text(
-                                        buildString {
-                                            if (res.displaySubtitle.isNotBlank()) append(res.displaySubtitle)
-                                            res.elevationMeters?.let {
-                                                if (isNotEmpty()) append(" · ")
-                                                append("${it.roundToInt()}m")
-                                            }
-                                            if (isNotEmpty()) append(" · ")
-                                            append("${"%.2f".format(res.latitude)}, ${"%.2f".format(res.longitude)}")
-                                        },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                Text(
-                                    stringResource(R.string.wx_view_chevron),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+            com.gogogo.appgo.ui.screens.weather.WeatherCitySearchCard(
+                uiState = uiState,
+                onSearchQueryChange = onSearchQueryChange,
+                onSearchSubmit = onSearchSubmit,
+                onOpenSearchResult = onOpenSearchResult,
+                onResultPicked = { searchDrawerVisible = false },
+            )
         }
 
         if (activeError.isNotBlank()) {
@@ -533,8 +436,17 @@ fun WeatherScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
+                            val nowClock = remember(activeSnapshot.updateTimeMillis) {
+                                val t = LocalTime.now()
+                                "%02d:%02d".format(t.hour, t.minute)
+                            }
+                            val heroIsNight = isNightClockTime(
+                                nowClock,
+                                activeSnapshot.sunriseTimeText,
+                                activeSnapshot.sunsetTimeText,
+                            )
                             Text(
-                                "${wxEmoji(activeSnapshot.source)} $activeName",
+                                "${wxEmoji(activeSnapshot.source, isNight = heroIsNight)} $activeName",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
@@ -576,6 +488,30 @@ fun WeatherScreen(
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Medium,
                         )
+                        if (activeNavTarget != null && onNavigateToLocation != null) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable {
+                                        onNavigateToLocation(
+                                            activeNavTarget.first,
+                                            activeNavTarget.second,
+                                            activeNavTarget.third,
+                                        )
+                                    },
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.wx_navigate_here),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         val unitSys = uiState.settings.unitSystem
@@ -751,7 +687,21 @@ fun WeatherScreen(
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
-                                    Text(wxEmoji(h.weatherLabel), style = MaterialTheme.typography.bodyMedium)
+                                    val hourClock = if (idx == 0) {
+                                        val t = LocalTime.now()
+                                        "%02d:%02d".format(t.hour, t.minute)
+                                    } else {
+                                        h.timeText
+                                    }
+                                    val hourIsNight = isNightClockTime(
+                                        hourClock,
+                                        activeSnapshot.sunriseTimeText,
+                                        activeSnapshot.sunsetTimeText,
+                                    )
+                                    Text(
+                                        wxEmoji(h.weatherLabel, isNight = hourIsNight),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
                                     Text(
                                         h.temperatureC?.let {
                                             com.gogogo.appgo.ui.common.formatTemperature(it, uiState.settings.unitSystem, decimals = 0)
@@ -931,123 +881,18 @@ fun WeatherScreen(
     // UNIFIED LOCATION SWITCHER BOTTOM SHEET
     // Hierarchy: Current Location + Favorites (same level) -> Divider -> Offline Map Regions
     if (locationSheetVisible) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
-            onDismissRequest = { locationSheetVisible = false },
-            sheetState = sheetState,
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(stringResource(R.string.weather_select_location), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    if (uiState.regionWeathers.isNotEmpty() || uiState.favoriteWeatherLocations.isNotEmpty()) {
-                        OutlinedButton(
-                            onClick = onRefreshAllRegions,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                        ) {
-                            Text(stringResource(R.string.wx_refresh_all), style = MaterialTheme.typography.labelMedium)
-                        }
-                    }
-                }
-
-                // Current Location (Level 1)
-                LocationSwitchRow(
-                    icon = "📍",
-                    title = stringResource(R.string.wx_current_location),
-                    subtitle = uiState.currentAddressText.ifBlank { uiState.weather.source },
-                    tempC = uiState.weather.temperatureC,
-                    windMs = uiState.weather.windSpeedMs,
-                    unitSystem = uiState.settings.unitSystem,
-                    selected = previewLoc == null && selectedRegion == null && selectedFavorite == null,
-                    onClick = {
-                        onSelectRegion(null)
-                        locationSheetVisible = false
-                    },
-                )
-
-                // Favorites at the SAME level as Current Location
-                uiState.favoriteWeatherLocations.forEach { fav ->
-                    LocationSwitchRow(
-                        icon = "★",
-                        title = fav.name,
-                        subtitle = if (fav.isLoading) stringResource(R.string.wx_updating) else fav.subtitle.ifBlank { fav.snapshot.source },
-                        tempC = fav.snapshot.temperatureC,
-                        windMs = fav.snapshot.windSpeedMs,
-                        unitSystem = uiState.settings.unitSystem,
-                        selected = previewLoc == null && selectedFavorite?.id == fav.id,
-                        onClick = {
-                            onSelectFavorite(fav.id)
-                            locationSheetVisible = false
-                        },
-                        onRemove = { onRemoveFavorite(fav.id) },
-                    )
-                }
-
-                // Divider separating Offline Map Region Weather
-                HorizontalDivider(
-                    modifier = Modifier.padding(vertical = 4.dp),
-                    thickness = 1.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                )
-                Text(
-                    stringResource(R.string.wx_offline_regions_header),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = FontWeight.SemiBold,
-                )
-
-                if (uiState.regionWeathers.isEmpty()) {
-                    Text(
-                        stringResource(R.string.wx_offline_regions_empty),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 4.dp),
-                    )
-                } else {
-                    uiState.regionWeathers.forEach { reg ->
-                        LocationSwitchRow(
-                            icon = "🗺",
-                            title = reg.regionName,
-                            subtitle = when {
-                                reg.isLoading -> stringResource(R.string.wx_updating)
-                                reg.snapshot.updateTimeMillis > 0L ->
-                                    "${reg.snapshot.source} · ${formatDateTime(reg.snapshot.updateTimeMillis)}"
-                                else -> stringResource(R.string.wx_waiting_network)
-                            },
-                            tempC = reg.snapshot.temperatureC,
-                            windMs = reg.snapshot.windSpeedMs,
-                            unitSystem = uiState.settings.unitSystem,
-                            selected = previewLoc == null && selectedRegion?.regionId == reg.regionId,
-                            onClick = {
-                                onSelectRegion(reg.regionId)
-                                locationSheetVisible = false
-                            },
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(4.dp))
-                OutlinedButton(
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = {
-                        locationSheetVisible = false
-                        searchDrawerVisible = true
-                    },
-                ) {
-                    Text(stringResource(R.string.wx_search_other))
-                }
-            }
-        }
+        com.gogogo.appgo.ui.screens.weather.WeatherLocationSwitcherSheet(
+            uiState = uiState,
+            previewLoc = previewLoc,
+            selectedRegion = selectedRegion,
+            selectedFavorite = selectedFavorite,
+            onSelectRegion = onSelectRegion,
+            onSelectFavorite = onSelectFavorite,
+            onRemoveFavorite = onRemoveFavorite,
+            onRefreshAllRegions = onRefreshAllRegions,
+            onOpenSearch = { searchDrawerVisible = true },
+            onDismiss = { locationSheetVisible = false },
+        )
     }
 
     selectedForecastDay?.let { day ->
@@ -1056,92 +901,6 @@ fun WeatherScreen(
             unitSystem = uiState.settings.unitSystem,
             onDismiss = { selectedForecastDay = null },
         )
-    }
-}
-
-@Composable
-private fun LocationSwitchRow(
-    icon: String,
-    title: String,
-    subtitle: String,
-    tempC: Float?,
-    windMs: Float?,
-    unitSystem: com.gogogo.appgo.model.UnitSystem = com.gogogo.appgo.model.UnitSystem.METRIC,
-    selected: Boolean,
-    onClick: () -> Unit,
-    onRemove: (() -> Unit)? = null,
-) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(12.dp),
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-        border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(
-                modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(icon, style = MaterialTheme.typography.titleSmall)
-                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Text(
-                        title + if (selected) "  ✓" else "",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        subtitle,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(
-                        tempC?.let { com.gogogo.appgo.ui.common.formatTemperature(it, unitSystem) } ?: "--",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = wxTempSeverity(tempC).fg(),
-                    )
-                    if (windMs != null) {
-                        Text(
-                            com.gogogo.appgo.ui.common.formatWindSpeed(windMs, unitSystem),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                if (onRemove != null) {
-                    Text(
-                        "✕",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable(onClick = onRemove)
-                            .padding(horizontal = 6.dp, vertical = 4.dp),
-                    )
-                }
-            }
-        }
     }
 }
 

@@ -320,7 +320,21 @@ class GpsLogRepository(
         fileMutex.withLock {
             runCatching {
                 logsDir.mkdirs()
-                val rawBytes = inputStream.use { it.readBytes() }
+                val rawBytes = inputStream.use { stream ->
+                    val out = java.io.ByteArrayOutputStream()
+                    val buf = ByteArray(8192)
+                    var total = 0
+                    while (true) {
+                        val read = stream.read(buf)
+                        if (read <= 0) break
+                        total += read
+                        if (total > FitTrackParser.MAX_FIT_BYTES) {
+                            error("导入文件超过 25 MB 安全上限")
+                        }
+                        out.write(buf, 0, read)
+                    }
+                    out.toByteArray()
+                }
                 val normalized = TrackImportParser.parseToCanonicalGpx(
                     suggestedName = suggestedName,
                     rawBytes = rawBytes,

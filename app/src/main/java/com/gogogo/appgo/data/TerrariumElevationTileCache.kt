@@ -117,7 +117,19 @@ object TerrariumElevationTileCache {
             }
             try {
                 if (conn.responseCode !in 200..299) return@runCatching null
-                conn.inputStream.use { it.readBytes() }
+                conn.inputStream.use { stream ->
+                    val out = java.io.ByteArrayOutputStream()
+                    val buf = ByteArray(8192)
+                    var total = 0
+                    while (true) {
+                        val read = stream.read(buf)
+                        if (read <= 0) break
+                        total += read
+                        if (total > 4 * 1024 * 1024) return@runCatching null
+                        out.write(buf, 0, read)
+                    }
+                    out.toByteArray()
+                }
             } finally {
                 conn.disconnect()
             }
