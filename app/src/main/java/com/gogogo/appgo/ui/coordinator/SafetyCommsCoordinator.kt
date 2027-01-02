@@ -296,6 +296,7 @@ class SafetyCommsCoordinator(
                             is String -> putString(k, v)
                             is Int -> putInt(k, v)
                             is Long -> putLong(k, v)
+                            is Double -> if (v.isFinite()) putFloat(k, v.toFloat())
                         }
                     }
                 }
@@ -308,6 +309,10 @@ class SafetyCommsCoordinator(
                     app.getSharedPreferences("appgo_language_prefs", Context.MODE_PRIVATE).edit {
                         putString("selected_locale_tag", tag)
                     }
+                    // On API 33+, LocaleManager updates applicationLocales immediately without needing an Activity
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                        com.gogogo.appgo.ui.theme.AppLanguageHelper.applyLanguage(app, tag)
+                    }
                 }
             }
         }
@@ -318,8 +323,18 @@ class SafetyCommsCoordinator(
         com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(app, resId, *args)
 
     fun updateWebDavConfig(config: com.gogogo.appgo.data.WebDavConfig) {
-        com.gogogo.appgo.data.WebDavConfigStore.save(app, config)
-        uiState.update { it.copy(cloudBackupConfig = config) }
+        val saved = com.gogogo.appgo.data.WebDavConfigStore.save(app, config)
+        uiState.update {
+            if (saved) {
+                it.copy(cloudBackupConfig = config)
+            } else {
+                it.copy(
+                    cloudBackupConfig = config,
+                    cloudBackupStatus = ls(com.gogogo.appgo.R.string.cloud_err_keystore),
+                    cloudBackupStatusIsError = true,
+                )
+            }
+        }
     }
 
     fun testWebDavConnection() {

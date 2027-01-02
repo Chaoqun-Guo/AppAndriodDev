@@ -184,14 +184,17 @@ object WebDavConfigStore {
         )
     }
 
-    fun save(context: Context, config: WebDavConfig) {
-        val encrypted = if (config.password.isNotEmpty()) SecureSecretStore.encrypt(config.password) else ""
+    fun save(context: Context, config: WebDavConfig): Boolean {
+        val encrypted = SecureSecretStore.encryptOrNull(config.password)
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
             putString(KEY_URL, config.serverUrl.trim())
             putString(KEY_DIR, config.remoteDir.trim().ifBlank { WebDavConfig.DEFAULT_REMOTE_DIR })
             putString(KEY_USER, config.username.trim())
-            putString(KEY_PASS, encrypted)
+            if (encrypted != null) {
+                putString(KEY_PASS, encrypted)
+            }
         }
+        return encrypted != null
     }
 }
 
@@ -246,7 +249,7 @@ object WebDavBackupClient {
                 .build()
             client.newCall(req).execute().use { resp ->
                 when (resp.code) {
-                    200, 201, 204, 301, 302, 405 -> Unit
+                    200, 201, 204, 405 -> Unit
                     401 -> error("HTTP 401")
                     403 -> error("HTTP 403")
                     else -> {
@@ -354,6 +357,8 @@ object WebDavBackupClient {
             }
         }
         targetFile
+    }.onFailure {
+        runCatching { if (targetFile.exists()) targetFile.delete() }
     }
 
     fun deleteBackup(config: WebDavConfig, item: WebDavBackupItem): Result<Unit> = runCatching {

@@ -48,3 +48,62 @@ object BarometricAltimeterCalibrator {
     fun formatQnh(qnhHpa: Double): String =
         String.format(Locale.US, "%.1f hPa", qnhHpa)
 }
+
+enum class AltitudeSourceMode {
+    BARO_MANUAL,
+    BARO_MSL,
+    BARO_GPS,
+    GPS,
+    BARO_RAW,
+    NONE,
+}
+
+data class ResolvedAltitude(
+    val altitudeMeters: Double?,
+    val mode: AltitudeSourceMode,
+)
+
+/**
+ * Single source of truth for prioritizing barometric and GNSS altitude fixes,
+ * shared by foreground [com.gogogo.appgo.ui.AppViewModel] and background
+ * [com.gogogo.appgo.service.GpsRecordingService].
+ */
+object BarometricAltitudeResolver {
+    fun resolve(
+        pressureFresh: Boolean,
+        pressureHpa: Float?,
+        manualQnhHpa: Double?,
+        seaLevelPressureHpa: Float?,
+        baroOffsetMeters: Double?,
+        trustedGpsAltitudeMeters: Double?,
+    ): ResolvedAltitude {
+        val rawBaroAlt = if (pressureFresh && pressureHpa != null && pressureHpa.isFinite()) {
+            BarometricAltimeterCalibrator.altitudeFromPressure(pressureHpa.toDouble())
+        } else null
+        val validMsl = seaLevelPressureHpa?.takeIf { it.isFinite() && it in 900f..1100f }
+        return when {
+            pressureFresh && pressureHpa != null && manualQnhHpa != null -> {
+                val alt = BarometricAltimeterCalibrator.altitudeFromPressure(pressureHpa.toDouble(), manualQnhHpa)
+                ResolvedAltitude(
+                    altitudeMeters = alt ?: rawBaroAlt,
+                    mode = if (alt != null) AltitudeSourceMode.BARO_MANUAL else AltitudeSourceMode.BARO_RAW,
+                )
+            }
+            pressureFresh && pressureHpa != null && validMsl != null -> {
+                val alt = BarometricAltimeterCalibrator.altitudeFromPressure(pressureHpa.toDouble(), validMsl.toDouble())
+                ResolvedAltitude(
+                    altitudeMeters = alt ?: rawBaroAlt,
+                    mode = if (alt != null) AltitudeSourceMode.BARO_MSL else AltitudeSourceMode.BARO_RAW,
+                )
+            }
+            rawBaroAlt != null && baroOffsetMeters != null && baroOffsetMeters.isFinite() ->
+                ResolvedAltitude(rawBaroAlt + baroOffsetMeters, AltitudeSourceMode.BARO_GPS)
+            trustedGpsAltitudeMeters != null && trustedGpsAltitudeMeters.isFinite() ->
+                ResolvedAltitude(trustedGpsAltitudeMeters, AltitudeSourceMode.GPS)
+            rawBaroAlt != null ->
+                ResolvedAltitude(rawBaroAlt, AltitudeSourceMode.BARO_RAW)
+            else ->
+                ResolvedAltitude(null, AltitudeSourceMode.NONE)
+        }
+    }
+}

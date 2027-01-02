@@ -152,10 +152,13 @@ class GpsRecordingService : Service() {
         ensureNotificationChannels()
     }
 
+    private fun ls(resId: Int, vararg args: Any): String =
+        com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(this, resId, *args)
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
-                stopRecordingInternal(statusMessage = "自动记录已停止")
+                stopRecordingInternal(statusMessage = ls(R.string.svc_stopped))
                 return START_NOT_STICKY
             }
 
@@ -165,7 +168,7 @@ class GpsRecordingService : Service() {
                     GpsRecordingSession.update {
                         it.copy(
                             isRunning = false,
-                            statusMessage = "启动后台记录失败：未指定 GPX 文件",
+                            statusMessage = ls(R.string.svc_err_no_file),
                             isError = true,
                         )
                     }
@@ -176,7 +179,7 @@ class GpsRecordingService : Service() {
                     GpsRecordingSession.update {
                         it.copy(
                             isRunning = false,
-                            statusMessage = "缺少位置权限，无法开启后台记录",
+                            statusMessage = ls(R.string.svc_err_no_perm),
                             isError = true,
                         )
                     }
@@ -204,7 +207,7 @@ class GpsRecordingService : Service() {
                 val notification = buildOngoingNotification(
                     fileName = fileName,
                     pointCount = initialPointCount,
-                    statusLine = "后台记录已开启（${periodSeconds}s / ${frequencyPerPeriod}次）",
+                    statusLine = ls(R.string.svc_notif_started, periodSeconds, frequencyPerPeriod),
                 )
                 try {
                     startForeground(
@@ -216,7 +219,7 @@ class GpsRecordingService : Service() {
                     GpsRecordingSession.update {
                         it.copy(
                             isRunning = false,
-                            statusMessage = "启动前台定位服务被拒绝: ${e.message ?: "请检查权限"}",
+                            statusMessage = ls(R.string.svc_err_fgs_denied, e.message ?: ls(R.string.svc_err_check_perm)),
                             isError = true,
                         )
                     }
@@ -274,7 +277,7 @@ class GpsRecordingService : Service() {
                 )
             }
         } catch (_: SecurityException) {
-            stopRecordingInternal("位置权限已撤销，后台记录已停止", isError = true)
+            stopRecordingInternal(ls(R.string.svc_err_perm_revoked), isError = true)
         }
 
         pressureSensor?.let { sensor ->
@@ -296,7 +299,7 @@ class GpsRecordingService : Service() {
                 pointCount = initialPointCount,
                 periodSeconds = periodSeconds,
                 frequencyPerPeriod = frequencyPerPeriod,
-                statusMessage = "后台自动记录已开启: 周期${periodSeconds}s, 频率${frequencyPerPeriod}次/周期",
+                statusMessage = ls(R.string.svc_status_started, periodSeconds, frequencyPerPeriod),
                 isError = false,
             )
         }
@@ -305,7 +308,8 @@ class GpsRecordingService : Service() {
 
         recordJob?.cancel()
         recordJob = serviceScope.launch {
-            var count = initialPointCount
+            // Re-read persisted GPX point count so START_REDELIVER_INTENT restarts don't reset progress
+            var count = maxOf(initialPointCount, repository.countTrackPoints(fileName))
             var lastAcceptedPoint: GpsTrackPoint? = null
             var filteredCount = 0
             var cumulativeDistanceMeters = 0.0
@@ -326,7 +330,7 @@ class GpsRecordingService : Service() {
                     if (plan.tier != com.gogogo.appgo.domain.navigation.SamplingTier.NORMAL) {
                         val sec = (plan.intervalMillis / 1000L).coerceAtLeast(1L)
                         GpsRecordingSession.update {
-                            it.copy(statusMessage = "低电量自适应省电：采样已自动调整为 ${sec}s/次", isError = false)
+                            it.copy(statusMessage = ls(R.string.svc_status_power_save, sec), isError = false)
                         }
                     }
                 }
@@ -353,9 +357,6 @@ class GpsRecordingService : Service() {
                         ?.takeIf { it in 900f..1100f }
                         ?: settingsPrefs.getFloat("last_sea_level_pressure_hpa", -1f)
                             .takeIf { cachedMslFresh && it in 900f..1100f }
-                    val rawBaroAlt = if (pressureFresh) latestPressureHpa?.let {
-                        SensorManager.getAltitude(SensorManager.PRESSURE_STANDARD_ATMOSPHERE, it).toDouble()
-                    } else null
                     val trustedGpsAlt = if (AltitudeSmoother.shouldTrustAltitudeFix(
                             isGpsProvider = loc.provider == LocationManager.GPS_PROVIDER,
                             hasAltitude = loc.hasAltitude(),
@@ -366,18 +367,19 @@ class GpsRecordingService : Service() {
                             } else null,
                         )
                     ) loc.altitude else null
-                    val pressureNow = latestPressureHpa
-                    val baroOffsetNow = baroOffsetMeters
-                    val (rawCandidateAlt, modeTag) = when {
-                        pressureFresh && pressureNow != null && manualQnh != null ->
-                            com.gogogo.appgo.domain.safety.BarometricAltimeterCalibrator
-                                .altitudeFromPressure(pressureNow.toDouble(), manualQnh) to "BARO_MANUAL"
-                        pressureFresh && pressureNow != null && msl != null && msl in 900f..1100f ->
-                            SensorManager.getAltitude(msl, pressureNow).toDouble() to "BARO_MSL"
-                        rawBaroAlt != null && baroOffsetNow != null -> (rawBaroAlt + baroOffsetNow) to "BARO_GPS"
-                        trustedGpsAlt != null -> trustedGpsAlt to "GPS"
-                        rawBaroAlt != null -> rawBaroAlt to "BARO_RAW"
-                        else -> null to lastAltitudeMode
+                    val resolved = com.gogogo.appgo.domain.safety.BarometricAltitudeResolver.resolve(
+                        pressureFresh = pressureFresh,
+                        pressureHpa = latestPressureHpa,
+                        manualQnhHpa = manualQnh,
+                        seaLevelPressureHpa = msl,
+                        baroOffsetMeters = baroOffsetMeters,
+                        trustedGpsAltitudeMeters = trustedGpsAlt,
+                    )
+                    val rawCandidateAlt = resolved.altitudeMeters
+                    val modeTag = if (resolved.mode != com.gogogo.appgo.domain.safety.AltitudeSourceMode.NONE) {
+                        resolved.mode.name
+                    } else {
+                        lastAltitudeMode
                     }
                     if (modeTag.isNotEmpty() && modeTag != lastAltitudeMode && rawCandidateAlt != null) {
                         val prevAlt = altitudeSmoother.current()
@@ -405,11 +407,11 @@ class GpsRecordingService : Service() {
                             GpsRecordingSession.update {
                                 it.copy(
                                     isAutoPaused = true,
-                                    statusMessage = "自动暂停（休息静止中，移动后自动恢复）",
+                                    statusMessage = ls(R.string.svc_status_autopause),
                                     isError = false,
                                 )
                             }
-                            updateOngoingNotification(fileName, count, "自动暂停 · 已记 $count 点")
+                            updateOngoingNotification(fileName, count, ls(R.string.svc_notif_autopause, count))
                             delay(nextDelayMillis())
                             continue
                         }
@@ -417,14 +419,14 @@ class GpsRecordingService : Service() {
                             GpsRecordingSession.update {
                                 it.copy(
                                     isAutoPaused = false,
-                                    statusMessage = "检测到移动，已自动恢复记录",
+                                    statusMessage = ls(R.string.svc_status_autoresume),
                                     isError = false,
                                 )
                             }
                         }
                         AutoPauseTransition.NONE -> {
                             if (autoPauseDetector.isPaused) {
-                                updateOngoingNotification(fileName, count, "自动暂停 · 已记 $count 点")
+                                updateOngoingNotification(fileName, count, ls(R.string.svc_notif_autopause, count))
                                 delay(nextDelayMillis())
                                 continue
                             }
@@ -433,11 +435,11 @@ class GpsRecordingService : Service() {
                     when (val filterRes = GpsQualityFilter.evaluate(point, accuracy, lastAcceptedPoint)) {
                         is GpsFilterResult.Reject -> {
                             filteredCount += 1
-                            val skipMsg = "已过滤漂移点：${filterRes.reason}（累计过滤 $filteredCount）"
+                            val skipMsg = ls(R.string.svc_status_filtered, filterRes.reason, filteredCount)
                             GpsRecordingSession.update {
                                 it.copy(statusMessage = skipMsg, isError = false)
                             }
-                            updateOngoingNotification(fileName, count, "已记 $count 点 · 过滤 $filteredCount")
+                            updateOngoingNotification(fileName, count, ls(R.string.svc_notif_filtered, count, filteredCount))
                         }
                         is GpsFilterResult.Accept -> {
                             repository.appendTrackPoint(fileName, point)
@@ -479,13 +481,7 @@ class GpsRecordingService : Service() {
                                         }
                                     }
                                     lastAcceptedPoint = point
-                                    val status = String.format(
-                                        Locale.US,
-                                        "后台已记录点 #%d (%.6f, %.6f)",
-                                        count,
-                                        loc.latitude,
-                                        loc.longitude,
-                                    )
+                                    val status = ls(R.string.svc_status_recorded_pt, count, loc.latitude, loc.longitude)
                                     GpsRecordingSession.update {
                                         it.copy(
                                             pointCount = count,
@@ -498,13 +494,17 @@ class GpsRecordingService : Service() {
                                         )
                                     }
                                     val navCue = GpsRecordingSession.state.value.navSummary
-                                    val notifLine = if (!navCue.isNullOrBlank()) "已记 $count 点 · $navCue" else "已记录 $count 点"
+                                    val notifLine = if (!navCue.isNullOrBlank()) {
+                                        ls(R.string.svc_notif_points_cue, count, navCue)
+                                    } else {
+                                        ls(R.string.svc_notif_points, count)
+                                    }
                                     updateOngoingNotification(fileName, count, notifLine)
                                     AppGoWidgetProvider.refreshAll(this@GpsRecordingService)
                                     RecordTileService.requestRefresh(this@GpsRecordingService)
                                 }
                                 .onFailure { err ->
-                                    val msg = "写入失败: ${err.message ?: "GPX 异常"}"
+                                    val msg = ls(R.string.svc_status_write_fail, err.message ?: ls(R.string.svc_status_write_fail_fallback))
                                     GpsRecordingSession.update {
                                         it.copy(statusMessage = msg, isError = true)
                                     }
@@ -513,7 +513,7 @@ class GpsRecordingService : Service() {
                         }
                     }
                 } else {
-                    val waitMsg = "后台记录中：等待 GPS 定位信号..."
+                    val waitMsg = ls(R.string.svc_status_waiting_gps)
                     GpsRecordingSession.update {
                         it.copy(statusMessage = waitMsg, isError = false)
                     }
@@ -550,13 +550,8 @@ class GpsRecordingService : Service() {
             lastOffRouteNotifyMillis = now
             postAlertNotification(
                 id = OFF_ROUTE_NOTIFICATION_ID,
-                title = "偏航提醒",
-                body = String.format(
-                    Locale.US,
-                    "当前距参考轨迹 %.1f 米（超过阈值 %d 米），请核对方向。",
-                    evaluation.distanceMeters,
-                    session.offRouteThresholdMeters,
-                ),
+                title = ls(R.string.svc_alert_offroute_title),
+                body = ls(R.string.svc_alert_offroute_body, evaluation.distanceMeters, session.offRouteThresholdMeters),
             )
         }
     }
@@ -579,8 +574,8 @@ class GpsRecordingService : Service() {
             lowBatteryNotified = true
             postAlertNotification(
                 id = LOW_BATTERY_NOTIFICATION_ID,
-                title = "低电量提醒（$pct%）",
-                body = "建议进入 App 切换省电采样模式（5秒/次）以延长户外续航。",
+                title = ls(R.string.svc_alert_lowbat_title, pct),
+                body = ls(R.string.svc_alert_lowbat_body),
             )
         } else if (!isLow) {
             lowBatteryNotified = false
@@ -591,6 +586,10 @@ class GpsRecordingService : Service() {
         val updated = BarometricTrendAnalyzer.recordSample(baroSamples, nowMs, pressureHpa)
         if (updated !== baroSamples) {
             baroSamples = updated
+            // Persist samples so screen-off trend history survives service restarts
+            getSharedPreferences("appgo_settings", Context.MODE_PRIVATE).edit {
+                putString("baro_history_samples", BarometricTrendAnalyzer.encode(updated))
+            }
             val trend = BarometricTrendAnalyzer.analyze(updated, nowMs)
             if (trend.level == BaroTrendLevel.STORM_ALERT &&
                 nowMs - lastStormAlertNotifyMillis >= STORM_ALERT_COOLDOWN_MS
@@ -599,8 +598,8 @@ class GpsRecordingService : Service() {
                 val drop = kotlin.math.abs(trend.deltaHpa ?: 0f)
                 postAlertNotification(
                     id = STORM_ALERT_NOTIFICATION_ID,
-                    title = getString(R.string.storm_notif_title),
-                    body = getString(R.string.storm_notif_body, trend.windowMinutes, "%.1f".format(drop)),
+                    title = ls(R.string.storm_notif_title),
+                    body = ls(R.string.storm_notif_body, trend.windowMinutes, "%.1f".format(drop)),
                 )
             }
         }
@@ -632,18 +631,18 @@ class GpsRecordingService : Service() {
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val ongoingChannel = NotificationChannel(
             CHANNEL_ID,
-            "后台 GPX 轨迹记录",
+            ls(R.string.svc_channel_ongoing_name),
             NotificationManager.IMPORTANCE_LOW,
         ).apply {
-            description = "自动记录 GPS 轨迹时保持前台运行"
+            description = ls(R.string.svc_channel_ongoing_desc)
             setShowBadge(false)
         }
         val alertChannel = NotificationChannel(
             ALERT_CHANNEL_ID,
-            "户外偏航与安全提醒",
+            ls(R.string.svc_channel_alert_name),
             NotificationManager.IMPORTANCE_HIGH,
         ).apply {
-            description = "偏航提醒及低电量省电提示"
+            description = ls(R.string.svc_channel_alert_desc)
             enableVibration(true)
         }
         manager.createNotificationChannel(ongoingChannel)
@@ -699,19 +698,19 @@ class GpsRecordingService : Service() {
         )
 
         val navCue = GpsRecordingSession.state.value.navSummary
-        val contentTitle = if (!navCue.isNullOrBlank()) navCue else "正在记录：$fileName"
+        val contentTitle = if (!navCue.isNullOrBlank()) navCue else ls(R.string.svc_notif_recording_title, fileName)
         val bigText = if (!navCue.isNullOrBlank()) "$navCue\n$statusLine · $fileName" else statusLine
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_home)
             .setContentTitle(contentTitle)
             .setContentText(statusLine)
             .setStyle(NotificationCompat.BigTextStyle().bigText(bigText))
-            .setSubText("已记录 $pointCount 点")
+            .setSubText(ls(R.string.svc_notif_points, pointCount))
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(openPending)
-            .addAction(0, "停止记录", stopPending)
+            .addAction(0, ls(R.string.svc_notif_stop_action), stopPending)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .build()
     }

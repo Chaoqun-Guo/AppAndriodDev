@@ -75,7 +75,6 @@
     <string name="profile_offline_pause_all">Pause All</string>
     <string name="profile_offline_pause">Pause</string>
     <string name="profile_offline_resume">Resume</string>
-    <string name="profile_backup_title">Local ZIP Backup &amp; Restore</string>
     <string name="profile_backup_export">Export (.zip)</string>
     <string name="profile_backup_restore">Restore</string>
     <string name="profile_nav_order_title">Bottom Navigation Order</string>
@@ -91,7 +90,6 @@
     <string name="history_poster_btn">Poster</string>
 
     <!-- Wave 3 i18n: Backup subtitle, Panel controls, Weather sections & History controls -->
-    <string name="profile_backup_subtitle">Tracks, photos, settings &amp; favorites (no secrets)</string>
     <string name="panel_lock_bearing">Lock Bearing</string>
     <string name="panel_unlock_bearing">Unlock</string>
     <string name="panel_level_tare">Zero Level</string>
@@ -618,7 +616,7 @@
     <string name="nav_search_bar_cta">Search or plan route</string>
     <string name="nav_active_cta">Navigate%1$s</string>
     <string name="nav_detail_cta">Details</string>
-    <string name="om_rd5_inline_suffix"> · %1$d graph %2$s</string>
+    <string name="om_rd5_inline_suffix">%1$d graph %2$s</string>
     <string name="map_source_online">Online</string>
     <string name="map_source_offline">Offline Cache</string>
     <string name="om_start_concurrent">Download (%1$d/%2$d active)</string>
@@ -1296,10 +1294,7 @@
     <string name="th_import_gcj_tag"> · WGS-84</string>
     <string name="th_import_ok">Imported (%1$s%2$s): %3$s (%4$d pts)</string>
     <string name="th_import_fail">Import failed: %1$s</string>
-    <string name="cloud_backup_title">WebDAV Cloud Backup &amp; Restore</string>
-    <string name="cloud_backup_subtitle">Nextcloud / Jianguoyun / Alist / NAS (Keystore-encrypted)</string>
     <string name="cloud_badge_configured">Ready</string>
-    <string name="cloud_badge_unconfigured">Not Set</string>
     <string name="cloud_preset_jianguoyun">Jianguoyun</string>
     <string name="cloud_preset_nextcloud">Nextcloud</string>
     <string name="cloud_server_label">WebDAV Server URL</string>
@@ -1307,7 +1302,6 @@
     <string name="cloud_dir_label">Remote Folder</string>
     <string name="cloud_user_label">Username / Email</string>
     <string name="cloud_pass_label">Password / App Password</string>
-    <string name="cloud_show_pass">Show password</string>
     <string name="cloud_http_warning">⚠ Plaintext HTTP URL detected. Use HTTPS to protect credentials and tracks.</string>
     <string name="cloud_btn_test">Test</string>
     <string name="cloud_btn_refresh">Refresh</string>
@@ -1355,4 +1349,52 @@
     <string name="cloud_pass_toggle_hide">Hide</string>
     <string name="cloud_preset_custom">Custom</string>
     <string name="cloud_section_conn">Server Connection</string>
+    <string name="cloud_err_keystore">Android Keystore unavailable; existing password was preserved</string>
+    <string name="alt_src_baro_msl">Baro (Weather QNH)</string>
+    <string name="alt_src_gps">GPS Altitude</string>
+    <string name="weather_err_no_fix">No GPS fix yet; unable to fetch weather</string>
+    <string name="weather_err_fetch">Weather update failed: %1$s</string>
+    <string name="weather_err_fetch_fallback">Check network (last cached data kept offline)</string>
+    <string name="addr_coord_prefix">Coords %1$s, %2$s</string>
+    <string name="rec_loaded_resume">Loaded %1$s — ready to append (%2$d pts)</string>
+    <string name="widget_recording_fallback_title">Recording Track</string>
+    <string name="widget_status_recording">● Recording</string>
+    <string name="widget_title_points">%1$s · %2$d pts</string>
+    <string name="widget_btn_stop">Stop</string>
+    <string name="widget_brand_title">AppGo Outdoor</string>
+    <string name="widget_status_idle">Idle · Tap to open Record / Map / Weather</string>
+    <string name="widget_btn_open">Open</string>
+    <string name="tile_status_recording">Recording · %1$d pts</string>
+    <string name="tile_tap_stop">Tap to stop</string>
+    <string name="tile_tap_open">Tap to open</string>
+    <string name="svc_channel_ongoing_name">Background GPX Recording</string>
+    <string name="svc_channel_ongoing_desc">Keeps foreground service active during GPS recording</string>
+    <string name="svc_channel_alert_name">Off-Route &amp; Safety Alerts</string>
+    <string name="svc_channel_alert_desc">Off-route warnings and low-battery power-saving alerts</string>
+    <string name="svc_stopped">Auto-recording stopped</string>
+    <string name="svc_err_no_file">Failed to start recording: missing GPX filename</string>
+    <string name="svc_err_no_perm">Location permission missing; cannot start recording</string>
+    <string name="svc_err_perm_revoked">Location permission revoked; recording stopped</string>
+    <string name="svc_err_fgs_denied">Foreground location service denied: %1$s</string>
+    <string name="svc_err_check_perm">Check permissions</string>
+    <string name="svc_notif_started">Recording started (%1$ds / %2$dx)</string>
+    <string name="svc_status_started">Background recording started: %1$ds period, %2$dx/period</string>
+    <string name="svc_status_power_save">Low-battery adaptive mode: sampling set to %1$ds</string>
+    <string name="svc_status_autopause">Auto-paused (stationary; resumes when moving)</string>
+    <string name="svc_notif_autopause">Auto-paused · %1$d pts</string>
+    <string name="svc_status_autoresume">Movement detected; recording resumed</string>
+    <string name="svc_status_filtered">Filtered drift point: %1$s (%2$d total)</string>
+    <string name="svc_notif_filtered">%1$d pts · %2$d filtered</string>
+    <string name="svc_status_recorded_pt">Recorded pt #%1$d (%2$.6f, %3$.6f)</string>
+    <string name="svc_notif_points_cue">%1$d pts · %2$s</string>
+    <string name="svc_notif_points">%1$d pts recorded</string>
+    <string name="svc_status_write_fail">Write failed: %1$s</string>
+    <string name="svc_status_write_fail_fallback">GPX error</string>
+    <string name="svc_status_waiting_gps">Recording: waiting for GPS signal…</string>
+    <string name="svc_notif_recording_title">Recording: %1$s</string>
+    <string name="svc_notif_stop_action">Stop</string>
+    <string name="svc_alert_offroute_title">Off-Route Alert</string>
+    <string name="svc_alert_offroute_body">Currently %1$.1f m from reference route (threshold %2$d m). Check your bearing.</string>
+    <string name="svc_alert_lowbat_title">Low Battery (%1$d%%)</string>
+    <string name="svc_alert_lowbat_body">Switch to power-saving sampling (5s interval) in AppGo to extend outdoor runtime.</string>
 </resources>

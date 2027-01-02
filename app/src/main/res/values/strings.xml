@@ -75,7 +75,6 @@
     <string name="profile_offline_pause_all">暂停全部</string>
     <string name="profile_offline_pause">暂停</string>
     <string name="profile_offline_resume">续传</string>
-    <string name="profile_backup_title">本地 ZIP 备份与恢复</string>
     <string name="profile_backup_export">导出备份 (.zip)</string>
     <string name="profile_backup_restore">恢复备份</string>
     <string name="profile_nav_order_title">底部导航顺序</string>
@@ -91,7 +90,6 @@
     <string name="history_poster_btn">海报</string>
 
     <!-- Wave 3 i18n: Backup subtitle, Panel controls, Weather sections & History controls -->
-    <string name="profile_backup_subtitle">打包轨迹、照片、配置与收藏天气（不含加密密码）</string>
     <string name="panel_lock_bearing">锁定方位</string>
     <string name="panel_unlock_bearing">解除锁定</string>
     <string name="panel_level_tare">一键归零</string>
@@ -618,7 +616,7 @@
     <string name="nav_search_bar_cta">搜索目的地 / 规划路线</string>
     <string name="nav_active_cta">全屏导航%1$s</string>
     <string name="nav_detail_cta">详情</string>
-    <string name="om_rd5_inline_suffix"> · %1$d 算路切片 %2$s</string>
+    <string name="om_rd5_inline_suffix">%1$d 算路切片 %2$s</string>
     <string name="map_source_online">在线地图</string>
     <string name="map_source_offline">离线缓存</string>
     <string name="om_start_concurrent">开始下载（并发 %1$d/%2$d）</string>
@@ -1296,10 +1294,7 @@
     <string name="th_import_gcj_tag"> · 已转 WGS-84</string>
     <string name="th_import_ok">导入成功 (%1$s%2$s)：%3$s（%4$d 个轨迹点）</string>
     <string name="th_import_fail">导入失败：%1$s</string>
-    <string name="cloud_backup_title">WebDAV 云端备份与恢复</string>
-    <string name="cloud_backup_subtitle">支持 Nextcloud / 坚果云 / Alist / NAS（密钥本地加密）</string>
     <string name="cloud_badge_configured">已配置</string>
-    <string name="cloud_badge_unconfigured">未配置</string>
     <string name="cloud_preset_jianguoyun">坚果云</string>
     <string name="cloud_preset_nextcloud">Nextcloud</string>
     <string name="cloud_server_label">WebDAV 服务器地址</string>
@@ -1307,7 +1302,6 @@
     <string name="cloud_dir_label">远程备份目录</string>
     <string name="cloud_user_label">账号 / 邮箱</string>
     <string name="cloud_pass_label">密码 / 应用专用密码</string>
-    <string name="cloud_show_pass">显示密码</string>
     <string name="cloud_http_warning">⚠ 当前为明文 HTTP 地址，凭据与轨迹存在窃听风险，强烈建议使用 HTTPS。</string>
     <string name="cloud_btn_test">测试连接</string>
     <string name="cloud_btn_refresh">刷新列表</string>
@@ -1355,4 +1349,52 @@
     <string name="cloud_pass_toggle_hide">隐藏</string>
     <string name="cloud_preset_custom">自定义</string>
     <string name="cloud_section_conn">服务器连接</string>
+    <string name="cloud_err_keystore">系统密钥库暂不可用，已保留原有密码未覆盖</string>
+    <string name="alt_src_baro_msl">气压(气象校准)</string>
+    <string name="alt_src_gps">GPS 海拔</string>
+    <string name="weather_err_no_fix">暂无定位坐标，无法获取实时天气</string>
+    <string name="weather_err_fetch">天气更新失败：%1$s</string>
+    <string name="weather_err_fetch_fallback">请检查网络（离线时保留上次数据）</string>
+    <string name="addr_coord_prefix">经纬度 %1$s, %2$s</string>
+    <string name="rec_loaded_resume">已加载 %1$s，可继续追加记录（已有 %2$d 点）</string>
+    <string name="widget_recording_fallback_title">轨迹记录中</string>
+    <string name="widget_status_recording">● 记录中</string>
+    <string name="widget_title_points">%1$s · %2$d 点</string>
+    <string name="widget_btn_stop">停止</string>
+    <string name="widget_brand_title">AppGo 户外</string>
+    <string name="widget_status_idle">待机 · 点击进入记录 / 地图 / 天气</string>
+    <string name="widget_btn_open">打开</string>
+    <string name="tile_status_recording">记录中 · %1$d 点</string>
+    <string name="tile_tap_stop">点击停止</string>
+    <string name="tile_tap_open">点击打开</string>
+    <string name="svc_channel_ongoing_name">后台 GPX 轨迹记录</string>
+    <string name="svc_channel_ongoing_desc">自动记录 GPS 轨迹时保持前台运行</string>
+    <string name="svc_channel_alert_name">户外偏航与安全提醒</string>
+    <string name="svc_channel_alert_desc">偏航提醒及低电量省电提示</string>
+    <string name="svc_stopped">自动记录已停止</string>
+    <string name="svc_err_no_file">启动后台记录失败：未指定 GPX 文件</string>
+    <string name="svc_err_no_perm">缺少位置权限，无法开启后台记录</string>
+    <string name="svc_err_perm_revoked">位置权限已撤销，后台记录已停止</string>
+    <string name="svc_err_fgs_denied">启动前台定位服务被拒绝: %1$s</string>
+    <string name="svc_err_check_perm">请检查权限</string>
+    <string name="svc_notif_started">后台记录已开启（%1$ds / %2$d次）</string>
+    <string name="svc_status_started">后台自动记录已开启: 周期%1$ds, 频率%2$d次/周期</string>
+    <string name="svc_status_power_save">低电量自适应省电：采样已自动调整为 %1$ds/次</string>
+    <string name="svc_status_autopause">自动暂停（休息静止中，移动后自动恢复）</string>
+    <string name="svc_notif_autopause">自动暂停 · 已记 %1$d 点</string>
+    <string name="svc_status_autoresume">检测到移动，已自动恢复记录</string>
+    <string name="svc_status_filtered">已过滤漂移点：%1$s（累计过滤 %2$d）</string>
+    <string name="svc_notif_filtered">已记 %1$d 点 · 过滤 %2$d</string>
+    <string name="svc_status_recorded_pt">后台已记录点 #%1$d (%2$.6f, %3$.6f)</string>
+    <string name="svc_notif_points_cue">已记 %1$d 点 · %2$s</string>
+    <string name="svc_notif_points">已记录 %1$d 点</string>
+    <string name="svc_status_write_fail">写入失败: %1$s</string>
+    <string name="svc_status_write_fail_fallback">GPX 异常</string>
+    <string name="svc_status_waiting_gps">后台记录中：等待 GPS 定位信号…</string>
+    <string name="svc_notif_recording_title">正在记录：%1$s</string>
+    <string name="svc_notif_stop_action">停止记录</string>
+    <string name="svc_alert_offroute_title">偏航提醒</string>
+    <string name="svc_alert_offroute_body">当前距参考轨迹 %1$.1f 米（超过阈值 %2$d 米），请核对方向。</string>
+    <string name="svc_alert_lowbat_title">低电量提醒（%1$d%%）</string>
+    <string name="svc_alert_lowbat_body">建议进入 App 切换省电采样模式（5秒/次）以延长户外续航。</string>
 </resources>

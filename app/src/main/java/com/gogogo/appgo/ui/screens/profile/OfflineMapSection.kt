@@ -139,7 +139,7 @@ internal fun OfflineMapSection(
         com.gogogo.appgo.data.BRouterSegmentManager.listDownloaded(ctx)
     }
     val rd5SummarySuffix = if (rd5Tiles.isNotEmpty()) {
-        stringResource(
+        " · " + stringResource(
             R.string.om_rd5_inline_suffix,
             rd5Tiles.size,
             com.gogogo.appgo.data.BRouterSegmentManager.formatSizeMb(rd5Tiles.sumOf { it.sizeBytes }),

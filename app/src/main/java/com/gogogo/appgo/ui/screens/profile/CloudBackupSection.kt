@@ -391,20 +391,41 @@ private fun WebDavTabContent(
     var draftRemoteDir by remember { mutableStateOf(cfg.remoteDir) }
     var draftUsername by remember { mutableStateOf(cfg.username) }
     var draftPassword by remember { mutableStateOf(cfg.password) }
+    var lastPushedConfig by remember { mutableStateOf(cfg) }
     val draftConfig = WebDavConfig(
         serverUrl = draftServerUrl,
         remoteDir = draftRemoteDir,
         username = draftUsername,
         password = draftPassword,
     )
+    // Sync draft only when cfg changes externally (not from our own debounced push)
+    androidx.compose.runtime.LaunchedEffect(cfg) {
+        if (cfg != lastPushedConfig) {
+            draftServerUrl = cfg.serverUrl
+            draftRemoteDir = cfg.remoteDir
+            draftUsername = cfg.username
+            draftPassword = cfg.password
+            lastPushedConfig = cfg
+        }
+    }
+    val latestDraftConfig by androidx.compose.runtime.rememberUpdatedState(draftConfig)
+    val latestCfg by androidx.compose.runtime.rememberUpdatedState(cfg)
+    val latestOnUpdateConfig by androidx.compose.runtime.rememberUpdatedState(onUpdateConfig)
+    fun flushDraft() {
+        val target = latestDraftConfig
+        if (target != latestCfg) {
+            lastPushedConfig = target
+            latestOnUpdateConfig(target)
+        }
+    }
     androidx.compose.runtime.LaunchedEffect(draftServerUrl, draftRemoteDir, draftUsername, draftPassword) {
         if (draftConfig != cfg) {
             kotlinx.coroutines.delay(500)
-            onUpdateConfig(draftConfig)
+            flushDraft()
         }
     }
-    fun flushDraft() {
-        if (draftConfig != cfg) onUpdateConfig(draftConfig)
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose { flushDraft() }
     }
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
     var pendingRestore by remember { mutableStateOf<WebDavBackupItem?>(null) }
@@ -436,11 +457,15 @@ private fun WebDavTabContent(
                         if (key == "CUSTOM") {
                             if (selectedPreset != "CUSTOM") {
                                 draftServerUrl = ""
-                                onUpdateConfig(draftConfig.copy(serverUrl = ""))
+                                val updated = draftConfig.copy(serverUrl = "")
+                                lastPushedConfig = updated
+                                onUpdateConfig(updated)
                             }
                         } else {
                             draftServerUrl = presetUrl
-                            onUpdateConfig(draftConfig.copy(serverUrl = presetUrl))
+                            val updated = draftConfig.copy(serverUrl = presetUrl)
+                            lastPushedConfig = updated
+                            onUpdateConfig(updated)
                         }
                     },
                 shape = RoundedCornerShape(8.dp),

@@ -63,17 +63,23 @@ object SecureSecretStore {
     private const val ANDROID_KEYSTORE = "AndroidKeyStore"
     private const val KEY_ALIAS = "appgo_credentials_v1"
 
-    fun encrypt(plainText: String): String {
+    /**
+     * Encrypts [plainText] using the hardware-backed Keystore key.
+     * Returns `null` when encryption fails so callers can avoid overwriting an existing valid secret.
+     */
+    fun encryptOrNull(plainText: String): String? {
         if (plainText.isEmpty()) return ""
         val key = getOrCreateKey() ?: run {
             AppLogger.warn("SecureSecretStore", "Keystore key unavailable; refusing plaintext secret persistence")
-            return ""
+            return null
         }
         return runCatching { AesGcmCodec.encrypt(key, plainText) }.getOrElse { err ->
             AppLogger.warn("SecureSecretStore", "Secret encryption failed: ${err.javaClass.simpleName}")
-            ""
+            null
         }
     }
+
+    fun encrypt(plainText: String): String = encryptOrNull(plainText).orEmpty()
 
     fun decrypt(storedValue: String): String {
         if (storedValue.isEmpty()) return ""

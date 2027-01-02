@@ -57,11 +57,12 @@ class AppGoWidgetProvider : AppWidgetProvider() {
             val views = RemoteViews(context.packageName, R.layout.widget_appgo_record)
 
             if (session.isRunning) {
-                val title = session.fileName?.removeSuffix(".gpx").orEmpty().ifBlank { "轨迹记录中" }
-                views.setTextViewText(R.id.widget_status, "● 记录中")
+                val title = session.fileName?.removeSuffix(".gpx").orEmpty()
+                    .ifBlank { com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(context, R.string.widget_recording_fallback_title) }
+                views.setTextViewText(R.id.widget_status, com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(context, R.string.widget_status_recording))
                 views.setTextColor(R.id.widget_status, 0xFF66BB6A.toInt())
-                views.setTextViewText(R.id.widget_title, "$title · ${session.pointCount} 点")
-                views.setTextViewText(R.id.widget_action_btn, "停止")
+                views.setTextViewText(R.id.widget_title, com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(context, R.string.widget_title_points, title, session.pointCount))
+                views.setTextViewText(R.id.widget_action_btn, com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(context, R.string.widget_btn_stop))
 
                 val stopIntent = Intent(context, AppGoWidgetProvider::class.java).apply {
                     action = ACTION_STOP_RECORDING
@@ -74,10 +75,10 @@ class AppGoWidgetProvider : AppWidgetProvider() {
                 )
                 views.setOnClickPendingIntent(R.id.widget_action_btn, stopPending)
             } else {
-                views.setTextViewText(R.id.widget_status, "AppGo 户外")
+                views.setTextViewText(R.id.widget_status, com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(context, R.string.widget_brand_title))
                 views.setTextColor(R.id.widget_status, 0xFFA8B7AA.toInt())
-                views.setTextViewText(R.id.widget_title, "待机 · 点击进入记录 / 地图 / 天气")
-                views.setTextViewText(R.id.widget_action_btn, "打开")
+                views.setTextViewText(R.id.widget_title, com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(context, R.string.widget_status_idle))
+                views.setTextViewText(R.id.widget_action_btn, com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(context, R.string.widget_btn_open))
 
                 val openPending = buildOpenAppPendingIntent(context, widgetId + 2000)
                 views.setOnClickPendingIntent(R.id.widget_action_btn, openPending)

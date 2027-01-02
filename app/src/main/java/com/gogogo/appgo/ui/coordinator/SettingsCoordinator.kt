@@ -197,7 +197,10 @@ class SettingsCoordinator(
             putString("smtp_host", settings.serviceIntegration.smtpHost)
             putInt("smtp_port", settings.serviceIntegration.smtpPort)
             putString("smtp_username", settings.serviceIntegration.smtpUsername)
-            putString("smtp_password", SecureSecretStore.encrypt(settings.serviceIntegration.smtpPassword))
+            val encryptedSmtpPassword = SecureSecretStore.encryptOrNull(settings.serviceIntegration.smtpPassword)
+            if (encryptedSmtpPassword != null) {
+                putString("smtp_password", encryptedSmtpPassword)
+            }
             putString("smtp_from_email", settings.serviceIntegration.smtpFromEmail)
             putBoolean("smtp_use_tls", settings.serviceIntegration.smtpUseTls)
             putBoolean("smtp_enabled", settings.serviceIntegration.smtpEnabled)

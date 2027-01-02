@@ -10,6 +10,7 @@ import kotlin.math.roundToInt
 
 private const val METERS_PER_MILE = 1609.344
 private const val FEET_PER_METER = 3.28084
+private val NEG_ZERO_REGEX = Regex("-0(\\.0+)?")
 
 fun formatDistance(distanceMeters: Double, unitSystem: UnitSystem = UnitSystem.METRIC): String =
     when (unitSystem) {
@@ -35,11 +36,16 @@ fun formatAltitude(altitudeMeters: Double, unitSystem: UnitSystem = UnitSystem.M
         }
     }
 
-fun formatTemperature(tempC: Float, unitSystem: UnitSystem = UnitSystem.METRIC, decimals: Int = 1): String =
-    when (unitSystem) {
-        UnitSystem.METRIC -> "${"%.${decimals}f".format(Locale.US, tempC)}°C"
-        UnitSystem.IMPERIAL -> "${"%.${decimals}f".format(Locale.US, tempC * 9f / 5f + 32f)}°F"
+fun formatTemperature(tempC: Float, unitSystem: UnitSystem = UnitSystem.METRIC, decimals: Int = 1): String {
+    val value = when (unitSystem) {
+        UnitSystem.METRIC -> tempC
+        UnitSystem.IMPERIAL -> tempC * 9f / 5f + 32f
     }
+    val unit = if (unitSystem == UnitSystem.IMPERIAL) "°F" else "°C"
+    val formatted = "%.${decimals}f".format(Locale.US, value)
+    val normalized = if (NEG_ZERO_REGEX.matches(formatted)) formatted.drop(1) else formatted
+    return "$normalized$unit"
+}
 
 fun formatWindSpeed(speedMs: Float, unitSystem: UnitSystem = UnitSystem.METRIC): String =
     when (unitSystem) {

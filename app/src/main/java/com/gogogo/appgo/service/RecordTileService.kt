@@ -53,12 +53,23 @@ class RecordTileService : TileService() {
         val session = GpsRecordingSession.state.value
         if (session.isRunning) {
             tile.state = Tile.STATE_ACTIVE
-            tile.label = "记录中 · ${session.pointCount} 点"
-            tile.subtitle = session.fileName?.removeSuffix(".gpx") ?: "点击停止"
+            tile.label = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(
+                this,
+                com.gogogo.appgo.R.string.tile_status_recording,
+                session.pointCount,
+            )
+            tile.subtitle = session.fileName?.removeSuffix(".gpx")
+                ?: com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(this, com.gogogo.appgo.R.string.tile_tap_stop)
         } else {
             tile.state = Tile.STATE_INACTIVE
-            tile.label = "AppGo 记录"
-            tile.subtitle = "点击打开"
+            tile.label = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(
+                this,
+                com.gogogo.appgo.R.string.qs_tile_record_label,
+            )
+            tile.subtitle = com.gogogo.appgo.ui.theme.AppLanguageHelper.localizedString(
+                this,
+                com.gogogo.appgo.R.string.tile_tap_open,
+            )
         }
         tile.updateTile()
     }
